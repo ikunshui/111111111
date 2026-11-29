@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "fields": {
+    "abi": { "type": "string", "source": "Build.SUPPORTED_ABIS[0]", "missing": "skip" },
+    "soc.model": { "type": "string", "source": "Build.SOC_MODEL (API 31+)", "missing": "skip" },
+    "board": { "type": "string", "source": "Build.BOARD", "missing": "skip" },
+    "android.api": { "type": "int", "source": "Build.VERSION.SDK_INT", "missing": "skip" },
+    "cpu.cores": { "type": "int", "source": "Runtime.availableProcessors", "missing": "skip" },
+    "ram.mb": { "type": "int", "source": "ActivityManager.MemoryInfo.totalMem", "missing": "skip" },
+    "gpu.adrenoModel": { "type": "int", "source": "GPUHelper.getAdrenoModelId (0 = unknown)", "missing": "skip" },
+    "gl.renderer": { "type": "string", "source": "GPUHelper.glGetRenderer", "missing": "skip" },
+    "gl.vendor": { "type": "string", "source": "GPUHelper.glGetVendor", "missing": "skip" },
+    "gl.version": { "type": "string", "source": "GPUHelper.glGetVersion", "missing": "skip" },
+    "vk.apiVersion": { "type": "int", "source": "GPUHelper.vkGetApiVersion", "missing": "skip" },
+    "driver.name": { "type": "string", "source": "container graphicsDriver[0]", "missing": "skip" },
+    "driver.version": { "type": "string", "source": "container graphicsDriverConfig version", "missing": "skip" },
+    "graphics.primaryDriver": { "type": "string", "source": "runtime: container graphics driver", "missing": "skip" }
+  }
+}

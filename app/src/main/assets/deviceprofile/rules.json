@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "rulesetId": "winlator-device-rules",
+  "rulesetVersion": "0.1.0",
+  "source": "repo",
+  "minConfidence": "MEDIUM",
+  "existingContainerPolicy": "dry-run-only",
+  "unknownFieldPolicy": "skip",
+  "unsupported": [
+    "wine.fsync: repository has no implementation; never emit FSYNC variables",
+    "turnip.descriptor_buffer: no config key exists in TurnipConfigDialog",
+    "box64.tso: no variable name is verifiable in this repo",
+    "box64.override: supported via rc [*] section generated at launch (never via env)",
+    "wincomponents/rootfs_patches/container_pattern/wine-install: no dry-run gate"
+  ],
+  "rules": [
+    {
+      "id": "turnip.adreno.sysmem",
+      "priority": 100,
+      "enabled": true,
+      "confidence_required": "HIGH",
+      "source": "TurnipConfigDialog.isForceSYSMEM (L49-52)",
+      "reason": "Adreno 700+ except 710/720/732 is forced to sysmem by the existing hardcoded rule",
+      "condition": {
+        "all": [
+          { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" },
+          { "field": "gpu.adrenoModel", "op": "gte", "value": 700 },
+          { "field": "gpu.adrenoModel", "op": "none_of", "value": [710, 720, 732] }
+        ]
+      },
+      "actions": [
+        { "kind": "ENV_APPEND", "key": "TU_DEBUG", "value": "sysmem" }
+      ],
+      "conflicts_with": ["turnip.adreno.gmem"],
+      "exclusive_group": "turnip.tudebug.memmode"
+    },
+    {
+      "id": "turnip.adreno.gmem",
+      "priority": 100,
+      "enabled": true,
+      "confidence_required": "HIGH",
+      "source": "TurnipConfigDialog.isForceGMEM (L54-57)",
+      "reason": "Adreno 710/720/732 are forced to gmem by the existing hardcoded rule",
+      "condition": {
+        "all": [
+          { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" },
+          { "field": "gpu.adrenoModel", "op": "in", "value": [710, 720, 732] }
+        ]
+      },
+      "actions": [
+        { "kind": "ENV_APPEND", "key": "TU_DEBUG", "value": "gmem" }
+      ],
+      "conflicts_with": ["turnip.adreno.sysmem"],
+      "exclusive_group": "turnip.tudebug.memmode"
+    },
+    {
+      "id": "turnip.deck_emu",
+      "priority": 50,
+      "enabled": true,
+      "confidence_required": "LOW",
+      "source": "TurnipConfigDialog L75",
+      "reason": "deck_emu was appended unconditionally for turnip in v11.2; v0.1 keeps it behind a LOW confidence gate so an incomplete fingerprint still appends it, while sysmem/gmem stay behind HIGH",
+      "condition": {
+        "all": [
+          { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" }
+        ]
+      },
+      "actions": [
+        { "kind": "ENV_APPEND", "key": "TU_DEBUG", "value": "deck_emu" }
+      ]
+    },
+    {
+      "id": "box64.forward.highcore",
+      "priority": 60,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "assets/box64/env_vars.json (FORWARD domain) + box64 docs",
+      "reason": "8 cores or more: widen forward jump search to improve DynaRec block coverage",
+      "condition": { "all": [ { "field": "cpu.cores", "op": "gte", "value": 8 } ] },
+      "actions": [ { "kind": "BOX64_OVERRIDE", "key": "BOX64_DYNAREC_FORWARD", "value": "512" } ]
+    },
+    {
+      "id": "box64.tso.strongmem",
+      "priority": 55,
+      "enabled": false,
+      "confidence_required": "HIGH",
+      "source": "box64 docs/USAGE.md: BOX64_DYNAREC_STRONGMEM=4 emulates x86 TSO",
+      "reason": "TSO emulation is marked evaluation-only upstream and costs performance; disabled until measured on device",
+      "condition": { "all": [ { "field": "cpu.cores", "op": "gte", "value": 6 } ] },
+      "actions": [ { "kind": "BOX64_OVERRIDE", "key": "BOX64_DYNAREC_STRONGMEM", "value": "4" } ]
+    },
+    {
+      "id": "container.preset.performance",
+      "priority": 40,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "Box64PresetManager PERFORMANCE preset",
+      "reason": "8GB+ RAM: new containers default to the Performance preset; skipped when the user already chose one",
+      "condition": { "all": [ { "field": "ram.mb", "op": "gte", "value": 8192 } ] },
+      "actions": [ { "kind": "CONTAINER_DEFAULT", "key": "box64Preset", "value": "performance" } ]
+    },
+    {
+      "id": "cpu.affinity.bigcores",
+      "priority": 30,
+      "enabled": false,
+      "confidence_required": "HIGH",
+      "source": "example rule, requires manual topology confirmation",
+      "reason": "excluding little cores has no universal evidence; disabled, and when enabled it only writes cpuList for new containers",
+      "condition": { "all": [ { "field": "cpu.cores", "op": "gte", "value": 8 } ] },
+      "actions": [ { "kind": "CPU_LIST", "value": "4,5,6,7" } ]
+    },
+    {
+      "id": "component.dxvk.pin",
+      "priority": 20,
+      "enabled": false,
+      "confidence_required": "HIGH",
+      "source": "DefaultVersion.MAJOR_DXVK (built-in component)",
+      "reason": "pinning is disabled by default; only repo built-in or already installed versions are allowed, never downloaded",
+      "condition": { "all": [ { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" } ] },
+      "actions": [ { "kind": "COMPONENT_PIN", "key": "DXVK", "value": "2.4.1" } ]
+    },
+    {
+      "id": "turnip.adreno620.noconform",
+      "priority": 90,
+      "enabled": true,
+      "confidence_required": "HIGH",
+      "source": "user request: Snapdragon 768G / Adreno 620",
+      "reason": "Adreno620（骁龙768G）适配：规避 turnip 老版本异常，追加 TU_DEBUG=noconform",
+      "condition": {
+        "all": [
+          { "field": "gpu.adrenoModel", "op": "eq", "value": 620 },
+          { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" }
+        ]
+      },
+      "actions": [ { "kind": "ENV_APPEND", "key": "TU_DEBUG", "value": "noconform" } ]
+    },
+    {
+      "id": "baseline.general.safe_perf",
+      "priority": 20,
+      "enabled": true,
+      "confidence_required": "LOW",
+      "source": "repo defaults (Container.DEFAULT_ENV_VARS) + Turnip/Mesa TU_DEBUG list",
+      "reason": "全设备通用安全基线：只追加 TU_DEBUG=noconform（Turnip 关闭一致性测试，小幅性能提升、风险低）。不用 ENV_SET 以免覆盖用户手改；不使用 TSO/STRONGMEM=4/BIGBLOCK=3 等激进参数；BOX64_DYNAREC_* 为单值枚举，append 会产生非法值，故基线不碰它们",
+      "condition": { "all": [] },
+      "actions": [ { "kind": "ENV_APPEND", "key": "TU_DEBUG", "value": "noconform" } ]
+    }
+  ]
+}
