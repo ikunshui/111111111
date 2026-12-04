@@ -19,22 +19,38 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Prepare Android SDK (Tuna mirror, no interactive license prompt)
+      - name: Download prebuilt Android SDK components from tuna
         run: |
           export ANDROID_HOME=$HOME/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p $ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+          
           mkdir -p $ANDROID_HOME/cmdline-tools
           cd $ANDROID_HOME/cmdline-tools
           wget -c https://mirrors.tuna.tsinghua.edu.cn/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q commandlinetools-linux-11076708_latest.zip
           mv cmdline-tools latest
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          # 一次性全部自动同意所有协议！关键！
-          yes | sdkmanager --licenses
-          # 只装Winlator刚需包，不装没用的GoogleTV/XR模拟器，减少协议数量！
-          yes | sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653"
+          
+          cd $ANDROID_HOME
+          wget -c https://mirrors.tuna.tsinghua.edu.cn/android/repository/platform-tools_r35.0.2-linux.zip
+          unzip -q platform-tools_r35.0.2-linux.zip
+          
+          mkdir -p $ANDROID_HOME/platforms $ANDROID_HOME/build-tools
+          cd $ANDROID_HOME/platforms
+          wget -c https://mirrors.tuna.tsinghua.edu.cn/android/repository/platform-33_r02.zip
+          unzip -q platform-33_r02.zip -d android-33
+          
+          cd $ANDROID_HOME/build-tools
+          wget -c https://mirrors.tuna.tsinghua.edu.cn/android/repository/build-tools-33.0.2.zip
+          unzip -q build-tools-33.0.2.zip -d 33.0.2
+          
+          cd $ANDROID_HOME
+          wget -c https://mirrors.tuna.tsinghua.edu.cn/android/repository/android-ndk-r25c-linux.zip
+          unzip -q android-ndk-r25c-linux.zip
+          mkdir -p ndk
+          mv android-ndk-r25c ndk/25.2.9519653
 
       - name: Cache gradle
         uses: actions/cache@v4
@@ -44,15 +60,13 @@ jobs:
 
       - name: Switch gradle repos to Aliyun mirror
         run: |
-          cat >> settings.gradle <<EOF
-dependencyResolutionManagement {
-    repositories {
-        maven { url "https://maven.aliyun.com/repository/google" }
-        maven { url "https://maven.aliyun.com/repository/public" }
-        maven { url "https://maven.aliyun.com/repository/gradle-plugin" }
-    }
-}
-EOF
+          echo "dependencyResolutionManagement {" >> settings.gradle
+          echo "    repositories {" >> settings.gradle
+          echo "        maven { url \"https://maven.aliyun.com/repository/google\" }" >> settings.gradle
+          echo "        maven { url \"https://maven.aliyun.com/repository/public\" }" >> settings.gradle
+          echo "        maven { url \"https://maven.aliyun.com/repository/gradle-plugin\" }" >> settings.gradle
+          echo "    }" >> settings.gradle
+          echo "}" >> settings.gradle
 
       - name: Build APK
         run: ./gradlew assembleRelease
