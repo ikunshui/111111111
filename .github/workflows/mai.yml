@@ -1,4 +1,4 @@
-name: Build Winlator APK
+name: I'm very cool
 
 on:
   workflow_dispatch:
