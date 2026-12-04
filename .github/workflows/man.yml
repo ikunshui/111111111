@@ -37,22 +37,22 @@ jobs:
           path: ~/.gradle/caches
           key: gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
-      - name: Add Aliyun maven mirror
+      # 核心改动：init脚本注入镜像，不修改settings.gradle文件！
+      - name: Create gradle init mirror script
         run: |
-          echo "" >> settings.gradle
-          echo "dependencyResolutionManagement {" >> settings.gradle
-          echo "    repositories {" >> settings.gradle
-          echo "        maven { url 'https://maven.aliyun.com/repository/google' }" >> settings.gradle
-          echo "        maven { url 'https://maven.aliyun.com/repository/public' }" >> settings.gradle
-          echo "        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }" >> settings.gradle
-          echo "    }" >> settings.gradle
-          echo "}" >> settings.gradle
+          echo "allprojects {" > init.gradle
+          echo "    repositories {" >> init.gradle
+          echo "        maven { url 'https://repo.huaweicloud.com/repository/maven/' }" >> init.gradle
+          echo "        google()" >> init.gradle
+          echo "        mavenCentral()" >> init.gradle
+          echo "    }" >> init.gradle
+          echo "}" >> init.gradle
 
       - name: Remove Termux leftover local.properties
         run: rm -f local.properties
 
       - name: Build Release APK
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease -I init.gradle
 
       - name: Upload built APK
         uses: actions/upload-artifact@v4
