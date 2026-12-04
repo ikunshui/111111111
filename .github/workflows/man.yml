@@ -46,6 +46,11 @@ jobs:
           echo "    }" >> settings.gradle
           echo "}" >> settings.gradle
 
+      # ==========新增这一步！干掉Termux残留的local.properties==========
+      - name: Remove old local.properties (Termux leftover path bug fix)
+        run: |
+          rm -f local.properties
+
       - name: Build APK
         run: ./gradlew assembleRelease
 
