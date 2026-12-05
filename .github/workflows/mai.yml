@@ -28,10 +28,10 @@ jobs:
       - name: Accept SDK licenses and install components
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-33" "build-tools;33.0.2" "ndk;26.1.10909125" "cmake;3.22.1"
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
           ls -la $ANDROID_HOME/ndk
       
-      - name: Generate clean local.properties (runtime only)
+      - name: Generate clean local.properties
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo "ndk.dir=$ANDROID_HOME/ndk/26.1.10909125" >> local.properties
@@ -43,21 +43,11 @@ jobs:
           path: ~/.gradle/caches
           key: gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
 
-      - name: Create gradle init mirror script
-        run: |
-          echo "allprojects {" > init.gradle
-          echo "    repositories {" >> init.gradle
-          echo "        maven { url 'https://repo.huaweicloud.com/repository/maven/' }" >> init.gradle
-          echo "        google()" >> init.gradle
-          echo "        mavenCentral()" >> init.gradle
-          echo "    }" >> init.gradle
-          echo "}" >> init.gradle
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug -I init.gradle --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload built APK
         uses: actions/upload-artifact@v4
