@@ -12,8 +12,37 @@ android {
         versionName "11.2"
     }
 
+    // 自有签名：项目根目录放 keystore.properties 才会生效；
+    // 没有时 release 复用 debug 签名，保证产出的包能直接覆盖已有安装。
+    signingConfigs {
+        release {
+            def keystoreProperties = rootProject.file('keystore.properties')
+            if (keystoreProperties.exists()) {
+                def props = new Properties()
+                keystoreProperties.withInputStream { props.load(it) }
+                storeFile rootProject.file(props.getProperty('storeFile'))
+                storePassword props.getProperty('storePassword')
+                keyAlias props.getProperty('keyAlias')
+                keyPassword props.getProperty('keyPassword')
+            }
+        }
+    }
+
     buildTypes {
         debug {
+            // OPPO/ColorOS 安装器把 debuggable 的包当成"测试文件"；
+            // 这里显式关掉，运行日志仍由 DeviceProfileFileLogger 写到 Download 目录。
+            debuggable false
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+
+            ndk {
+                abiFilters 'arm64-v8a'
+            }
+        }
+        release {
+            def releaseSigning = signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
+            signingConfig releaseSigning
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
 
