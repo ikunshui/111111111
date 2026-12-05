@@ -198,7 +198,7 @@ public class ContainerDetailFragment extends Fragment {
         createDrivesTab(view);
 
         AppUtils.setupTabLayout(view, R.id.TabLayout, (tabResId) -> {
-            if (tabResId == R.id.LLTabAdvanced) if ((byte)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
+            if (tabResId == R.id.LLTabAdvanced) if ((int)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
         }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
         view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
@@ -434,16 +434,15 @@ public class ContainerDetailFragment extends Fragment {
             registryEditor.setDwordValue("Control Panel\\Desktop", "LogPixels", (int)sbLogPixels.getValue());
 
             Spinner sMouseWarpOverride = view.findViewById(R.id.SMouseWarpOverride);
-
-            final String[] mouseWarpOverrideValues = new String[]{"disable", "enable", "force"};
-            registryEditor.setStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", mouseWarpOverrideValues[sMouseWarpOverride.getSelectedItemPosition()]);
+            String mouseWarpOverride = sMouseWarpOverride.getSelectedItem() != null ? sMouseWarpOverride.getSelectedItem().toString() : "disable";
+            registryEditor.setStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", mouseWarpOverride);
 
             registryEditor.setStringValue("Software\\Wine\\Direct3D", "shader_backend", "glsl");
             registryEditor.setStringValue("Software\\Wine\\Direct3D", "UseGLSL", "enabled");
         }
 
         Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
-        int oldPosition = (byte)sWinVersion.getTag();
+        int oldPosition = (int)sWinVersion.getTag();
         if (oldPosition != -1) {
             int newPosition = sWinVersion.getSelectedItemPosition();
             if (oldPosition != newPosition) WineUtils.setWinVersion(container, newPosition);
@@ -524,7 +523,7 @@ public class ContainerDetailFragment extends Fragment {
         ColorPickerView cpvDesktopBackground = view.findViewById(R.id.CPVDesktopBackgroundColor);
         WineThemeManager.Theme theme = rgDesktopTheme.getCheckedRadioButtonId() == R.id.RBLight ? WineThemeManager.Theme.LIGHT : WineThemeManager.Theme.DARK;
 
-       String desktopTheme = theme+","+type+","+cpvDesktopBackground.getColorAsString();
+        String desktopTheme = theme+","+type+","+cpvDesktopBackground.getColorAsString();
         if (type == WineThemeManager.BackgroundType.IMAGE) {
             String selectedSource = ipvDesktopBackgroundImage.getSelectedSource();
             String wallpaperId = !selectedSource.equals(WineThemeManager.DEFAULT_WALLPAPER_ID) && selectedSource.startsWith("wallpaper-") ? selectedSource : "0";
