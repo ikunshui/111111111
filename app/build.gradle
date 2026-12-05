@@ -12,8 +12,8 @@ android {
         versionName "11.2"
     }
 
-    // 自有签名：项目根目录放 keystore.properties 才会生效；
-    // 没有时 release 复用 debug 签名，保证产出的包能直接覆盖已有安装。
+    // 正式签名：凭据在项目根目录 keystore.properties，密钥库 keystore/winlator.jks。
+    // 两者必须跟仓库一起上传到云编译环境，否则那里拿不到密钥，会静默退回 debug 签名。
     signingConfigs {
         release {
             def keystoreProperties = rootProject.file('keystore.properties')
@@ -28,23 +28,26 @@ android {
         }
     }
 
+    // debug 与 release 统一用同一个签名，避免"先装 debug 版再换 release 版必须卸载"。
+    def sharedSigning = signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
+
     buildTypes {
         debug {
-            // OPPO/ColorOS 安装器把 debuggable 的包当成"测试文件"；
-            // 这里显式关掉，运行日志仍由 DeviceProfileFileLogger 写到 Download 目录。
+            // OPPO/ColorOS 把 debuggable 的包当成"测试文件"，这里显式关掉；
+            // 运行日志仍由 DeviceProfileFileLogger 写到 Download/winlatorikunshui。
             debuggable false
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            signingConfig sharedSigning
 
             ndk {
                 abiFilters 'arm64-v8a'
             }
         }
         release {
-            def releaseSigning = signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
-            signingConfig releaseSigning
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            signingConfig sharedSigning
 
             ndk {
                 abiFilters 'arm64-v8a'
