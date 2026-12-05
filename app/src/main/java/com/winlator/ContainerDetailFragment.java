@@ -80,6 +80,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -422,6 +423,40 @@ public class ContainerDetailFragment extends Fragment {
                 }
             }
         };
+    }
+
+    /** 与 EnvVars 相同的 "K=V K=V" 解析规则：按空白切分，只按第一个 '=' 拆键值。 */
+    private static Map<String, String> parseEnvVars(String value) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (value == null) return result;
+
+        String text = value.trim();
+        int index = 0;
+        while (index < text.length()) {
+            while (index < text.length() && Character.isWhitespace(text.charAt(index))) index++;
+            int start = index;
+            while (index < text.length() && !Character.isWhitespace(text.charAt(index))) index++;
+            if (index <= start) continue;
+            String item = text.substring(start, index);
+            int separator = item.indexOf('=');
+            if (separator <= 0) continue;
+            result.put(item.substring(0, separator), item.substring(separator+1));
+        }
+        return result;
+    }
+
+    private static String joinEnvVars(Map<String, String> map) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : map.entrySet()) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(entry.getKey()).append('=').append(entry.getValue());
+        }
+        return sb.toString();
+    }
+
+    private PlanApplier deviceProfileApplier(Context context) {
+        File base = new File(context.getFilesDir(), "deviceprofile");
+        return new PlanApplier.Default(new File(base, "backups"), new File(base, "audit"));
     }
 
     private void saveWineRegistryKeys(View view) {
