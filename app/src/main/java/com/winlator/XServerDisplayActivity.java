@@ -733,7 +733,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, graphicsDriver[0]);
             }
 
-            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts);
+            // 登记会话事实：box64 rc 注入与设备适配页都没有 Container，靠这里补齐驱动，
+            // 否则它们会少命中一批 turnip 规则（页面显示与启动生效不一致）。
+            DeviceProfileService.setLaunchFacts(runtimeFacts);
+            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage);
 
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);

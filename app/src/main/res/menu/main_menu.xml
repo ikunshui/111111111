@@ -5,6 +5,7 @@
         <item android:icon="@drawable/icon_shortcut" android:id="@+id/menu_item_shortcuts" android:title="@string/shortcuts" />
         <item android:icon="@drawable/icon_container" android:id="@+id/menu_item_containers" android:title="@string/containers" />
         <item android:icon="@drawable/icon_input_controls" android:id="@+id/menu_item_input_controls" android:title="@string/input_controls" />
+        <item android:icon="@drawable/icon_device_profile" android:id="@+id/menu_item_device_profile" android:title="@string/device_profile" />
         <item android:icon="@drawable/icon_settings" android:id="@+id/menu_item_settings" android:title="@string/settings" />
         <item android:icon="@drawable/icon_about" android:id="@+id/menu_item_about" android:title="@string/about" />
     </group>

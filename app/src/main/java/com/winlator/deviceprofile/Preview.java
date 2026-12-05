@@ -39,15 +39,6 @@ public final class Preview {
     public List<String> blocked() { return Collections.unmodifiableList(blocked); }
     public boolean hasChanges() { return !lines.isEmpty(); }
 
-    public Preview mergedWith(Preview other) {
-        Preview result = new Preview();
-        result.lines.addAll(this.lines);
-        result.lines.addAll(other.lines);
-        result.blocked.addAll(this.blocked);
-        result.blocked.addAll(other.blocked);
-        return result;
-    }
-
     public String toPrintable() {
         StringBuilder sb = new StringBuilder();
         for (DiffLine line : lines) sb.append(line).append('\n');

@@ -61,13 +61,6 @@ public final class DeviceFingerprint {
         return has(ABI) && (has(ADRENO_MODEL) || has(GL_RENDERER));
     }
 
-    public DeviceFingerprint with(String key, String value) {
-        LinkedHashMap<String, String> copy = new LinkedHashMap<>(facts);
-        if (value == null || value.trim().isEmpty()) copy.remove(key);
-        else copy.put(key, value.trim());
-        return new DeviceFingerprint(copy, collectedAtMillis);
-    }
-
     public String toJson() {
         StringBuilder sb = new StringBuilder();
         sb.append("{\"collectedAtMillis\":").append(collectedAtMillis).append(",\"facts\":{");

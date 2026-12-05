@@ -31,6 +31,7 @@ public final class DeviceProfileSelfTest {
 
         DeviceFingerprint adreno730 = fingerprint("730");
         DeviceFingerprint adreno720 = fingerprint("720");
+        DeviceFingerprint adreno620 = fingerprint("620");
         DeviceFingerprint unknown = new DeviceFingerprint(single(DeviceFingerprint.PRIMARY_DRIVER, "turnip"), 0L);
 
         RuleMatcher matcher = new RuleMatcher();
@@ -39,18 +40,26 @@ public final class DeviceProfileSelfTest {
         OptimizationPlan plan730 = matcher.resolve(adreno730, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T2 730 -> sysmem", hasAction(plan730, "TU_DEBUG", "sysmem"));
         check("T2b 730 -> no gmem", !hasAction(plan730, "TU_DEBUG", "gmem"));
-        check("T2c 730 -> deck_emu", hasAction(plan730, "TU_DEBUG", "deck_emu"));
+        check("T2c 730 -> deck_emu disabled", !hasAction(plan730, "TU_DEBUG", "deck_emu"));
         check("T2d 730 no conflicts", !plan730.hasConflicts());
+        check("T2e coverage reported", plan730.enabledRules() > 0
+            && plan730.matchedRules() <= plan730.enabledRules());
 
         OptimizationPlan plan720 = matcher.resolve(adreno720, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T3 720 -> gmem", hasAction(plan720, "TU_DEBUG", "gmem"));
         check("T3b 720 -> no sysmem", !hasAction(plan720, "TU_DEBUG", "sysmem"));
 
         OptimizationPlan planUnknown = matcher.resolve(unknown, ruleSet, new OverrideStore());
-        check("T4 unknown GPU -> deck_emu present, no memmode", hasAction(planUnknown, "TU_DEBUG", "deck_emu")
-            && !hasAction(planUnknown, "TU_DEBUG", "sysmem") && !hasAction(planUnknown, "TU_DEBUG", "gmem"));
-        check("T4b unknown GPU -> deck_emu present", hasAction(planUnknown, "TU_DEBUG", "deck_emu"));
+        check("T4 unknown GPU -> no memmode, no deck_emu", !hasAction(planUnknown, "TU_DEBUG", "sysmem")
+            && !hasAction(planUnknown, "TU_DEBUG", "gmem") && !hasAction(planUnknown, "TU_DEBUG", "deck_emu"));
+        check("T4b unknown GPU -> baseline still applies", hasAction(planUnknown, "TU_DEBUG", "noconform"));
         check("T4c unknown GPU -> memmode rules skipped", !planUnknown.skipped().isEmpty());
+
+        // 620 同时命中 turnip.adreno620.noconform 和 baseline（都是 TU_DEBUG=noconform），必须归并成一条
+        OptimizationPlan plan620 = matcher.resolve(adreno620, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T16 620 -> exactly one TU_DEBUG action", countKey(plan620, "TU_DEBUG") == 1);
+        check("T16b 620 -> duplicate merge is reported as a note", !plan620.notes().isEmpty());
+        check("T16c 620 -> noconform still applied", hasAction(plan620, "TU_DEBUG", "noconform"));
 
         OverrideStore overrides = new OverrideStore();
         overrides.lock("TU_DEBUG", "noconform", "user pinned");
@@ -73,7 +82,7 @@ public final class DeviceProfileSelfTest {
         PlanApplier.Result applied = applier.apply(env, "container-1", plan730, true);
         check("T8 confirmed apply", applied.status == PlanApplier.Result.Status.APPLIED);
         check("T8b applied verified", applied.verified);
-        check("T8c env merged in order", env.read().get("TU_DEBUG").equals("noconform,sysmem,deck_emu"));
+        check("T8c env merged in order", env.read().get("TU_DEBUG").equals("noconform,sysmem"));
         check("T8d backup created", !applied.backupId.isEmpty() && new File(new File(temp, "backups"), applied.backupId).isDirectory());
         check("T8e audit written", auditLines(new File(temp, "audit")) == 1);
 
@@ -103,13 +112,51 @@ public final class DeviceProfileSelfTest {
         bigDevice.put(DeviceFingerprint.ABI, "arm64-v8a");
         bigDevice.put(DeviceFingerprint.ADRENO_MODEL, "750");
         bigDevice.put(DeviceFingerprint.CPU_CORES, "8");
-        bigDevice.put(DeviceFingerprint.RAM_MB, "12288");
+        bigDevice.put(DeviceFingerprint.RAM_MB, "7396");
         bigDevice.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
         DeviceFingerprint big = new DeviceFingerprint(bigDevice, 0L);
         OptimizationPlan bigPlan = matcher.resolve(big, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T14 box64 forward rule hits", hasAction(bigPlan, "BOX64_DYNAREC_FORWARD", "512"));
-        check("T14b container preset rule hits", hasAction(bigPlan, "box64Preset", "performance"));
+        check("T14b container preset rule hits at 7396MB", hasAction(bigPlan, "box64Preset", "performance"));
         check("T14c disabled rules stay silent", !hasKey(bigPlan, "BOX64_DYNAREC_STRONGMEM") && !hasKey(bigPlan, "cpuList"));
+
+        // 备份保留策略：连开 12 次只保留最近 10 份
+        PlanApplier churn = new PlanApplier.Default(new File(temp, "retention"), new File(temp, "audit2"));
+        for (int i = 0; i < 12; i++) churn.apply(new MemoryEnv(original), "launch", plan730, true);
+        File[] kept = new File(new File(temp, "retention"), "launch").listFiles();
+        check("T17 backup retention caps at 10", kept != null && kept.length == BackupStore.DEFAULT_KEEP);
+
+        // box64 rc 注入
+        File rc = new File(temp, "config.box64rc");
+        writeFile(rc, "BOX64_LOG=0\nBOX64_NOBANNER=1\n");
+        Map<String, String> desired = new LinkedHashMap<>();
+        desired.put("BOX64_DYNAREC_FORWARD", "512");
+        Box64Rc.Result rcResult = Box64Rc.inject(rc, desired);
+        check("T18 rc: section appended and verified", rcResult.verified && !rcResult.existingSection
+            && rcResult.injected.contains("BOX64_DYNAREC_FORWARD")
+            && "512".equals(Box64Rc.sectionValues(readFile(rc), "*").get("BOX64_DYNAREC_FORWARD")));
+
+        writeFile(rc, "BOX64_LOG=0\n[*]\nBOX64_DYNAREC_FORWARD=256\n");
+        Box64Rc.Result userWins = Box64Rc.inject(rc, desired);
+        check("T19 rc: user value not overwritten", userWins.existingSection && !userWins.changed()
+            && userWins.keptByUser.contains("BOX64_DYNAREC_FORWARD=256")
+            && "256".equals(Box64Rc.sectionValues(readFile(rc), "*").get("BOX64_DYNAREC_FORWARD")));
+
+        writeFile(rc, "BOX64_LOG=0\n[*]\nBOX64_DYNAREC_BIGBLOCK=2\n");
+        Box64Rc.Result intoSection = Box64Rc.inject(rc, desired);
+        String sectionText = readFile(rc);
+        check("T20 rc: existing section keeps its own keys", intoSection.existingSection && intoSection.verified
+            && "2".equals(Box64Rc.sectionValues(sectionText, "*").get("BOX64_DYNAREC_BIGBLOCK"))
+            && "512".equals(Box64Rc.sectionValues(sectionText, "*").get("BOX64_DYNAREC_FORWARD"))
+            && sectionText.indexOf("BOX64_DYNAREC_FORWARD") < sectionText.lastIndexOf("BOX64_DYNAREC_BIGBLOCK"));
+
+        writeFile(rc, "BOX64_LOG=0\n\n[steam.exe]\nBOX64_ENV=WINEARGS=-noshaders\n");
+        Box64Rc.Result placed = Box64Rc.inject(rc, desired);
+        String placedText = readFile(rc);
+        check("T21 rc: global section goes before game sections", placed.existingSection == false && placed.verified
+            && placedText.indexOf("[*]") < placedText.indexOf("[steam.exe]")
+            && "512".equals(Box64Rc.sectionValues(placedText, "*").get("BOX64_DYNAREC_FORWARD"))
+            && "WINEARGS=-noshaders".equals(Box64Rc.sectionValues(placedText, "steam.exe").get("BOX64_ENV")));
 
         DeviceFingerprint roundTrip = DeviceFingerprint.fromJson(adreno730.toJson());
         check("T12 fingerprint json round-trip", roundTrip.get(DeviceFingerprint.ADRENO_MODEL).equals("730"));
@@ -163,12 +210,24 @@ public final class DeviceProfileSelfTest {
         return false;
     }
 
+    private static int countKey(OptimizationPlan plan, String key) {
+        int count = 0;
+        for (Action action : plan.actions()) if (action.key().equals(key)) count++;
+        return count;
+    }
+
     private static int auditLines(File dir) throws IOException {
         File[] files = dir.listFiles();
         if (files == null) return 0;
         int total = 0;
         for (File file : files) total += readFile(file).split("\n").length;
         return total;
+    }
+
+    private static void writeFile(File file, String text) throws IOException {
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file)) {
+            out.write(text.getBytes("UTF-8"));
+        }
     }
 
     private static String readFile(File file) throws IOException {

@@ -1,0 +1,206 @@
+package com.winlator;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.winlator.deviceprofile.Action;
+import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.OptimizationPlan;
+import com.winlator.deviceprofile.OverrideStore;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** 设备适配总览页：指纹、总开关、锁定键、dry-run 预览。 */
+public class DeviceProfileFragment extends Fragment {
+    private static final String PREFS_NAME = "device_profile";
+    private static final String[] OVERRIDE_KEYS = {
+        "TU_DEBUG", "BOX64_DYNAREC_FORWARD", "BOX64_DYNAREC_STRONGMEM", "BOX64_DYNAREC_BIGBLOCK"
+    };
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+
+    private SharedPreferences preferences;
+    private TextView tvFingerprint;
+    private TextView tvStatus;
+    private LinearLayout llRules;
+    private LinearLayout llOverrides;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        View view = inflater.inflate(R.layout.device_profile_fragment, container, false);
+        final Context context = getContext();
+        if (context == null) return view;
+        preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+
+        tvFingerprint = view.findViewById(R.id.TVFingerprint);
+        tvStatus = view.findViewById(R.id.TVStatus);
+        llRules = view.findViewById(R.id.LLRules);
+        llOverrides = view.findViewById(R.id.LLOverrides);
+
+        CheckBox cbAutoAdapt = view.findViewById(R.id.CBAutoAdapt);
+        cbAutoAdapt.setChecked(preferences.getBoolean("auto_adapt", true));
+        cbAutoAdapt.setOnCheckedChangeListener((buttonView, checked) ->
+            preferences.edit().putBoolean("auto_adapt", checked).apply());
+
+        view.findViewById(R.id.BTPreview).setOnClickListener(v -> showPreview());
+
+        loadFingerprint();
+        buildOverrideRows(context);
+        return view;
+    }
+
+    private void loadFingerprint() {
+        final Context appContext = getContext() != null ? getContext().getApplicationContext() : null;
+        if (appContext == null) return;
+        EXECUTOR.execute(() -> {
+            final DeviceFingerprint fingerprint = DeviceProfileService.getFingerprint(appContext);
+            final OptimizationPlan plan = DeviceProfileService.resolve(appContext, new LinkedHashMap<String, String>());
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                if (!isAdded() || tvFingerprint == null) return;
+                tvFingerprint.setText(formatFingerprint(fingerprint));
+                tvStatus.setText(fingerprint.isComplete()
+                    ? R.string.device_profile_status_complete
+                    : R.string.device_profile_status_incomplete);
+                renderRules(plan);
+            });
+        });
+    }
+
+    private String formatFingerprint(DeviceFingerprint fingerprint) {
+        StringBuilder sb = new StringBuilder();
+        appendLine(sb, "ABI", fingerprint.get(DeviceFingerprint.ABI));
+        appendLine(sb, "Android API", fingerprint.get(DeviceFingerprint.ANDROID_API));
+        appendLine(sb, "SoC", fingerprint.get(DeviceFingerprint.SOC_MODEL));
+        appendLine(sb, "CPU cores", fingerprint.get(DeviceFingerprint.CPU_CORES));
+        appendLine(sb, "RAM (MB)", fingerprint.get(DeviceFingerprint.RAM_MB));
+        appendLine(sb, "Adreno", fingerprint.get(DeviceFingerprint.ADRENO_MODEL));
+        appendLine(sb, "GPU", fingerprint.get(DeviceFingerprint.GL_RENDERER));
+        appendLine(sb, "Vulkan", fingerprint.get(DeviceFingerprint.VK_API_VERSION));
+        return sb.toString().trim();
+    }
+
+    private static void appendLine(StringBuilder sb, String label, String value) {
+        if (value == null || value.isEmpty()) return;
+        sb.append(label).append(": ").append(value).append('\n');
+    }
+
+    private void renderRules(OptimizationPlan plan) {
+        llRules.removeAllViews();
+        Context context = getContext();
+        if (context == null) return;
+        if (plan.actions().isEmpty() && plan.skipped().isEmpty()) {
+            llRules.addView(buildText(context, getString(R.string.device_profile_none)));
+            return;
+        }
+        for (Action action : plan.actions()) {
+            llRules.addView(buildText(context, "• " + action.toString()));
+        }
+        for (String skipped : plan.skipped()) {
+            llRules.addView(buildText(context, "• " + skipped));
+        }
+    }
+
+    private TextView buildText(Context context, String text) {
+        TextView textView = new TextView(context);
+        textView.setText(text);
+        textView.setTextSize(13f);
+        textView.setPadding(0, 4, 0, 4);
+        return textView;
+    }
+
+    private void buildOverrideRows(Context context) {
+        llOverrides.removeAllViews();
+        OverrideStore store = DeviceProfileService.overrides(context);
+        for (final String key : OVERRIDE_KEYS) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, 6, 0, 6);
+
+            TextView label = new TextView(context);
+            label.setText(key);
+            label.setTextSize(12f);
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            label.setLayoutParams(labelParams);
+
+            final EditText value = new EditText(context);
+            value.setTextSize(12f);
+            value.setSingleLine(true);
+            value.setHint(R.string.device_profile_value);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            value.setLayoutParams(valueParams);
+            if (store.isLocked(key)) value.setText(store.lockedEntries().get(key).value);
+
+            final CheckBox lock = new CheckBox(context);
+            lock.setText(R.string.device_profile_lock);
+            lock.setTextSize(12f);
+            lock.setChecked(store.isLocked(key));
+
+            lock.setOnCheckedChangeListener((buttonView, checked) -> {
+                OverrideStore current = DeviceProfileService.overrides(context);
+                if (checked) {
+                    String text = value.getText().toString().trim();
+                    if (text.isEmpty()) {
+                        buttonView.setChecked(false);
+                        return;
+                    }
+                    current.lock(key, text, "user");
+                }
+                else current.unlock(key);
+            });
+
+            value.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override
+                public void afterTextChanged(Editable s) {
+                    if (!lock.isChecked()) return;
+                    OverrideStore current = DeviceProfileService.overrides(context);
+                    current.lock(key, s.toString().trim(), "user");
+                }
+            });
+
+            row.addView(label);
+            row.addView(value);
+            row.addView(lock);
+            llOverrides.addView(row);
+        }
+    }
+
+    private void showPreview() {
+        Context context = getContext();
+        if (context == null) return;
+        OptimizationPlan plan = DeviceProfileService.resolve(context, new LinkedHashMap<String, String>());
+        StringBuilder message = new StringBuilder();
+        if (plan.actions().isEmpty() && plan.skipped().isEmpty()) message.append(getString(R.string.device_profile_none));
+        for (Action action : plan.actions()) message.append("• ").append(action).append('\n');
+        for (String skipped : plan.skipped()) message.append("• ").append(skipped).append('\n');
+        if (!preferences.getBoolean("auto_adapt", true)) {
+            message.append('\n').append(getString(R.string.device_profile_auto_hint));
+        }
+        new AlertDialog.Builder(context)
+            .setTitle(R.string.device_profile_preview)
+            .setMessage(message.toString())
+            .setPositiveButton(android.R.string.ok, null)
+            .show();
+    }
+}

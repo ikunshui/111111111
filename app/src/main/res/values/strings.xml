@@ -357,4 +357,17 @@
     <string name="fgs_notification_content_else">Winlator is running in the background</string>
     <string name="save_mem_on_run_from_steam">Save memory on run from Steam</string>
     <string name="present_mode">Present Mode</string>
+    <string name="device_profile">Device Profile</string>
+    <string name="device_profile_fingerprint">Device Fingerprint</string>
+    <string name="device_profile_status_complete">Fingerprint complete: rules use HIGH confidence</string>
+    <string name="device_profile_status_incomplete">Fingerprint incomplete: rules fall back to conservative mode</string>
+    <string name="device_profile_auto">Auto adapt (global)</string>
+    <string name="device_profile_auto_hint">When off, no rule is applied automatically or manually</string>
+    <string name="device_profile_rules">Matched / skipped rules</string>
+    <string name="device_profile_overrides">Manual lock (highest priority)</string>
+    <string name="device_profile_overrides_hint">Locked keys are never overwritten by rules</string>
+    <string name="device_profile_preview">Preview (dry-run)</string>
+    <string name="device_profile_lock">Lock</string>
+    <string name="device_profile_value">Value</string>
+    <string name="device_profile_none">Nothing to show</string>
 </resources>

@@ -8,7 +8,9 @@ import android.util.Log;
 import com.winlator.core.GPUHelper;
 
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +26,11 @@ import java.util.Map;
  *       mainHandler.post(() -> applyOnUi(plan));
  *   });
  *
+ * 运行时事实（graphics.primaryDriver）不属于设备自身属性，由启动路径通过
+ * {@link #setLaunchFacts(Map)} 登记一次；之后所有调用方（含拿不到 Container 的
+ * box64 rc 注入、设备适配页）都能看到同一套事实，避免"页面显示的动作"和
+ * "实际生效的动作"不一致。
+ *
  * 不持有任何 Context 引用（不缓存 Activity，也不缓存 Application），只在使用瞬间取
  * context.getApplicationContext().getAssets()。
  */
@@ -33,13 +40,34 @@ public final class DeviceProfileService {
 
     private static final Object LOCK = new Object();
     private static final RuleMatcher MATCHER = new RuleMatcher();
-    private static final OverrideStore OVERRIDES = new OverrideStore();
+    private static final OverrideStore IN_MEMORY_OVERRIDES = new OverrideStore();
 
     private static volatile RuleSet ruleSet;
     private static volatile DeviceFingerprint fingerprint;
     private static volatile boolean ruleSetUnavailable;
+    private static volatile Map<String, String> launchFacts = Collections.emptyMap();
 
     private DeviceProfileService() {}
+
+    /** 登记本次启动的运行时事实（当前只有 graphics.primaryDriver）。重复调用以最后一次为准。 */
+    public static void setLaunchFacts(Map<String, String> runtimeFacts) {
+        LinkedHashMap<String, String> copy = new LinkedHashMap<>();
+        if (runtimeFacts != null) {
+            for (Map.Entry<String, String> entry : runtimeFacts.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) continue;
+                if (entry.getValue().trim().isEmpty()) continue;
+                copy.put(entry.getKey(), entry.getValue().trim());
+            }
+        }
+        launchFacts = Collections.unmodifiableMap(copy);
+        if (!copy.isEmpty()) {
+            DeviceProfileFileLogger.info("launch facts registered: " + copy);
+        }
+    }
+
+    public static Map<String, String> launchFacts() {
+        return launchFacts;
+    }
 
     public static RuleSet getRuleSet(Context context) {
         RuleSet local = ruleSet;
@@ -133,67 +161,113 @@ public final class DeviceProfileService {
 
     /** 规则表不可用或匹配异常时返回空 plan，绝不把异常抛给 UI。 */
     public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts) {
+        return resolve(context, runtimeFacts, "auto");
+    }
+
+    /**
+     * @param caller 调用方标签（ui / launch / box64rc / new-container / turnip），只用于日志归因，
+     *               因为同一次启动会有多个调用方各解析一次。
+     */
+    public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts, String caller) {
         OptimizationPlan empty = new OptimizationPlan();
+        final String tag = caller == null || caller.isEmpty() ? "auto" : caller;
+
+        Context appContext = applicationContext(context);
+        if (appContext != null && !appContext.getSharedPreferences("device_profile", Context.MODE_PRIVATE)
+                .getBoolean("auto_adapt", true)) {
+            DeviceProfileFileLogger.info("resolve["+tag+"] skipped: auto adapt disabled by user");
+            return empty;
+        }
+
         RuleSet set = getRuleSet(context);
         if (set == null) {
-            Log.w(TAG, "resolve skipped: rule set unavailable");
+            Log.w(TAG, "resolve["+tag+"] skipped: rule set unavailable");
             return empty;
         }
         DeviceFingerprint fp = getFingerprint(context);
+
+        // 会话级事实打底，调用方显式传入的优先。
+        Map<String, String> merged = new LinkedHashMap<>(launchFacts);
+        if (runtimeFacts != null) merged.putAll(runtimeFacts);
+
         Confidence available = fp.isComplete() ? Confidence.HIGH : Confidence.LOW;
         try {
-            OptimizationPlan plan = MATCHER.resolve(fp, runtimeFacts, set, OVERRIDES, available);
-            DeviceProfileFileLogger.info("match: actions=[" + joinActions(plan)
-                + "] skipped=[" + joinStrings(plan.skipped())
-                + "] conflicts=[" + joinConflicts(plan)
-                + "] confidence=" + available);
+            OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
+            logMatch(tag, plan, merged, available);
             return plan;
         }
         catch (Exception e) {
-            Log.e(TAG, "resolve failed, returning empty plan", e);
-            DeviceProfileFileLogger.error("resolve failed, returning empty plan", e);
+            Log.e(TAG, "resolve["+tag+"] failed, returning empty plan", e);
+            DeviceProfileFileLogger.error("resolve["+tag+"] failed, returning empty plan", e);
             return empty;
         }
     }
 
-    private static String joinActions(OptimizationPlan plan) {
-        StringBuilder sb = new StringBuilder();
-        for (Action action : plan.actions()) {
-            if (sb.length() > 0) sb.append(" | ");
-            sb.append(action.toString());
-        }
-        return sb.toString();
-    }
+    /**
+     * 匹配日志。字段齐全时 INFO；有规则因字段缺失被判 UNKNOWN 时降级为 WARN，
+     * 因为那意味着"规则表里有规则这次根本没参与决策"。
+     */
+    private static void logMatch(String tag, OptimizationPlan plan, Map<String, String> facts, Confidence available) {
+        String driver = facts.containsKey(DeviceFingerprint.PRIMARY_DRIVER)
+            ? facts.get(DeviceFingerprint.PRIMARY_DRIVER) : "unknown";
+        String line = "match["+tag+"] driver="+driver
+            +" rules="+plan.coverage()
+            +" actions=["+plan.actionsJoined()+"]"
+            +" skipped=["+OptimizationPlan.join(plan.skipped())+"]"
+            +" notes=["+OptimizationPlan.join(plan.notes())+"]"
+            +" conflicts=["+joinConflicts(plan)+"]"
+            +" confidence="+available;
 
-    private static String joinStrings(java.util.List<String> values) {
-        StringBuilder sb = new StringBuilder();
-        for (String value : values) {
-            if (sb.length() > 0) sb.append(" | ");
-            sb.append(value);
+        boolean degraded = false;
+        for (String skipped : plan.skipped()) {
+            if (skipped.contains("UNKNOWN")) { degraded = true; break; }
         }
-        return sb.toString();
+        if (degraded) {
+            DeviceProfileFileLogger.warn(line + " degraded=true");
+            Log.w(TAG, line + " degraded=true");
+        }
+        else {
+            DeviceProfileFileLogger.info(line);
+        }
     }
 
     private static String joinConflicts(OptimizationPlan plan) {
         StringBuilder sb = new StringBuilder();
         for (OptimizationPlan.Conflict conflict : plan.conflicts()) {
             if (sb.length() > 0) sb.append(" | ");
-            sb.append(conflict.toString());
+            sb.append(conflict);
         }
         return sb.toString();
     }
 
-    public static OverrideStore overrides() {
-        return OVERRIDES;
-    }
+    /** 带持久化的锁定存储（SharedPreferences: device_profile_overrides）。 */
+    public static OverrideStore overrides(Context context) {
+        Context appContext = applicationContext(context);
+        if (appContext == null) return IN_MEMORY_OVERRIDES;
 
-    public static void invalidateCache() {
-        synchronized (LOCK) {
-            ruleSet = null;
-            fingerprint = null;
-            ruleSetUnavailable = false;
-        }
-        Log.i(TAG, "cache invalidated");
+        final android.content.SharedPreferences prefs =
+            appContext.getSharedPreferences("device_profile_overrides", Context.MODE_PRIVATE);
+
+        return new OverrideStore(new OverrideStore.Storage() {
+            @Override
+            public Map<String, String> entries() {
+                Map<String, String> result = new LinkedHashMap<>();
+                for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                    result.put(entry.getKey(), entry.getValue() == null ? "" : String.valueOf(entry.getValue()));
+                }
+                return result;
+            }
+
+            @Override
+            public void put(String name, String value) {
+                prefs.edit().putString(name, value).apply();
+            }
+
+            @Override
+            public void remove(String name) {
+                prefs.edit().remove(name).apply();
+            }
+        });
     }
 
     private static Context applicationContext(Context context) {

@@ -20,6 +20,15 @@ import java.util.Iterator;
 import java.util.Locale;
 
 public abstract class WineUtils {
+    private static final String[] CJK_FONT_SOURCES = {
+        "/system/fonts/NotoSansCJK-Regular.ttc",
+        "/system/fonts/NotoSansCJKsc-Regular.otf",
+        "/system/fonts/NotoSansSC-Regular.otf",
+        "/system/fonts/DroidSansFallback.ttf"
+    };
+    private static final String CJK_FONT_FILE = "NotoSansCJK-Regular.ttc";
+    private static final String CJK_FONT_FAMILY = "Noto Sans CJK SC";
+
     public static void createDosdevicesSymlinks(Container container, boolean addDriveCDRom) {
         File rootDir = container.getRootDir();
         String dosdevicesPath = (new File(rootDir, ".wine/dosdevices")).getPath();
@@ -89,6 +98,18 @@ public abstract class WineUtils {
                 setupSystemFonts(registryEditor);
                 FileUtils.writeString(corefontsAddedFile, String.valueOf(System.currentTimeMillis()));
             }
+
+            File cjkFontMarker = new File(userConfigDir, "cjkfont.added");
+            if (!cjkFontMarker.isFile()) {
+                if (installCjkFont(rootDir)) {
+                    final String[][] cjkFonts = {
+                        {CJK_FONT_FAMILY+" (TrueType)", CJK_FONT_FILE}
+                    };
+                    registryEditor.setStringValues("Software\\Microsoft\\Windows\\CurrentVersion\\Fonts", cjkFonts);
+                    registryEditor.setStringValues("Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", cjkFonts);
+                    FileUtils.writeString(cjkFontMarker, String.valueOf(System.currentTimeMillis()));
+                }
+            }
         }
 
         final String[] direct3dLibs = {"d3d8", "d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "d3d12", "d3d12core", "ddraw", "dxgi", "wined3d"};
@@ -103,6 +124,22 @@ public abstract class WineUtils {
             registryEditor.setStringValue("Software\\Winlator\\WFM\\ContextMenu\\7-Zip", "Extract to Folder", "Z:\\opt\\apps\\7-Zip\\7zG.exe x \"%FILE%\" -r -o\"%DIR%\\%BASENAME%\" -y");
             registryEditor.setStringValue("Software\\Wine\\AddonsURL", null, "https://raw.githubusercontent.com/brunodev85/winlator/main/wine_addons/");
             registryEditor.setStringValue("Software\\Wine\\Drivers", "Graphics", "x11");
+
+            File cjkReplaceMarker = new File(userConfigDir, "cjkfont.replace.added");
+            File cjkFontFile = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/Fonts/"+CJK_FONT_FILE);
+            if (!cjkReplaceMarker.isFile() && cjkFontFile.isFile()) {
+                final String[][] cjkReplacements = {
+                    {"SimSun", CJK_FONT_FAMILY},
+                    {"NSimSun", CJK_FONT_FAMILY},
+                    {"SimHei", CJK_FONT_FAMILY},
+                    {"Microsoft YaHei", CJK_FONT_FAMILY},
+                    {"KaiTi", CJK_FONT_FAMILY},
+                    {"FangSong", CJK_FONT_FAMILY},
+                    {"MS Shell Dlg", CJK_FONT_FAMILY}
+                };
+                registryEditor.setStringValues("Software\\Wine\\Fonts\\Replacements", cjkReplacements);
+                FileUtils.writeString(cjkReplaceMarker, String.valueOf(System.currentTimeMillis()));
+            }
         }
     }
 
@@ -326,6 +363,26 @@ public abstract class WineUtils {
             registryEditor.setStringValue(key64, "CurrentBuildNumber", currentBuild);
             registryEditor.setStringValue(key64, "ProductName", "Microsoft "+winVersion.description);
         }
+    }
+
+    /**
+     * 把系统里的 CJK 字体拷进容器的 drive_c/windows/Fonts。
+     * Wine 启动时会扫描该目录并做缺字回退，因此即使不装字体包也能显示中文。
+     * 找不到任何字体时返回 false，不写标记、下次启动再试。
+     */
+    private static boolean installCjkFont(File rootDir) {
+        File fontsDir = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/Fonts");
+        if (!fontsDir.isDirectory() && !fontsDir.mkdirs()) return false;
+
+        File target = new File(fontsDir, CJK_FONT_FILE);
+        if (target.isFile() && target.length() > 1024L*1024L) return true;
+
+        for (String path : CJK_FONT_SOURCES) {
+            File source = new File(path);
+            if (!source.isFile()) continue;
+            if (FileUtils.copy(source, target)) return true;
+        }
+        return false;
     }
 
     private static void setupSystemFonts(WineRegistryEditor registryEditor) {

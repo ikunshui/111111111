@@ -15,9 +15,11 @@ public final class RuleMatcher {
 
         List<Rule> matched = new ArrayList<>();
         OptimizationPlan plan = new OptimizationPlan();
+        int enabledRules = 0;
 
         for (Rule rule : ruleSet.rules()) {
             if (!rule.enabled()) continue;
+            enabledRules++;
             if (!available.satisfies(rule.confidenceRequired())) {
                 plan.addSkipped(rule.id() + ": confidence " + available + " < required " + rule.confidenceRequired());
                 continue;
@@ -30,7 +32,11 @@ public final class RuleMatcher {
             }
             matched.add(rule);
         }
+        plan.setRuleCounts(enabledRules, matched.size());
 
+        // 完全相同的动作（同 kind/同 key/同 value）只保留一次，其余记为归并说明，
+        // 避免多条规则各 append 一遍同一个值把日志和 diff 撑乱。
+        Map<String, String> addedBy = new LinkedHashMap<>();
         for (Rule rule : matched) {
             for (Action action : rule.actions()) {
                 if (action.kind() == Action.Kind.BLOCK) continue;
@@ -38,7 +44,14 @@ public final class RuleMatcher {
                     plan.addSkipped(rule.id() + ": key locked by user: " + action.key());
                     continue;
                 }
-                plan.addAction(rule.id(), action);
+                String signature = action.kind() + "|" + action.key() + "|" + action.value();
+                String previous = addedBy.get(signature);
+                if (previous != null) {
+                    plan.addNote("merged duplicate " + action + " from " + rule.id() + " into " + previous);
+                    continue;
+                }
+                addedBy.put(signature, rule.id());
+                plan.addAction(action);
             }
         }
 

@@ -10,7 +10,7 @@ import androidx.preference.PreferenceManager;
 import java.util.Locale;
 
 public class LocaleHelper {
-    private static final String[] supportedLocales = {"en_US", "pt_BR", "ru_RU"};
+    private static final String[] supportedLocales = {"en_US", "pt_BR", "ru_RU", "zh_CN"};
 
     public static int getLocaleIndex(Context context) {
         Configuration configuration = context.getResources().getConfiguration();
@@ -26,8 +26,9 @@ public class LocaleHelper {
     public static Context setSystemLocale(Context context) {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
         int index = preferences.getInt("lc_index", -1);
-
-        if (index < 0 || index >= supportedLocales.length) return context;
+        // 未设置时默认中文（本机系统语言可能不是中文）
+        if (index < 0) index = 3;
+        if (index >= supportedLocales.length) return context;
         Locale locale = new Locale(supportedLocales[index].substring(0, 2));
         Locale.setDefault(locale);
 

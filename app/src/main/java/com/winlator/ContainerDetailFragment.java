@@ -199,7 +199,7 @@ public class ContainerDetailFragment extends Fragment {
         createDrivesTab(view);
 
         AppUtils.setupTabLayout(view, R.id.TabLayout, (tabResId) -> {
-            if (tabResId == R.id.LLTabAdvanced) if ((int)sWinVersion.getTag() == -1) WinVersions.loadSpinner(container, sWinVersion);
+            if (tabResId == R.id.LLTabAdvanced) if (getIntTag(sWinVersion, -1) == -1) WinVersions.loadSpinner(container, sWinVersion);
         }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
         view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
@@ -338,7 +338,7 @@ public class ContainerDetailFragment extends Fragment {
             if (driverIdentifiers.length > 0 && !driverIdentifiers[0].isEmpty()) {
                 runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, driverIdentifiers[0]);
             }
-            return DeviceProfileService.resolve(context, runtimeFacts);
+            return DeviceProfileService.resolve(context, runtimeFacts, "new-container");
         }
         catch (Exception e) {
             Log.w(TAG_DEVICE_PROFILE, "resolve failed, creating container with original defaults", e);
@@ -425,6 +425,15 @@ public class ContainerDetailFragment extends Fragment {
         };
     }
 
+    /**
+     * 读取 View 上的整数 tag。tag 可能是 Byte/Integer 等不同包装类型，
+     * 直接 (int) 强转会抛 ClassCastException（Byte cannot be cast to Integer）。
+     */
+    private static int getIntTag(View view, int fallback) {
+        Object tag = view != null ? view.getTag() : null;
+        return tag instanceof Number ? ((Number)tag).intValue() : fallback;
+    }
+
     /** 与 EnvVars 相同的 "K=V K=V" 解析规则：按空白切分，只按第一个 '=' 拆键值。 */
     private static Map<String, String> parseEnvVars(String value) {
         Map<String, String> result = new LinkedHashMap<>();
@@ -477,7 +486,7 @@ public class ContainerDetailFragment extends Fragment {
         }
 
         Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
-        int oldPosition = (int)sWinVersion.getTag();
+        int oldPosition = getIntTag(sWinVersion, -1);
         if (oldPosition != -1) {
             int newPosition = sWinVersion.getSelectedItemPosition();
             if (oldPosition != newPosition) WineUtils.setWinVersion(container, newPosition);

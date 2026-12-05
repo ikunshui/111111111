@@ -90,7 +90,8 @@ public interface PlanApplier {
                 DeviceProfileFileLogger.error("apply failed at backup stage: scope="+scope, e);
                 return new Result(Result.Status.FAILED, "", false, "backup failed: " + e.getMessage());
             }
-            DeviceProfileFileLogger.info("apply: scope="+scope+" backup="+backupId+" planned=["+joinActions(plan)+"]");
+            DeviceProfileFileLogger.info("apply: scope="+scope+" backup="+backupId
+                +" planned=["+plan.actionsJoined()+"]");
 
             Map<String, String> next = new LinkedHashMap<>(before);
             for (Action action : plan.actions()) applyOne(next, action);
@@ -126,8 +127,11 @@ public interface PlanApplier {
                 if (changed.length() > 0) changed.append(" | ");
                 changed.append(key).append(": ").append(oldValue).append(" -> ").append(entry.getValue());
             }
+            // verified 只证明 env 写入被回读确认；BOX64_OVERRIDE 走 rc 文件、组件/容器默认值
+            // 走别的通路，这里必须把校验范围写进日志，否则 verified=true 会被误读成"全部生效"。
+            String verifyScope = plan.hasNonEnvActions() ? "envOnly" : "full";
             DeviceProfileFileLogger.info("apply result: scope="+scope+" status=APPLIED backup="+backupId
-                +" verified="+verified+" auditOk="+auditOk+" changed=["+changed+"]");
+                +" verified="+verified+" verifyScope="+verifyScope+" auditOk="+auditOk+" changed=["+changed+"]");
             return new Result(Result.Status.APPLIED, backupId, verified,
                 auditOk ? "" : "auditIncomplete");
         }
@@ -154,15 +158,6 @@ public interface PlanApplier {
             if (files == null) return result;
             for (File file : files) if (file.isDirectory()) result.add(scope + "/" + file.getName());
             return result;
-        }
-
-        private static String joinActions(OptimizationPlan plan) {
-            StringBuilder sb = new StringBuilder();
-            for (Action action : plan.actions()) {
-                if (sb.length() > 0) sb.append(" | ");
-                sb.append(action.toString());
-            }
-            return sb.toString();
         }
 
         private static void applyOne(Map<String, String> env, Action action) {

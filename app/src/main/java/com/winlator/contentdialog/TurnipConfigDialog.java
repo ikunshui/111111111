@@ -87,7 +87,7 @@ public class TurnipConfigDialog extends ContentDialog {
             Map<String, String> runtimeFacts = new HashMap<>();
             runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, GraphicsDrivers.TURNIP);
 
-            OptimizationPlan plan = DeviceProfileService.resolve(context, runtimeFacts);
+            OptimizationPlan plan = DeviceProfileService.resolve(context, runtimeFacts, "turnip");
             if (plan.actions().isEmpty()) return;
 
             File base = new File(context.getFilesDir(), "deviceprofile");

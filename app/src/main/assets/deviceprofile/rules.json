@@ -10,7 +10,8 @@
     "wine.fsync: repository has no implementation; never emit FSYNC variables",
     "turnip.descriptor_buffer: no config key exists in TurnipConfigDialog",
     "box64.tso: no variable name is verifiable in this repo",
-    "box64.override: supported via rc [*] section generated at launch (never via env)",
+    "box64.override: supported via the rc [*] section generated at launch (never via env); merged into an existing [*] section and read back for verification",
+    "turnip.deck_emu: value unverifiable, rule disabled until measured on device",
     "wincomponents/rootfs_patches/container_pattern/wine-install: no dry-run gate"
   ],
   "rules": [
@@ -56,10 +57,10 @@
     {
       "id": "turnip.deck_emu",
       "priority": 50,
-      "enabled": true,
+      "enabled": false,
       "confidence_required": "LOW",
-      "source": "TurnipConfigDialog L75",
-      "reason": "deck_emu was appended unconditionally for turnip in v11.2; v0.1 keeps it behind a LOW confidence gate so an incomplete fingerprint still appends it, while sysmem/gmem stay behind HIGH",
+      "source": "upstream fork v11.2 appended TU_DEBUG=deck_emu unconditionally; that code has been replaced by TurnipConfigDialog.applyDeviceRules, so the citation is historical only",
+      "reason": "deck_emu 无法确认为合法的 Mesa/Turnip 调试 flag（新版 Mesa 遇到未知 TU_DEBUG 值可能直接报错退出）；先禁用，等真机 A/B 确认后再开",
       "condition": {
         "all": [
           { "field": "graphics.primaryDriver", "op": "eq", "value": "turnip" }
@@ -95,8 +96,8 @@
       "enabled": true,
       "confidence_required": "MEDIUM",
       "source": "Box64PresetManager PERFORMANCE preset",
-      "reason": "8GB+ RAM: new containers default to the Performance preset; skipped when the user already chose one",
-      "condition": { "all": [ { "field": "ram.mb", "op": "gte", "value": 8192 } ] },
+      "reason": "8GB+ RAM：新容器默认 Performance 预设；阈值取 7000 而不是 8192，因为 8GB 机器 totalMem 实测只有 7396MB，写 8192 这条规则永远不会命中",
+      "condition": { "all": [ { "field": "ram.mb", "op": "gte", "value": 7000 } ] },
       "actions": [ { "kind": "CONTAINER_DEFAULT", "key": "box64Preset", "value": "performance" } ]
     },
     {

@@ -17,6 +17,8 @@ import com.winlator.core.GeneralComponents;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.ProcessHelper;
 import com.winlator.deviceprofile.Action;
+import com.winlator.deviceprofile.Box64Rc;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.widget.LogView;
@@ -25,8 +27,10 @@ import com.winlator.xenvironment.EnvironmentComponent;
 import com.winlator.xenvironment.RootFS;
 
 import java.io.File;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String guestExecutable;
@@ -141,27 +145,48 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
 
     /**
-     * box64 的 rc 文件优先级高于环境变量（上游文档：~/.box64rc > /etc/box64.box64rc > env），
-     * 因此单键覆盖必须写进 rc。这里在默认 rc 末尾追加一个 [*] 全局段；
-     * 已存在 [*] 段则不动，避免重复注入。失败只记日志，保留默认 rc。
+     * box64 的 rc 文件优先级高于环境变量（~/.box64rc > /etc/box64.box64rc > env），
+     * 因此 BOX64_OVERRIDE 只能写进 rc。具体注入规则在 Box64Rc（纯 Java，可离线自检）里，
+     * 这里只负责取动作、调用注入、把 path/injected/verified 写进日志。
+     * 任何异常只记日志，保留默认 rc。
      */
     private void appendRuleBox64Overrides(Context context, File rcFile) {
         try {
-            OptimizationPlan plan = DeviceProfileService.resolve(context, new HashMap<String, String>());
-            StringBuilder lines = new StringBuilder();
+            // runtimeFacts 传 null：图形驱动由 DeviceProfileService.setLaunchFacts 登记的会话事实补齐，
+            // 避免这里与启动路径用两套事实算出两套动作。
+            OptimizationPlan plan = DeviceProfileService.resolve(context, null, "box64rc");
+            Map<String, String> desired = new LinkedHashMap<>();
             for (Action action : plan.actions()) {
                 if (action.kind() != Action.Kind.BOX64_OVERRIDE) continue;
-                lines.append(action.key()).append('=').append(action.value()).append('\n');
+                desired.put(action.key(), action.value());
             }
-            if (lines.length() == 0) return;
+            if (desired.isEmpty()) {
+                DeviceProfileFileLogger.info("box64rc: no BOX64_OVERRIDE action, rc left untouched: path="+rcFile.getPath());
+                return;
+            }
+            if (!rcFile.isFile()) {
+                DeviceProfileFileLogger.warn("box64rc: rc file missing, skipping injection: path="+rcFile.getPath());
+                return;
+            }
 
-            String existing = FileUtils.readString(rcFile);
-            if (existing == null) existing = "";
-            if (existing.contains("[*]")) return;
-            FileUtils.writeString(rcFile, existing+"\n[*]\n"+lines.toString());
+            Box64Rc.Result result = Box64Rc.inject(rcFile, desired);
+            if (!result.keptByUser.isEmpty()) {
+                DeviceProfileFileLogger.info("box64rc: keys already declared in ["+Box64Rc.GLOBAL_SECTION
+                    +"], user value wins: ["+OptimizationPlan.join(result.keptByUser)+"] path="+rcFile.getPath());
+            }
+            if (!result.changed()) {
+                DeviceProfileFileLogger.info("box64rc: nothing to inject: path="+rcFile.getPath()
+                    +" desired=["+OptimizationPlan.join(new ArrayList<>(desired.keySet()))+"]");
+                return;
+            }
+            String line = "box64rc: path="+rcFile.getPath()+" existingSection="+result.existingSection
+                +" injected=["+OptimizationPlan.join(result.injected)+"] verified="+result.verified;
+            if (result.verified) DeviceProfileFileLogger.info(line);
+            else DeviceProfileFileLogger.warn(line + " (read-back mismatch: box64 will ignore these values)");
         }
         catch (Exception e) {
             Log.w("DeviceProfile", "box64 rc override skipped, keeping default rc", e);
+            DeviceProfileFileLogger.error("box64rc: injection failed, default rc kept: path="+rcFile.getPath(), e);
         }
     }
 

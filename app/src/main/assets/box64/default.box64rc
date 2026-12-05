@@ -1,4 +1,4 @@
-# NOTE: device profiling may append a generated [*] section at launch.
+# NOTE: device profiling inserts a generated [*] section below (before the first game section).
 # Do not put device-specific overrides here; use assets/deviceprofile/rules.json.
 
 [steam.exe]
