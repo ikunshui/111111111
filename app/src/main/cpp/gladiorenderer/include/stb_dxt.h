@@ -43,7 +43,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
+#include <string.h>
 #ifdef STB_DXT_STATIC
 #define STBDDEF static
 #else
