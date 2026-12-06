@@ -35,7 +35,9 @@ import java.util.concurrent.Executors;
 public class DeviceProfileFragment extends Fragment {
     private static final String PREFS_NAME = "device_profile";
     private static final String[] OVERRIDE_KEYS = {
-        "TU_DEBUG", "BOX64_DYNAREC_FORWARD", "BOX64_DYNAREC_STRONGMEM", "BOX64_DYNAREC_BIGBLOCK"
+        "TU_DEBUG", "BOX64_DYNAREC_FORWARD", "BOX64_DYNAREC_STRONGMEM", "BOX64_DYNAREC_BIGBLOCK",
+        // 锁住其中任意一个，新建容器里的年代预设就会退回「自定义」。
+        "WINEESYNC", "MESA_VK_WSI_PRESENT_MODE", "BOX64_DYNAREC_SAFEFLAGS"
     };
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
 

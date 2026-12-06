@@ -16,6 +16,13 @@
         <item>1600x900 (16:9)</item>
         <item>1920x1080 (16:9)</item>
     </string-array>
+    <string-array name="era_entries">
+        <item>@string/era_entry_classic</item>
+        <item>@string/era_entry_retro</item>
+        <item>@string/era_entry_tens</item>
+        <item>@string/era_entry_modern</item>
+        <item>@string/era_entry_custom</item>
+    </string-array>
     <string-array name="audio_driver_entries">
         <item>ALSA</item>
         <item>PulseAudio</item>

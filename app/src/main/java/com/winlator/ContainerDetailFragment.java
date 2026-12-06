@@ -110,11 +110,18 @@ public class ContainerDetailFragment extends Fragment {
     /** 简易设置页点"高级设置"时带过来的值，避免让用户重填名称和分辨率。 */
     private String prefillName;
     private String prefillScreenSize;
+    private String prefillGameEra;
 
     public static ContainerDetailFragment forCreateWithPrefill(String name, String screenSize) {
+        return forCreateWithPrefill(name, screenSize, null);
+    }
+
+    /** 简易页把年代预设一起带过来：用户只改个别项时，其余参数仍然按这个年代走。 */
+    public static ContainerDetailFragment forCreateWithPrefill(String name, String screenSize, String gameEra) {
         ContainerDetailFragment fragment = new ContainerDetailFragment();
         fragment.prefillName = name;
         fragment.prefillScreenSize = screenSize;
+        fragment.prefillGameEra = gameEra;
         return fragment;
     }
 
@@ -293,6 +300,8 @@ public class ContainerDetailFragment extends Fragment {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
                     }
 
+                    // 从简易页带着年代预设进来：只补预设键，用户已填的项不动。
+                    if (prefillGameEra != null) ContainerProfileHelper.applyEra(data, prefillGameEra);
                     createContainerWithDeviceProfile(data);
                 }
             }

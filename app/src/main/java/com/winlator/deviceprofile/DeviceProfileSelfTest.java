@@ -192,6 +192,7 @@ public final class DeviceProfileSelfTest {
         runCpuTopologyTests(temp);
         runSocFamilyTests(matcher, ruleSet, driver, temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
+        runGameEraTests(matcher, ruleSet, driver);
 
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         // 自检跑完必须把日志改道关掉，否则同进程里后续的真机日志会继续写进 selftest 文件。
@@ -442,6 +443,72 @@ public final class DeviceProfileSelfTest {
         return null;
     }
 
+
+    // ---- 游戏年代预设 ----
+
+    private static void runGameEraTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver) {
+        DeviceFingerprint device = fingerprint("620");
+        Map<String, String> classicFacts = new LinkedHashMap<>(driver);
+        classicFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.CLASSIC);
+        OptimizationPlan classic = matcher.resolve(device, classicFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T70 era dx8 -> no dead frame-rate env (cap lives in dxvk.conf)",
+            !hasKey(classic, "DXVK_FRAME_RATE"));
+        check("T70b era dx8 -> GL 4.5 overrides", hasAction(classic, "MESA_GL_VERSION_OVERRIDE", "4.5")
+            && hasAction(classic, "MESA_GLSL_VERSION_OVERRIDE", "450"));
+        check("T70c era dx8 -> glthread off / esync off", hasAction(classic, "mesa_glthread", "false")
+            && hasAction(classic, "WINEESYNC", "0"));
+        check("T70d era dx8 -> box64 compat flags", hasAction(classic, "BOX64_DYNAREC_SAFEFLAGS", "1")
+            && hasAction(classic, "BOX64_DYNAREC_FASTNAN", "0"));
+        check("T70e era dx8 -> load-hang warning", warningAction(classic) != null
+            && warningAction(classic).key().equals("era_dx8"));
+        check("T70f era dx8 -> shader state cache on", hasAction(classic, "DXVK_STATE_CACHE", "1"));
+
+        Map<String, String> retroFacts = new LinkedHashMap<>(driver);
+        retroFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.RETRO);
+        OptimizationPlan retro = matcher.resolve(device, retroFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T71 era dx9 -> shader state cache on", hasAction(retro, "DXVK_STATE_CACHE", "1"));
+        check("T71b era dx9 -> no 30 fps cap", !hasKey(retro, "DXVK_FRAME_RATE"));
+        check("T71c era dx9 -> no dx8 warning", warningAction(retro) == null);
+
+        Map<String, String> tensFacts = new LinkedHashMap<>(driver);
+        tensFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.TENS);
+        OptimizationPlan tens = matcher.resolve(device, tensFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T72 era dx11 -> state cache on, no frame cap", hasAction(tens, "DXVK_STATE_CACHE", "1")
+            && !hasKey(tens, "DXVK_FRAME_RATE"));
+
+        Map<String, String> modernFacts = new LinkedHashMap<>(driver);
+        modernFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.MODERN);
+        OptimizationPlan modern = matcher.resolve(device, modernFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T73 era dx12 -> vkd3d warning", warningAction(modern) != null
+            && warningAction(modern).key().equals("era_dx12"));
+
+        // 自定义：不放事实时 era.* 规则必须整组跳过，不能悄悄生效
+        OptimizationPlan custom = matcher.resolve(device, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T74 custom keeps no era env", !hasKey(custom, "DXVK_FRAME_RATE")
+            && !hasKey(custom, "MESA_GL_VERSION_OVERRIDE") && !hasKey(custom, "DXVK_STATE_CACHE"));
+
+        // GameEraPreset 本身：容器级配置
+        check("T75 classic preset caps 30 fps in dxvk.conf",
+            "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("framerate")));
+        check("T75b classic/retro pin 1GB video memory, other eras leave it alone",
+            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
+            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.turnipConfig(GameEraPreset.MODERN).isEmpty());
+        check("T75c modern switches to VKD3D, others keep DXVK",
+            "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
+            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty());
+        check("T75d 2011-2016 pins DXVK 2.3.1",
+            GameEraPreset.TENS_DXVK_VERSION.equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).get("version")));
+        boolean coversFrameRate = false;
+        for (String key : GameEraPreset.controlledKeys()) if (key.equals("DXVK_STATE_CACHE")) coversFrameRate = true;
+        check("T75f controlled keys cover the env the presets write", coversFrameRate
+            && GameEraPreset.controlledKeys().length >= 8);
+        check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
+            && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
+            && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
+    }
+
     private static void runCpuTopologyTests(File temp) throws Exception {
         // 768G 实测形状：6 个小核 1.8GHz + 两个大核 2.2/2.4GHz
         File root = new File(temp, "sysfs_768g");
@@ -593,7 +660,12 @@ public final class DeviceProfileSelfTest {
 
     private static int countUnknownSkips(OptimizationPlan plan) {
         int count = 0;
-        for (String skipped : plan.skipped()) if (skipped.contains("UNKNOWN")) count++;
+        for (String skipped : plan.skipped()) {
+            if (!skipped.contains("UNKNOWN")) continue;
+            // game.era 只有新建容器时才有；自定义状态下 era.* 规则必然 UNKNOWN，这是预期行为。
+            if (skipped.startsWith("era.")) continue;
+            count++;
+        }
         return count;
     }
 

@@ -58,6 +58,28 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 游戏年代预设：紧贴适配状态，选完就套参数 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/game_era"
+            android:textSize="14sp" />
+
+        <Spinner
+            android:id="@+id/SGameEra"
+            style="@style/ComboBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:entries="@array/era_entries" />
+
+        <TextView
+            android:id="@+id/TVGameEraNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:text="@string/game_era_note_custom" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

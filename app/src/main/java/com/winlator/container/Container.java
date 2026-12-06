@@ -47,6 +47,8 @@ public class Container {
     private String cpuListWoW64;
     private String desktopTheme = WineThemeManager.DEFAULT_DESKTOP_THEME;
     private String box64Preset = Box64Preset.DEFAULT;
+    /** 新建容器时选的游戏年代预设（"" = 自定义）；只用于回溯与再次套用。 */
+    private String gameEra = "";
     private File rootDir;
     private JSONObject extraData;
 
@@ -183,6 +185,14 @@ public class Container {
         this.cpuListWoW64 = cpuListWoW64 != null && !cpuListWoW64.isEmpty() ? cpuListWoW64 : null;
     }
 
+    public String getGameEra() {
+        return gameEra;
+    }
+
+    public void setGameEra(String gameEra) {
+        this.gameEra = gameEra != null ? gameEra : "";
+    }
+
     public String getBox64Preset() {
         return box64Preset;
     }
@@ -302,6 +312,7 @@ public class Container {
             data.put("hudMode", hudMode);
             data.put("startupSelection", startupSelection);
             data.put("box64Preset", box64Preset);
+            if (!gameEra.isEmpty()) data.put("gameEra", gameEra);
             data.put("desktopTheme", desktopTheme);
             data.put("extraData", extraData);
 
@@ -378,6 +389,9 @@ public class Container {
                     break;
                 case "box64Preset" :
                     setBox64Preset(data.getString(key));
+                    break;
+                case "gameEra" :
+                    setGameEra(data.getString(key));
                     break;
                 case "audioDriver" :
                     setAudioDriver(data.getString(key));

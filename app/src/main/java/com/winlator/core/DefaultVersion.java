@@ -18,6 +18,8 @@ public abstract class DefaultVersion {
     public static final String CNC_DDRAW = "6.6";
     public static final String SOUNDFONT = "SONiVOX-EAS-GM-Wavetable";
     public static final String MINOR_DXVK = "1.10.3";
+    /** 2011-2016 的 DX11 游戏在 2.4.1 上有编译卡死，钉住 2.3.1（内置在 assets/dxwrapper）。 */
+    public static final String DXVK_231 = "2.3.1";
     public static final String MAJOR_DXVK = "2.4.1";
 
     public static String DXVK() {

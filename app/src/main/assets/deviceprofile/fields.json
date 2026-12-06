@@ -14,6 +14,7 @@
     "vk.apiVersion": { "type": "int", "source": "GPUHelper.vkGetApiVersion", "missing": "skip" },
     "driver.name": { "type": "string", "source": "container graphicsDriver[0]", "missing": "skip" },
     "driver.version": { "type": "string", "source": "container graphicsDriverConfig version", "missing": "skip" },
-    "graphics.primaryDriver": { "type": "string", "source": "runtime: container graphics driver", "missing": "skip" }
+    "graphics.primaryDriver": { "type": "string", "source": "runtime: container graphics driver", "missing": "skip" },
+    "game.era": { "type": "string", "source": "quick setup preset: dx8|dx9|dx11|dx12", "missing": "skip" }
   }
 }

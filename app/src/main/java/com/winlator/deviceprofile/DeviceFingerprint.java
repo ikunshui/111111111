@@ -30,6 +30,8 @@ public final class DeviceFingerprint {
     public static final String PRIMARY_DRIVER = "graphics.primaryDriver";
     /** 容器当前选择的 DXVK 分支版本；DXVK_ASYNC 只对含 async 的版本有效。 */
     public static final String DXVK_VERSION = "dxvk.version";
+    /** 游戏年代预设（新建容器时由简易页写入，空 = 自定义）；只在建容器时存在。 */
+    public static final String GAME_ERA = "game.era";
 
     private final Map<String, String> facts;
     private final long collectedAtMillis;

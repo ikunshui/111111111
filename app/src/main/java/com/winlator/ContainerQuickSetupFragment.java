@@ -9,6 +9,7 @@ import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -30,7 +31,9 @@ import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
+import com.winlator.deviceprofile.OverrideStore;
 import com.winlator.container.GraphicsDriverPicker;
 import com.winlator.win32.WinVersions;
 
@@ -64,6 +67,13 @@ public class ContainerQuickSetupFragment extends Fragment {
     private boolean adaptExpanded;
     /** 拓扑算出来的大核列表（例如 "6,7"）；空表示这台机器分不出大小核。 */
     private String bigCoreList = "";
+    /** 年代预设下拉框的值；与 Spinner 的 entries 顺序一一对应。 */
+    private static final String[] ERA_VALUES = {GameEraPreset.CLASSIC, GameEraPreset.RETRO,
+        GameEraPreset.TENS, GameEraPreset.MODERN, GameEraPreset.CUSTOM};
+    private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
+    /** 打开页面时的驱动选择；用户自己改过就说明手动接管了，预设要退回自定义。 */
+    private String initialGraphicsDriver = "";
+    private DeviceFingerprint fingerprint;
 
     @Nullable
     @Override
@@ -85,7 +95,9 @@ public class ContainerQuickSetupFragment extends Fragment {
         driverPicker = new GraphicsDriverPicker(view.findViewById(R.id.LLGraphicsDriver),
             GraphicsDrivers.getDefaultDriver(context), "");
 
+        initialGraphicsDriver = driverPicker.getGraphicsDriver();
         setupAdaptCard(context);
+        setupEraCard();
         setupBigCoreCard();
 
         // 第一次建容器时说明一次"适配状态"卡片，之后不再打扰。
@@ -123,9 +135,9 @@ public class ContainerQuickSetupFragment extends Fragment {
         final Context appContext = context.getApplicationContext() != null
             ? context.getApplicationContext() : context;
         EXECUTOR.execute(() -> {
-            final DeviceFingerprint fingerprint = DeviceProfileService.getFingerprint(appContext);
+            final DeviceFingerprint fingerprintSnapshot = DeviceProfileService.getFingerprint(appContext);
             final OptimizationPlan resolved = ContainerProfileHelper.planFor(appContext, buildData("", false));
-            final String cores = DeviceProfileService.buildBigCoreCsv(fingerprint);
+            final String cores = DeviceProfileService.buildBigCoreCsv(fingerprintSnapshot);
 
             if (!isAdded()) return;
             final android.app.Activity activity = getActivity();
@@ -133,8 +145,9 @@ public class ContainerQuickSetupFragment extends Fragment {
             activity.runOnUiThread(() -> {
                 if (!isAdded() || view == null) return;
                 plan = resolved;
+                fingerprint = fingerprintSnapshot;
                 bigCoreList = cores;
-                renderAdapt(header, detail, fingerprint, resolved);
+                renderAdapt(header, detail, fingerprintSnapshot, resolved);
                 updateBigCoreHint();
             });
         });
@@ -177,6 +190,108 @@ public class ContainerQuickSetupFragment extends Fragment {
         List<String> warnings = ContainerProfileHelper.warnings(plan);
         for (String warning : warnings) sb.append('\n').append("⚠ ").append(warning);
         detail.setText(sb.toString());
+    }
+
+    // ---- 游戏年代预设 ----
+
+    private void setupEraCard() {
+        final Spinner spinner = view.findViewById(R.id.SGameEra);
+        spinner.setSelection(ERA_CUSTOM_INDEX, false);
+        updateEraNote(ERA_VALUES[spinner.getSelectedItemPosition()]);
+        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View selectedView, int position, long id) {
+                updateEraNote(ERA_VALUES[position]);
+                refreshPlanForEra(ERA_VALUES[position]);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
+
+    /**
+     * 换预设后重算一次规则，让折叠卡里的"将应用"立刻反映年代带来的 env，
+     * 避免页面写着旧值、创建时却按新预设走。
+     */
+    private void refreshPlanForEra(final String era) {
+        final Context context = getContext();
+        if (context == null) return;
+        final Context appContext = context.getApplicationContext() != null
+            ? context.getApplicationContext() : context;
+        EXECUTOR.execute(() -> {
+            JSONObject data = buildData("", false);
+            try {
+                data.put("gameEra", GameEraPreset.normalize(era));
+            }
+            catch (Exception e) {
+                Log.w(TAG, "cannot preview era preset", e);
+            }
+            final OptimizationPlan resolved = ContainerProfileHelper.planFor(appContext, data);
+            final android.app.Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded() || view == null || resolved == null) return;
+                plan = resolved;
+                if (fingerprint == null) return;
+                renderAdapt(view.findViewById(R.id.TVAdaptHeader), view.findViewById(R.id.TVAdaptDetail),
+                    fingerprint, resolved);
+            });
+        });
+    }
+
+    private void updateEraNote(String era) {
+        TextView note = view.findViewById(R.id.TVGameEraNote);
+        switch (GameEraPreset.normalize(era)) {
+            case GameEraPreset.CLASSIC:
+                note.setText(R.string.game_era_note_classic);
+                break;
+            case GameEraPreset.RETRO:
+                note.setText(R.string.game_era_note_retro);
+                break;
+            case GameEraPreset.TENS:
+                note.setText(R.string.game_era_note_tens);
+                break;
+            case GameEraPreset.MODERN:
+                note.setText(R.string.game_era_note_modern);
+                break;
+            default:
+                note.setText(R.string.game_era_note_custom);
+                break;
+        }
+    }
+
+    /**
+     * 当前选中的预设。手动锁定的优先级最高：只要用户改过图形驱动，
+     * 或者在设备适配页锁过预设会碰的变量，就一律退回「自定义」，不再悄悄套参数。
+     */
+    private String selectedEra() {
+        if (view == null) return GameEraPreset.CUSTOM;
+        Spinner spinner = view.findViewById(R.id.SGameEra);
+        String era = ERA_VALUES[spinner.getSelectedItemPosition()];
+        boolean driverChanged = driverPicker != null
+            && !initialGraphicsDriver.equals(driverPicker.getGraphicsDriver());
+        if (driverChanged || hasLockedEraKey()) {
+            era = GameEraPreset.CUSTOM;
+            if (spinner.getSelectedItemPosition() != ERA_CUSTOM_INDEX) {
+                spinner.setSelection(ERA_CUSTOM_INDEX, false);
+                Toast.makeText(getContext(), R.string.game_era_locked, Toast.LENGTH_SHORT).show();
+            }
+        }
+        return era;
+    }
+
+    private boolean hasLockedEraKey() {
+        final Context context = getContext();
+        if (context == null) return false;
+        try {
+            OverrideStore store = DeviceProfileService.overrides(context);
+            for (String key : GameEraPreset.controlledKeys()) if (store.isLocked(key)) return true;
+        }
+        catch (Exception e) {
+            Log.w(TAG, "cannot read user locks for era preset", e);
+        }
+        return false;
     }
 
     // ---- 大核开关 ----
@@ -247,6 +362,8 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
+            // 先套年代预设（包装器/帧率/显存），再让设备规则补 env，两边看到的才是同一份结果。
+            ContainerProfileHelper.applyEra(data, selectedEra());
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);
             ContainerProfileHelper.apply(context, data, resolved);
@@ -283,7 +400,8 @@ public class ContainerQuickSetupFragment extends Fragment {
     private void openAdvanced(String name) {
         FragmentManager fragmentManager = getParentFragmentManager();
         ContainerDetailFragment detail = ContainerDetailFragment.forCreateWithPrefill(
-            name, view != null ? ContainerDetailFragment.getScreenSize(view) : Container.DEFAULT_SCREEN_SIZE);
+            name, view != null ? ContainerDetailFragment.getScreenSize(view) : Container.DEFAULT_SCREEN_SIZE,
+            selectedEra());
         fragmentManager.beginTransaction()
             .replace(R.id.FLFragmentContainer, detail)
             .commit();

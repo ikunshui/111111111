@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "rulesetId": "winlator-device-rules",
-  "rulesetVersion": "0.3.0",
+  "rulesetVersion": "0.4.0",
   "source": "repo",
   "minConfidence": "MEDIUM",
   "existingContainerPolicy": "dry-run-only",
@@ -51,6 +51,177 @@
           "kind": "WARN",
           "key": "exynos_xclipse",
           "value": "三星 Xclipse 显卡暂不支持 Turnip，建议放弃游玩 3D 游戏，它会立马爆炸"
+        }
+      ]
+    },
+    {
+      "id": "era.classic.dx8",
+      "priority": 60,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "user OPPO K9 (Snapdragon 768G) container 2: Zink + Turnip + Box64, 512MB shader cache, 1GB device memory",
+      "reason": "古董游戏（DX7~DX8，1998-2003）：固定管线、极度依赖单核；DXVK 在老 API 上容易卡加载，这里按 K9 实测把 Mesa/Zink/Turnip 调到最保守，帧率锁 30；帧率上限走 dxvk.conf（dxgi.maxFrameRate），不依赖可能被移除的环境变量",
+      "condition": {
+        "all": [
+          {
+            "field": "game.era",
+            "op": "eq",
+            "value": "dx8"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_GL_VERSION_OVERRIDE",
+          "value": "4.5"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_GLSL_VERSION_OVERRIDE",
+          "value": "450"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "mesa_glthread",
+          "value": "false"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "WINEESYNC",
+          "value": "0"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_SHADER_CACHE_MAX_SIZE",
+          "value": "512MB"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "DXVK_STATE_CACHE",
+          "value": "1"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "BOX64_DYNAREC_SAFEFLAGS",
+          "value": "1"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "BOX64_DYNAREC_FASTNAN",
+          "value": "0"
+        },
+        {
+          "kind": "WARN",
+          "key": "era_dx8",
+          "value": "老游戏若卡在加载画面：把 Direct3D 换成 WineD3D、最大显存 1GB，或换 D7VK（DX7）/ CNC DDraw（2D）。"
+        }
+      ]
+    },
+    {
+      "id": "era.retro.dx9",
+      "priority": 59,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "user OPPO K9 container 2 profile + DXVK state cache",
+      "reason": "怀旧游戏（DX9，2004-2010）：着色器编译是主要卡顿源，靠状态缓存 + immediate present 压掉首帧卡顿",
+      "condition": {
+        "all": [
+          {
+            "field": "game.era",
+            "op": "eq",
+            "value": "dx9"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_GL_VERSION_OVERRIDE",
+          "value": "4.5"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_GLSL_VERSION_OVERRIDE",
+          "value": "450"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "mesa_glthread",
+          "value": "false"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_SHADER_CACHE_MAX_SIZE",
+          "value": "512MB"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "DXVK_STATE_CACHE",
+          "value": "1"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "BOX64_DYNAREC_SAFEFLAGS",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "era.tens.dx11",
+      "priority": 58,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "user request: pin DXVK 2.3.1 for 2011-2016 titles",
+      "reason": "十年前的游戏（DX10/DX11，2011-2016）：钉住 DXVK 2.3.1（2.4 起部分老 DX11 游戏编译卡死），状态缓存减少二次启动卡顿",
+      "condition": {
+        "all": [
+          {
+            "field": "game.era",
+            "op": "eq",
+            "value": "dx11"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "ENV_SET",
+          "key": "DXVK_STATE_CACHE",
+          "value": "1"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "MESA_SHADER_CACHE_MAX_SIZE",
+          "value": "512MB"
+        },
+        {
+          "kind": "ENV_SET",
+          "key": "BOX64_DYNAREC_SAFEFLAGS",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "era.modern.dx12",
+      "priority": 57,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "repo defaults: DX12 requires VKD3D (set by GameEraPreset), DXVK does not implement D3D12",
+      "reason": "现代游戏（DX12/Vulkan，2017 至今）：包装器由代码切到 VKD3D，这里只补 Vulkan 呈现模式与风险提示",
+      "condition": {
+        "all": [
+          {
+            "field": "game.era",
+            "op": "eq",
+            "value": "dx12"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "WARN",
+          "key": "era_dx12",
+          "value": "DX12 游戏在手机上极难流畅，建议只用云游戏串流；本预设已把 Direct3D 换成 VKD3D。"
         }
       ]
     },

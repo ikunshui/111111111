@@ -3,12 +3,14 @@ package com.winlator;
 import android.content.Context;
 import android.util.Log;
 
+import com.winlator.container.Container;
 import com.winlator.container.GraphicsDrivers;
 import com.winlator.core.DefaultVersion;
 import com.winlator.core.KeyValueSet;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
 import com.winlator.deviceprofile.RuleSet;
@@ -53,11 +55,87 @@ public final class ContainerProfileHelper {
             String dxvkVersion = dxwrapperConfig.get("version");
             if (dxvkVersion.isEmpty()) dxvkVersion = DefaultVersion.DXVK(driver);
             facts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
+
+            // 只有用户真的选了年代预设才放这个事实；自定义时不放，era.* 规则自然判 UNKNOWN 跳过。
+            String era = GameEraPreset.normalize(data.optString("gameEra", ""));
+            if (GameEraPreset.isPreset(era)) facts.put(DeviceFingerprint.GAME_ERA, era);
         }
         catch (Exception e) {
             Log.w(TAG, "runtime facts fallback used", e);
         }
         return facts;
+    }
+
+    /**
+     * 游戏年代预设落地：只处理规则表写不了的容器级配置。
+     *
+     * - dxwrapper / dxwrapperConfig：VKD3D、帧率上限、DXVK 版本；
+     * - graphicsDriverConfig：Turnip 最大显存（老游戏"DXVK 卡加载"的主要开关）；
+     * - gameEra：写进容器，方便高级页/日志回溯。
+     *
+     * 原则和 apply() 一致：用户已经决定的键一律不覆盖。
+     */
+    public static void applyEra(JSONObject data, String era) {
+        if (data == null) return;
+        String normalized = GameEraPreset.normalize(era);
+        try {
+            data.put("gameEra", normalized);
+            if (!GameEraPreset.isPreset(normalized)) return;
+
+            String dxwrapper = GameEraPreset.dxwrapper(normalized);
+            if (!dxwrapper.isEmpty()) {
+                String current = data.optString("dxwrapper", "");
+                // DX12 必须 VKD3D（DXVK 不实现 D3D12），这一条压过页面默认值；其它年代只补空缺。
+                boolean forced = GameEraPreset.MODERN.equals(normalized) && !dxwrapper.equals(current);
+                if (current.isEmpty() || forced) data.put("dxwrapper", dxwrapper);
+            }
+
+            Map<String, String> eraConfig = GameEraPreset.dxwrapperConfig(normalized);
+            if (!eraConfig.isEmpty()) {
+                KeyValueSet config = new KeyValueSet(data.optString("dxwrapperConfig", ""));
+                boolean changed = false;
+                for (Map.Entry<String, String> entry : eraConfig.entrySet()) {
+                    if (!config.get(entry.getKey()).isEmpty()) continue;
+                    config.put(entry.getKey(), entry.getValue());
+                    changed = true;
+                }
+                if (changed) data.put("dxwrapperConfig", config.toString());
+            }
+
+            applyTurnipConfig(data, GameEraPreset.turnipConfig(normalized));
+        }
+        catch (JSONException e) {
+            Log.w(TAG, "cannot write era preset to container data", e);
+        }
+    }
+
+    /**
+     * Turnip 的配置在 graphicsDriverConfig 的第一个 KeyValueSet 里。
+     * 只在 Vulkan 驱动确实是 Turnip 时写：Vortek 的配置结构不同，硬塞会污染用户配置。
+     */
+    private static void applyTurnipConfig(JSONObject data, Map<String, String> eraConfig) throws JSONException {
+        if (eraConfig.isEmpty()) return;
+        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
+        if (drivers.length == 0 || !GraphicsDrivers.TURNIP.equals(drivers[0].trim())) return;
+
+        String rawConfig = data.optString("graphicsDriverConfig", "");
+        String vulkanPart = rawConfig;
+        String openglPart = "";
+        int separator = rawConfig.indexOf('|');
+        if (separator >= 0) {
+            vulkanPart = rawConfig.substring(0, separator);
+            openglPart = rawConfig.substring(separator + 1);
+        }
+        KeyValueSet vulkanConfig = new KeyValueSet(vulkanPart);
+        boolean changed = false;
+        for (Map.Entry<String, String> entry : eraConfig.entrySet()) {
+            if (!vulkanConfig.get(entry.getKey()).isEmpty()) continue;
+            vulkanConfig.put(entry.getKey(), entry.getValue());
+            changed = true;
+        }
+        if (!changed) return;
+        data.put("graphicsDriverConfig", openglPart.isEmpty()
+            ? vulkanConfig.toString() : vulkanConfig.toString() + "|" + openglPart);
     }
 
     /** 解析失败返回 null，由调用方降级为"用原有默认值创建"。 */
@@ -168,7 +246,11 @@ public final class ContainerProfileHelper {
         return new PlanApplier.EnvWriter() {
             @Override
             public Map<String, String> read() {
-                return parseEnvVars(data.optString("envVars", ""));
+                // 新建容器的 data 里没有 envVars，直接读会得到空表：
+                // 规则写回后容器只剩规则那几条，DEFAULT_ENV_VARS 全被丢掉。
+                String raw = data.optString("envVars", "");
+                if (raw.trim().isEmpty()) raw = Container.DEFAULT_ENV_VARS;
+                return parseEnvVars(raw);
             }
 
             @Override
