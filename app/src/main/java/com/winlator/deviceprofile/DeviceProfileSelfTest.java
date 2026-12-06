@@ -21,7 +21,8 @@ public final class DeviceProfileSelfTest {
             System.out.println("FAIL: usage: DeviceProfileSelfTest <rules.json>");
             System.exit(2);
         }
-        DeviceProfileFileLogger.setTagPrefix("[selftest] ");
+        // 自检输出整体改道到 device_profile_selftest_*.log，真机链路的日志文件不受影响。
+        DeviceProfileFileLogger.setSelftestMode(true);
         String rulesJson = readFile(new File(args[0]));
         File temp = Files.createTempDirectory("deviceprofile").toFile();
 
@@ -184,20 +185,22 @@ public final class DeviceProfileSelfTest {
         check("T12 fingerprint json round-trip", roundTrip.get(DeviceFingerprint.ADRENO_MODEL).equals("730"));
 
 
-        runTierAndFallbackTests(matcher, ruleSet, driver, temp);
+        runTierTests(matcher, ruleSet, driver, temp);
         runUiPreviewTests(ruleSet, matcher);
         runNewContainerFactTests(ruleSet, matcher);
         runCrashGuardTests(temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
 
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
+        // 自检跑完必须把日志改道关掉，否则同进程里后续的真机日志会继续写进 selftest 文件。
+        DeviceProfileFileLogger.setSelftestMode(false);
         System.exit(failed == 0 ? 0 : 1);
     }
 
 
-    // ---- 梯队 / 降级 / 熔断 / 亲和性 / DXVK_ASYNC ----
+    // ---- 梯队 / 亲和性 / DXVK_ASYNC ----
 
-    private static void runTierAndFallbackTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
+    private static void runTierTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
         DeviceFingerprint tier2 = fingerprintWith(DeviceFingerprint.RAM_MB, "6100", DeviceFingerprint.SOC_MODEL, "SM7325");
         DeviceFingerprint tier3 = fingerprintWith(DeviceFingerprint.RAM_MB, "4000", DeviceFingerprint.SOC_MODEL, "SM6115");
         DeviceFingerprint tier1 = fingerprintWith(DeviceFingerprint.RAM_MB, "7396", DeviceFingerprint.SOC_MODEL, "SM8250");
@@ -205,7 +208,6 @@ public final class DeviceProfileSelfTest {
         OptimizationPlan p1 = matcher.resolve(tier1, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T22 tier1 soc SM8250 -> BIGBLOCK=3", hasAction(p1, "BOX64_DYNAREC_BIGBLOCK", "3"));
         check("T22b tier1 -> STRONGMEM=0", hasAction(p1, "BOX64_DYNAREC_STRONGMEM", "0"));
-        check("T22c tier1 actions carry fallback", actionFor(p1, "BOX64_DYNAREC_BIGBLOCK").hasFallback());
 
         OptimizationPlan p2 = matcher.resolve(tier2, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T23 tier2 -> BIGBLOCK=2", hasAction(p2, "BOX64_DYNAREC_BIGBLOCK", "2"));
@@ -236,27 +238,9 @@ public final class DeviceProfileSelfTest {
         check("T24c tier3 -> X87DOUBLE=1", hasAction(p3, "BOX64_DYNAREC_X87DOUBLE", "1"));
         check("T24d BLOCK action never reaches the plan", countKind(p3, Action.Kind.BLOCK) == 0);
 
-        OptimizationPlan degraded1 = FallbackPolicy.degrade(p1, 1);
-        check("T25 L1 BIGBLOCK 3->2", hasAction(degraded1, "BOX64_DYNAREC_BIGBLOCK", "2"));
-        check("T25b L1 FORWARD 1024->512", hasAction(degraded1, "BOX64_DYNAREC_FORWARD", "512"));
-        check("T25c L1 keeps STRONGMEM at fallback 2", hasAction(degraded1, "BOX64_DYNAREC_STRONGMEM", "2"));
-        check("T25d L1 records degradation notes", FallbackPolicy.describe(degraded1).contains("degraded L1"));
-        check("T25e L1 keeps original actions untouched", hasAction(p1, "BOX64_DYNAREC_BIGBLOCK", "3"));
-
-        OptimizationPlan degraded2 = FallbackPolicy.degrade(p1, 2);
-        check("T26 L2 floors BIGBLOCK to 1", hasAction(degraded2, "BOX64_DYNAREC_BIGBLOCK", "1"));
-        check("T26b L2 floors FORWARD to 256", hasAction(degraded2, "BOX64_DYNAREC_FORWARD", "256"));
-        check("T26c L2 keeps CALLRET at 0", hasAction(degraded2, "BOX64_DYNAREC_CALLRET", "0"));
-
-        // tier3 已经在地板上：降级不应把 128 反向抬到 256
-        OptimizationPlan degraded3 = FallbackPolicy.degrade(p3, 2);
-        check("T27 floor never loosens FORWARD=128", hasAction(degraded3, "BOX64_DYNAREC_FORWARD", "128"));
-        check("T27b floor never loosens BIGBLOCK=1", hasAction(degraded3, "BOX64_DYNAREC_BIGBLOCK", "1"));
-
-        OptimizationPlan degraded0 = FallbackPolicy.degrade(p1, 0);
-        check("T28 level 0 keeps values", hasAction(degraded0, "BOX64_DYNAREC_BIGBLOCK", "3"));
-        check("T28b level 0 adds no degradation note", !FallbackPolicy.describe(degraded0).contains("degraded"));
-        check("T28c degraded value stays inside box64 domain", RuleSet.isBox64ValueAllowed("BOX64_DYNAREC_FORWARD", "256"));
+        // 自动降级已废弃：梯队值必须是规则表原样，不存在任何"降一档"的旁路。
+        check("T28c tier values stay inside box64 domain",
+            RuleSet.isBox64ValueAllowed("BOX64_DYNAREC_FORWARD", "512"));
     }
 
     private static void runCrashGuardTests(File temp) throws Exception {
@@ -273,15 +257,21 @@ public final class DeviceProfileSelfTest {
 
         LaunchGuard.Diagnosis second = guard.beginRun(scope, 2000L, "0.2.0", "");
         check("T31 second launch without EXITED is a crash", second.crashed);
-        check("T31b first crash -> level 1", second.level == 1 && second.streak == 1);
-        check("T31c RUNNING persisted before launch", store.readRaw(scope).contains("state=RUNNING"));
+        check("T31b crash is reported as suspected, streak=1", second.shouldPrompt() && second.streak == 1);
+        check("T31c detection never carries a degradation level (fallback removed)",
+            LaunchGuard.Diagnosis.class.getDeclaredFields().length == 4);
+        check("T31d RUNNING persisted before launch", store.readRaw(scope).contains("state=RUNNING"));
+
+        // 关键：弹窗记过一次后，那个旧的 RUNNING 必须被立刻覆盖掉，否则会反复弹窗
+        RunState cleared = store.read(scope);
+        check("T32 stale RUNNING replaced immediately after prompt",
+            cleared != null && cleared.isRunning() && cleared.launchId() == 2
+                && cleared.promptedFor() == 1 && cleared.crashStreak() == 1);
+        check("T32b raw file records promptedFor", store.readRaw(scope).contains("promptedFor=1"));
 
         LaunchGuard.Diagnosis third = guard.beginRun(scope, 3000L, "0.2.0", "");
-        check("T32 second crash -> level 2 (cap)", third.level == 2 && third.streak == 2);
-        check("T32b not hopeless at streak 2", !third.hopeless);
-
-        LaunchGuard.Diagnosis fourth = guard.beginRun(scope, 4000L, "0.2.0", "");
-        check("T33 streak 3 -> hopeless, level stays capped", fourth.hopeless && fourth.level == 2);
+        check("T32c another kill is a new crash with an incremented streak",
+            third.crashed && third.streak == 2);
 
         guard.endRun(scope, 5000L, "0.2.0");
         RunState exited = store.read(scope);
@@ -302,18 +292,19 @@ public final class DeviceProfileSelfTest {
         writeFile(broken, "garbage-without-state\n");
         check("T38 corrupt state treated as no state", store.read("broken") == null);
 
-        RunState round = RunState.parse(RunState.running("x", 3, 2, 1, 42L, "0.2.0", "h").serialize());
+        RunState round = RunState.parse(RunState.running("x", 3, 2, 2, 42L, "0.2.0", "h").serialize());
         check("T39 RunState round-trip", round != null && round.launchId() == 3 && round.crashStreak() == 2
-            && round.degradedLevel() == 1 && round.isRunning());
+            && round.promptedFor() == 2 && round.isRunning());
 
-        // 首次启动绝对不能因为"没有状态文件"就降级
-        check("T40 missing state -> level 0", guard.inspect("never-launched").level == 0);
+        // 首次启动绝对不能因为"没有状态文件"就判成崩溃
+        check("T40 missing state is not a crash", !guard.inspect("never-launched").crashed);
 
         // 清零断言：EXITED 必须把 crashStreak 物理写回 0，而不只是"下次别看它"
         String streakScope = DeviceProfileService.scopeOf(77, "gta-vc.exe");
         guard.beginRun(streakScope, 7000L, "0.2.0", "");
         guard.beginRun(streakScope, 7001L, "0.2.0", "");
-        check("T45 crash raises streak before exit", store.read(streakScope).crashStreak() == 1);
+        check("T45 crash is recorded as a statistic, not a parameter change",
+            store.read(streakScope).crashStreak() == 1);
         guard.endRun(streakScope, 7002L, "0.2.0");
         check("T45b EXITED persists crashStreak=0", store.read(streakScope).crashStreak() == 0
             && store.readRaw(streakScope).contains("crashStreak=0"));
@@ -324,15 +315,27 @@ public final class DeviceProfileSelfTest {
         check("T46b container scope differs from exe scope",
             !DeviceProfileService.scopeOf(2, "").equals(DeviceProfileService.scopeOf(2, "gta-vc.exe")));
 
-        // 弹窗判定：崩溃才提示，hopeless 走另一套文案
+        // 弹窗判定：只有崩溃才提示，且永远只有一套文案
         check("T46c clean launch does not prompt", !LaunchGuard.Diagnosis.none("x").shouldPrompt());
         String promptScope = DeviceProfileService.scopeOf(78, "gta-vc.exe");
         guard.beginRun(promptScope, 8000L, "0.2.0", "");
         LaunchGuard.Diagnosis prompt = guard.beginRun(promptScope, 8001L, "0.2.0", "");
-        check("T46d crash prompts with level 1", prompt.shouldPrompt() && !prompt.hopeless);
-        guard.beginRun(promptScope, 8002L, "0.2.0", "");
-        LaunchGuard.Diagnosis hopeless = guard.beginRun(promptScope, 8003L, "0.2.0", "");
-        check("T46e third consecutive crash prompts as hopeless", hopeless.shouldPrompt() && hopeless.hopeless);
+        check("T46d crash prompts exactly once per crashed launch", prompt.shouldPrompt());
+
+        // 崩溃只弹窗，不改参数：整个类里不允许再出现 fallback 入口
+        boolean fallbackHookRemoved = true;
+        for (java.lang.reflect.Method method : DeviceProfileService.class.getDeclaredMethods()) {
+            if (method.getName().toLowerCase(java.util.Locale.ENGLISH).contains("fallback")) fallbackHookRemoved = false;
+        }
+        check("T49 service exposes no crash-fallback hook", fallbackHookRemoved);
+        boolean policyClassRemoved = false;
+        try {
+            Class.forName("com.winlator.deviceprofile.FallbackPolicy");
+        }
+        catch (ClassNotFoundException expected) {
+            policyClassRemoved = true;
+        }
+        check("T49b FallbackPolicy class is gone", policyClassRemoved);
     }
 
     private static void runCpuListAndDxvkTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
@@ -362,22 +365,6 @@ public final class DeviceProfileSelfTest {
 
         OptimizationPlan unknownPlan = matcher.resolve(fingerprint("620"), driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T43c DXVK_ASYNC skipped when version unknown", !hasKey(unknownPlan, "DXVK_ASYNC"));
-
-        // 熔断接线的集成校验：登记崩溃判定后，resolve 的产物必须真的被降级
-        OptimizationPlan p1 = matcher.resolve(
-            fingerprintWith(DeviceFingerprint.RAM_MB, "7396", DeviceFingerprint.SOC_MODEL, "SM8250"),
-            driver, ruleSet, new OverrideStore(), Confidence.HIGH);
-        String crashScope = DeviceProfileService.scopeOf(42, "gta-vc.exe");
-        DeviceProfileService.registerDiagnosis(crashScope,
-            new LaunchGuard(new RunStateStore(new File(temp, "run_state_glue")))
-                .beginRun(crashScope, 1L, "0.2.0", ""));
-        DeviceProfileService.registerDiagnosis(crashScope,
-            new LaunchGuard(new RunStateStore(new File(temp, "run_state_glue")))
-                .beginRun(crashScope, 2L, "0.2.0", ""));
-        OptimizationPlan glued = DeviceProfileService.applyCrashFallback("test", p1, crashScope);
-        check("T45 crashed scope degrades the plan", hasAction(glued, "BOX64_DYNAREC_BIGBLOCK", "2"));
-        check("T45b clean scope keeps the plan", hasAction(
-            DeviceProfileService.applyCrashFallback("test", p1, "c999:none.exe"), "BOX64_DYNAREC_BIGBLOCK", "3"));
 
         RuleSet clash = RuleSet.parse(box64ClashRuleset());
         OptimizationPlan clashPlan = matcher.resolve(fingerprint("620"), driver, clash, new OverrideStore(), Confidence.HIGH);
@@ -413,8 +400,8 @@ public final class DeviceProfileSelfTest {
             && hasAction(preview, "TU_DEBUG", "noconform"));
         check("T47c UI preview no longer reports driver as UNKNOWN",
             countUnknownSkips(preview) < countUnknownSkips(bare));
-        check("T47d UI preview is not marked as crash-degraded",
-            FallbackPolicy.describe(preview).isEmpty());
+        check("T47d UI preview has no degraded marker at all",
+            !OptimizationPlan.join(preview.notes()).contains("degraded"));
     }
 
     private static void runNewContainerFactTests(RuleSet ruleSet, RuleMatcher matcher) {

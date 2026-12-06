@@ -20,7 +20,6 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.Box64Rc;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
-import com.winlator.deviceprofile.LaunchGuard;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
@@ -155,49 +154,41 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         try {
             // runtimeFacts 传 null：图形驱动由 DeviceProfileService.setLaunchFacts 登记的会话事实补齐，
             // 避免这里与启动路径用两套事实算出两套动作。
-            // 带上当前启动作用域：熔断降级必须落到真正生效的 rc 上，
-            // 否则设备页显示降级、box64 读到的还是激进值。
-            OptimizationPlan plan = DeviceProfileService.resolve(context, null, "box64rc",
-                DeviceProfileService.activeScope());
+            // 这里不再看崩溃判定：闪退只弹窗，rc 永远写规则表算出来的那一份。
+            OptimizationPlan plan = DeviceProfileService.resolve(context, null, "box64rc");
             Map<String, String> desired = new LinkedHashMap<>();
             for (Action action : plan.actions()) {
                 if (action.kind() != Action.Kind.BOX64_OVERRIDE) continue;
                 desired.put(action.key(), action.value());
             }
             if (desired.isEmpty()) {
-                DeviceProfileFileLogger.info("box64rc: no BOX64_OVERRIDE action, rc left untouched: path="+rcFile.getPath());
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "box64rc: no BOX64_OVERRIDE action, rc left untouched: path="+rcFile.getPath());
                 return;
             }
             if (!rcFile.isFile()) {
-                DeviceProfileFileLogger.warn("box64rc: rc file missing, skipping injection: path="+rcFile.getPath());
+                DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH, "box64rc: rc file missing, skipping injection: path="+rcFile.getPath());
                 return;
             }
 
-            // 熔断降级时必须 force：否则用户手写过的 [*] 键会按"用户优先"保留，降级值静默失效。
-            LaunchGuard.Diagnosis diagnosis = DeviceProfileService.lastDiagnosis(DeviceProfileService.activeScope());
-            boolean force = diagnosis != null && diagnosis.crashed;
-            Box64Rc.Result result = Box64Rc.inject(rcFile, desired, force);
-            if (!result.overriddenByForce.isEmpty()) {
-                DeviceProfileFileLogger.warn("box64rc: fallback overrode user values: ["
-                    + OptimizationPlan.join(result.overriddenByForce) + "] path=" + rcFile.getPath());
-            }
+            // force=false：用户手写过的 [*] 键一律优先，自动化只补缺失的键。
+            Box64Rc.Result result = Box64Rc.inject(rcFile, desired, false);
             if (!result.keptByUser.isEmpty()) {
-                DeviceProfileFileLogger.info("box64rc: keys already declared in ["+Box64Rc.GLOBAL_SECTION
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "box64rc: keys already declared in ["+Box64Rc.GLOBAL_SECTION
                     +"], user value wins: ["+OptimizationPlan.join(result.keptByUser)+"] path="+rcFile.getPath());
             }
             if (!result.changed()) {
-                DeviceProfileFileLogger.info("box64rc: nothing to inject: path="+rcFile.getPath()
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "box64rc: nothing to inject: path="+rcFile.getPath()
                     +" desired=["+OptimizationPlan.join(new ArrayList<>(desired.keySet()))+"]");
                 return;
             }
             String line = "box64rc: path="+rcFile.getPath()+" existingSection="+result.existingSection
                 +" injected=["+OptimizationPlan.join(result.injected)+"] verified="+result.verified;
-            if (result.verified) DeviceProfileFileLogger.info(line);
-            else DeviceProfileFileLogger.warn(line + " (read-back mismatch: box64 will ignore these values)");
+            if (result.verified) DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, line);
+            else DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH, line + " (read-back mismatch: box64 will ignore these values)");
         }
         catch (Exception e) {
             Log.w("DeviceProfile", "box64 rc override skipped, keeping default rc", e);
-            DeviceProfileFileLogger.error("box64rc: injection failed, default rc kept: path="+rcFile.getPath(), e);
+            DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH, "box64rc: injection failed, default rc kept: path="+rcFile.getPath(), e);
         }
     }
 

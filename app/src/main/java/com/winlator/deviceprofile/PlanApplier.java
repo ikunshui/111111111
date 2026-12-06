@@ -70,7 +70,7 @@ public interface PlanApplier {
                 preview.block("conflict on " + conflict.key() + ": " + conflict.reason());
             }
             for (String skipped : plan.skipped()) preview.block(skipped);
-            DeviceProfileFileLogger.info("dry-run: actions="+plan.actions().size()
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "dry-run: actions="+plan.actions().size()
                 +" changes="+preview.lines().size()+" blocked="+preview.blocked().size()
                 +" detail="+preview.toPrintable().replace("\n", " ; "));
             return preview;
@@ -87,10 +87,10 @@ public interface PlanApplier {
                 backupId = backups.backup(scope, before);
             }
             catch (IOException e) {
-                DeviceProfileFileLogger.error("apply failed at backup stage: scope="+scope, e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH, "apply failed at backup stage: scope="+scope, e);
                 return new Result(Result.Status.FAILED, "", false, "backup failed: " + e.getMessage());
             }
-            DeviceProfileFileLogger.info("apply: scope="+scope+" backup="+backupId
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "apply: scope="+scope+" backup="+backupId
                 +" planned=["+plan.actionsJoined()+"]");
 
             Map<String, String> next = new LinkedHashMap<>(before);
@@ -100,7 +100,7 @@ public interface PlanApplier {
                 writer.write(next);
             }
             catch (IOException e) {
-                DeviceProfileFileLogger.error("apply failed at write stage: scope="+scope+" backup="+backupId, e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH, "apply failed at write stage: scope="+scope+" backup="+backupId, e);
                 return new Result(Result.Status.FAILED, backupId, false, "write failed: " + e.getMessage());
             }
 
@@ -130,7 +130,7 @@ public interface PlanApplier {
             // verified 只证明 env 写入被回读确认；BOX64_OVERRIDE 走 rc 文件、组件/容器默认值
             // 走别的通路，这里必须把校验范围写进日志，否则 verified=true 会被误读成"全部生效"。
             String verifyScope = plan.hasNonEnvActions() ? "envOnly" : "full";
-            DeviceProfileFileLogger.info("apply result: scope="+scope+" status=APPLIED backup="+backupId
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "apply result: scope="+scope+" status=APPLIED backup="+backupId
                 +" verified="+verified+" verifyScope="+verifyScope+" auditOk="+auditOk+" changed=["+changed+"]");
             return new Result(Result.Status.APPLIED, backupId, verified,
                 auditOk ? "" : "auditIncomplete");
@@ -142,11 +142,11 @@ public interface PlanApplier {
                 Map<String, String> snapshot = backups.restore(backupId);
                 writer.write(snapshot);
                 audit.record("user", scope, "", "*", "", "", "rollback", backupId);
-                DeviceProfileFileLogger.info("rollback: scope="+scope+" backup="+backupId+" status=APPLIED");
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "rollback: scope="+scope+" backup="+backupId+" status=APPLIED");
                 return new Result(Result.Status.APPLIED, backupId, true, "rolled back");
             }
             catch (IOException e) {
-                DeviceProfileFileLogger.error("rollback failed: scope="+scope+" backup="+backupId, e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH, "rollback failed: scope="+scope+" backup="+backupId, e);
                 return new Result(Result.Status.FAILED, backupId, false, "rollback failed: " + e.getMessage());
             }
         }

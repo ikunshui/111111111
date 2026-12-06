@@ -740,8 +740,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
      * R3 前置判定（dry-run）：只读设备指纹与规则表，把"将要做/被跳过/冲突"记进日志。
      * 不删除文件、不解压、不改动 envVars、不影响后续原有逻辑。
      *
-     * 同时承担熔断登记：scope = 容器 + exe，首次进入时写 RUNNING 并取得降级档位，
+     * 同时承担闪退登记：scope = 容器 + exe，首次进入时写 RUNNING 并取回判定结果，
      * 后续 stage 复用同一份判定，不会把自己写的 RUNNING 误读成闪退。
+     * 判定为闪退只弹窗，不改任何参数。
      */
     private void logDeviceOptimizationPlan(String stage) {
         try {
@@ -770,11 +771,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 final LaunchGuard.Diagnosis diagnosis = DeviceProfileService.beginRun(this, scope, rulesetVersion);
                 if (diagnosis.shouldPrompt()) {
                     // 本方法在线程池里跑，弹窗必须切回 UI 线程；Diagnosis 按 scope 缓存，一次启动只会弹一次。
-                    runOnUiThread(() -> showDeviceFallbackDialog(diagnosis));
+                    runOnUiThread(() -> showCrashDialog(diagnosis));
                 }
             }
 
-            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage, scope);
+            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage);
 
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);
@@ -792,28 +793,45 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     /**
-     * 熔断提示。两种文案严格区分：
-     *  - 还能救：告诉用户"已自动降级、请再试一次"；
-     *  - 到顶了（hopeless）：给出可执行的反馈路径（截图 + 日志目录），否则等于没说。
+     * 闪退提示。只告知、不修改任何参数：自动降级已废弃，怎么调交给用户自己决定。
+     *
+     * 判定为"上次 RUNNING 没走到 EXITED"就弹一次；LaunchGuard 在 beginRun 时已经把
+     * 旧的 RUNNING 覆盖成新的启动记录，同一个崩溃不会反复弹。
      */
-    private void showDeviceFallbackDialog(LaunchGuard.Diagnosis diagnosis) {
+    private void showCrashDialog(LaunchGuard.Diagnosis diagnosis) {
         if (isFinishing() || isDestroyed()) return;
-        boolean hopeless = diagnosis.hopeless;
-        String title = hopeless ? "设备配置已到极限" : "已自动切换至稳定配置";
-        String message = hopeless
-            ? "检测到连续 " + diagnosis.streak + " 次异常退出，设备规则已降到最保守档位仍然无法恢复。\n\n"
-                + "请把「设备适配」页截图，并附上你正在运行的软件，提交到一位大大的 ikun 的抖音粉丝群，让作者亲自检查。\n\n"
-                + "日志目录：" + DeviceProfileFileLogger.DIR_FALLBACK
-            : "检测到上次启动异常退出（连续 " + diagnosis.streak + " 次），本次已自动切换到稳定配置，请再试一次。";
         new AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton("知道了", null)
+            .setTitle("检测到上次运行疑似闪退")
+            .setMessage("检测到上次运行疑似闪退。若遇到卡顿，可前往“设备适配”页面手动调整优化选项后再试。")
+            .setPositiveButton("前往设置", (dialog, which) -> openDeviceProfilePage())
+            .setNegativeButton("知道了", null)
             .show();
-        DeviceProfileFileLogger.warn("fallback dialog shown: " + diagnosis.describe());
+        DeviceProfileFileLogger.warn(DeviceProfileFileLogger.STATE,
+            "crash dialog shown: " + diagnosis.describe());
     }
 
-    /** 熔断作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */
+    /**
+     * 跳到主界面的设备适配页。
+     *
+     * 游戏在独立的 singleTask 里跑，这里用 CLEAR_TOP|SINGLE_TOP 复用已有 MainActivity；
+     * 它已被回收时会新建实例并在 onCreate 里读同一个 extra。
+     */
+    private void openDeviceProfilePage() {
+        try {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.putExtra("selected_menu_item_id", R.id.menu_item_device_profile);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        }
+        catch (Exception e) {
+            Log.w("DeviceProfile", "cannot open device profile page", e);
+            DeviceProfileFileLogger.error(DeviceProfileFileLogger.UI,
+                "cannot open device profile page from crash dialog", e);
+        }
+    }
+
+    /** 闪退检测作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */
     private String launchScope() {
         if (container == null) return null;
         String exe = shortcut != null && shortcut.path != null ? shortcut.path : "";

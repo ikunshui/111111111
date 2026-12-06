@@ -51,7 +51,7 @@ public final class RunStateStore {
             return RunState.parse(RuleSet.readAll(in));
         }
         catch (IOException e) {
-            DeviceProfileFileLogger.warn("run_state: read failed, treating as no state: " + file.getPath());
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.STATE, "run_state: read failed, treating as no state: " + file.getPath());
             return null;
         }
     }

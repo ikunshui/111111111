@@ -71,7 +71,7 @@ public final class BackupStore {
             if (deleteRecursive(dir)) removed.add(scope + "/" + dir.getName());
         }
         if (!removed.isEmpty()) {
-            DeviceProfileFileLogger.info("backup prune: scope="+scope+" keep="+keep
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "backup prune: scope="+scope+" keep="+keep
                 +" removed=["+OptimizationPlan.join(removed)+"]");
         }
         return removed;

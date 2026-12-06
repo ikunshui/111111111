@@ -63,7 +63,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
 
-        Intent intent = getIntent();
+        applyLaunchIntent(getIntent(), actionBar, true);
+    }
+
+    /**
+     * 处理启动意图。onCreate 与 onNewIntent 共用：
+     * 游戏里"前往设置"会把同一个 extra 送到已存在的实例上，不能只认第一次启动。
+     */
+    private void applyLaunchIntent(Intent intent, ActionBar actionBar, boolean firstLaunch) {
+        NavigationView navigationView = findViewById(R.id.NavigationView);
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         if (editInputControls) {
             selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
@@ -79,7 +87,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
             onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
             navigationView.setCheckedItem(menuItemId);
-            if (!requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
+            if (firstLaunch && !requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
 
             int containerId = intent.getIntExtra("container_id", 0);
             String startPath = intent.getStringExtra("start_path");
@@ -87,6 +95,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 showFragment(new ContainerFileManagerFragment(containerId, startPath));
             }
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        ActionBar actionBar = getSupportActionBar();
+        if (actionBar != null) applyLaunchIntent(intent, actionBar, false);
     }
 
     @Override

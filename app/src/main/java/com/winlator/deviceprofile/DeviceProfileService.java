@@ -66,7 +66,7 @@ public final class DeviceProfileService {
         }
         launchFacts = Collections.unmodifiableMap(copy);
         if (!copy.isEmpty()) {
-            DeviceProfileFileLogger.info("launch facts registered: " + copy);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "launch facts registered: " + copy);
         }
     }
 
@@ -93,18 +93,18 @@ public final class DeviceProfileService {
                 List<String> errors = parsed.validate();
                 if (!errors.isEmpty()) {
                     Log.e(TAG, "rule set invalid: " + errors);
-                    DeviceProfileFileLogger.error("rule set invalid: " + errors, null);
+                    DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "rule set invalid: " + errors, null);
                     ruleSetUnavailable = true;
                     return null;
                 }
                 ruleSet = parsed;
-                DeviceProfileFileLogger.info("rule set loaded: id="+parsed.rulesetId()
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.RULES, "rule set loaded: id="+parsed.rulesetId()
                     +" version="+parsed.rulesetVersion()+" rules="+parsed.rules().size());
                 return ruleSet;
             }
             catch (Exception e) {
                 Log.e(TAG, "rule set load failed: " + RULES_ASSET, e);
-                DeviceProfileFileLogger.error("rule set load failed: " + RULES_ASSET, e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "rule set load failed: " + RULES_ASSET, e);
                 ruleSetUnavailable = true;
                 return null;
             }
@@ -156,10 +156,10 @@ public final class DeviceProfileService {
             }
             catch (Exception e) {
                 Log.e(TAG, "fingerprint collection partially failed, keeping collected fields", e);
-                DeviceProfileFileLogger.error("fingerprint collection partially failed", e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "fingerprint collection partially failed", e);
             }
             fingerprint = new DeviceFingerprint(facts, System.currentTimeMillis());
-            DeviceProfileFileLogger.fingerprint(fingerprint);
+            DeviceProfileFileLogger.fingerprint(DeviceProfileFileLogger.RULES, fingerprint);
             return fingerprint;
         }
     }
@@ -170,27 +170,20 @@ public final class DeviceProfileService {
     }
 
     /**
+     * 解析入口。崩溃检测不再介入匹配：plan 永远是规则表算出来的那一份，
+     * 闪退只触发弹窗，由用户自己决定要不要去设备适配页调整。
+     *
      * @param caller 调用方标签（ui / launch / box64rc / new-container / turnip），只用于日志归因，
      *               因为同一次启动会有多个调用方各解析一次。
      */
     public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts, String caller) {
-        return resolve(context, runtimeFacts, caller, null);
-    }
-
-    /**
-     * 带熔断的解析入口。
-     *
-     * @param scope 启动作用域（容器+exe）。非空且本次启动已被 {@link #beginRun} 登记时，
-     *              若上次是闪退，这里会自动把 plan 降到保守值；空表示不参与熔断。
-     */
-    public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts, String caller, String scope) {
         OptimizationPlan empty = new OptimizationPlan();
         final String tag = caller == null || caller.isEmpty() ? "auto" : caller;
 
         Context appContext = applicationContext(context);
         if (appContext != null && !appContext.getSharedPreferences("device_profile", Context.MODE_PRIVATE)
                 .getBoolean("auto_adapt", true)) {
-            DeviceProfileFileLogger.info("resolve["+tag+"] skipped: auto adapt disabled by user");
+            DeviceProfileFileLogger.info(channelFor(tag), "resolve["+tag+"] skipped: auto adapt disabled by user");
             return empty;
         }
 
@@ -208,13 +201,12 @@ public final class DeviceProfileService {
         Confidence available = fp.isComplete() ? Confidence.HIGH : Confidence.LOW;
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
-            plan = applyCrashFallback(tag, plan, scope);
             logMatch(tag, plan, merged, available);
             return plan;
         }
         catch (Exception e) {
             Log.e(TAG, "resolve["+tag+"] failed, returning empty plan", e);
-            DeviceProfileFileLogger.error("resolve["+tag+"] failed, returning empty plan", e);
+            DeviceProfileFileLogger.error(channelFor(tag), "resolve["+tag+"] failed, returning empty plan", e);
             return empty;
         }
     }
@@ -235,33 +227,38 @@ public final class DeviceProfileService {
     /**
      * 匹配日志。字段齐全时 INFO；有规则因字段缺失被判 UNKNOWN 时降级为 WARN，
      * 因为那意味着"规则表里有规则这次根本没参与决策"。
+     *
+     * 标记只有一个 skippedUnknown：崩溃不再降级参数，所以不存在 degraded 这种状态，
+     * 留着它只会让 UI 预览看起来像被熔断过。
      */
     private static void logMatch(String tag, OptimizationPlan plan, Map<String, String> facts, Confidence available) {
         String driver = facts.containsKey(DeviceFingerprint.PRIMARY_DRIVER)
             ? facts.get(DeviceFingerprint.PRIMARY_DRIVER) : "unknown";
+        int skippedUnknown = 0;
+        for (String skipped : plan.skipped()) if (skipped.contains("UNKNOWN")) skippedUnknown++;
         String line = "match["+tag+"] driver="+driver
             +" rules="+plan.coverage()
             +" actions=["+plan.actionsJoined()+"]"
             +" skipped=["+OptimizationPlan.join(plan.skipped())+"]"
             +" notes=["+OptimizationPlan.join(plan.notes())+"]"
             +" conflicts=["+joinConflicts(plan)+"]"
-            +" confidence="+available;
+            +" confidence="+available
+            +" skippedUnknown="+skippedUnknown;
 
-        // 两个标记必须分开：degraded 只表示"命中熔断被降级"，
-        // skippedUnknown 只表示"有规则因字段缺失没参与决策"。
-        // 混用会让 UI 预览看起来像崩溃降级，排查时完全没法区分。
-        boolean degraded = !FallbackPolicy.describe(plan).isEmpty();
-        int skippedUnknown = 0;
-        for (String skipped : plan.skipped()) if (skipped.contains("UNKNOWN")) skippedUnknown++;
-        String marks = " degraded=" + degraded + " skippedUnknown=" + skippedUnknown;
-
-        if (degraded) {
-            DeviceProfileFileLogger.warn(line + marks);
-            Log.w(TAG, line + marks);
+        String channel = channelFor(tag);
+        if (skippedUnknown > 0) {
+            DeviceProfileFileLogger.warn(channel, line);
+            Log.w(TAG, line);
         }
         else {
-            DeviceProfileFileLogger.info(line + marks);
+            DeviceProfileFileLogger.info(channel, line);
         }
+    }
+
+    /** UI 预览进 UI 文件，启动链路进 RULES 文件：一次启动会解析四五次，分开才看得清。 */
+    private static String channelFor(String tag) {
+        return tag != null && tag.startsWith("ui")
+            ? DeviceProfileFileLogger.UI : DeviceProfileFileLogger.RULES;
     }
 
     private static String joinConflicts(OptimizationPlan plan) {
@@ -324,7 +321,8 @@ public final class DeviceProfileService {
                 rulesetVersion == null ? "" : rulesetVersion, "");
             registerDiagnosis(key, diagnosis);
             activeScope = key;
-            DeviceProfileFileLogger.info("run_state: begin " + key + " " + diagnosis.describe());
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.STATE,
+                "begin " + key + " launch=" + (diagnosis.crashed ? "crash" : "clean") + " " + diagnosis.describe());
             return diagnosis;
         }
     }
@@ -343,7 +341,7 @@ public final class DeviceProfileService {
             }
             catch (Exception e) {
                 Log.w(TAG, "endRun failed for " + key, e);
-                DeviceProfileFileLogger.error("run_state: end failed for " + key, e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.STATE, "end failed for " + key, e);
             }
         }
     }
@@ -367,17 +365,6 @@ public final class DeviceProfileService {
         activeDiagnoses.put(scope, diagnosis);
     }
 
-    static OptimizationPlan applyCrashFallback(String tag, OptimizationPlan plan, String scope) {
-        if (plan == null || scope == null) return plan;
-        LaunchGuard.Diagnosis diagnosis = activeDiagnoses.get(scope.trim());
-        if (diagnosis == null || !diagnosis.crashed || diagnosis.level <= 0) return plan;
-
-        OptimizationPlan degraded = FallbackPolicy.degrade(plan, diagnosis.level);
-        DeviceProfileFileLogger.warn("resolve["+tag+"] degraded by crash fallback: " + diagnosis.describe()
-            + " changes=[" + FallbackPolicy.describe(degraded) + "]");
-        return degraded;
-    }
-
     private static LaunchGuard launchGuard(Context context) {
         LaunchGuard local = guard;
         if (local != null) return local;
@@ -393,7 +380,8 @@ public final class DeviceProfileService {
             }
             catch (Exception e) {
                 Log.w(TAG, "launch guard unavailable", e);
-                DeviceProfileFileLogger.error("run_state: guard unavailable, crash fallback disabled", e);
+                DeviceProfileFileLogger.error(DeviceProfileFileLogger.STATE,
+                    "run_state: guard unavailable, crash detection disabled this launch", e);
                 return null;
             }
         }

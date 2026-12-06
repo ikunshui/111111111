@@ -5,9 +5,8 @@ import java.util.Locale;
 /**
  * 规则解析出的单个可执行动作，本身不写盘。
  *
- * fallbackValue 是熔断降级时使用的保守值：规则表只声明一个 fallback，
- * 二级降级（floor）由 {@link FallbackPolicy} 按 BOX64 取值域再压一档。
- * 空字符串表示该动作不可降级（例如 CPU_LIST、BLOCK）。
+ * fallbackValue 只是规则表里标注的"更保守取值"，当前版本不再自动降级，
+ * 它仅作为数据保留（规则表字段未删），不参与任何匹配或写入决策。
  */
 public final class Action {
     public enum Kind {
@@ -78,7 +77,6 @@ public final class Action {
 
     @Override
     public String toString() {
-        String base = kind + " " + key + (value.isEmpty() ? "" : "=" + value);
-        return fallbackValue.isEmpty() || fallbackValue.equals(value) ? base : base + " (fallback=" + fallbackValue + ")";
+        return kind + " " + key + (value.isEmpty() ? "" : "=" + value);
     }
 }

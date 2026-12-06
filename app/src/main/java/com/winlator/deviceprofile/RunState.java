@@ -8,6 +8,9 @@ import java.util.Map;
  *
  * 只有两个终态：RUNNING（启动时写入，进程还活着）和 EXITED（正常退出时写入）。
  * 下次启动读到 RUNNING，说明上个进程没走到退出路径，判为闪退。
+ *
+ * promptedFor 记录"哪一次启动的闪退已经弹过窗"，防止同一个崩溃标记反复弹窗；
+ * 它只用于去重，不参与任何参数决策。
  */
 public final class RunState {
     public static final String STATE_RUNNING = "RUNNING";
@@ -17,47 +20,53 @@ public final class RunState {
     private final String state;
     private final int launchId;
     private final int crashStreak;
-    private final int degradedLevel;
+    private final int promptedFor;
     private final long startedAtMillis;
     private final String rulesetVersion;
     private final String planHash;
 
-    public RunState(String scope, String state, int launchId, int crashStreak, int degradedLevel,
+    public RunState(String scope, String state, int launchId, int crashStreak, int promptedFor,
                     long startedAtMillis, String rulesetVersion, String planHash) {
         this.scope = scope == null ? "" : scope;
         this.state = STATE_RUNNING.equals(state) ? STATE_RUNNING : STATE_EXITED;
         this.launchId = Math.max(0, launchId);
         this.crashStreak = Math.max(0, crashStreak);
-        this.degradedLevel = Math.max(0, degradedLevel);
+        this.promptedFor = Math.max(0, promptedFor);
         this.startedAtMillis = startedAtMillis;
         this.rulesetVersion = rulesetVersion == null ? "" : rulesetVersion;
         this.planHash = planHash == null ? "" : planHash;
     }
 
-    public static RunState running(String scope, int launchId, int crashStreak, int degradedLevel,
+    public static RunState running(String scope, int launchId, int crashStreak, int promptedFor,
                                    long now, String rulesetVersion, String planHash) {
-        return new RunState(scope, STATE_RUNNING, launchId, crashStreak, degradedLevel, now, rulesetVersion, planHash);
+        return new RunState(scope, STATE_RUNNING, launchId, crashStreak, promptedFor, now, rulesetVersion, planHash);
     }
 
     public String scope() { return scope; }
     public String state() { return state; }
     public int launchId() { return launchId; }
     public int crashStreak() { return crashStreak; }
-    public int degradedLevel() { return degradedLevel; }
+    /** 已经弹过窗的那次启动编号；0 表示还没弹过。 */
+    public int promptedFor() { return promptedFor; }
     public long startedAtMillis() { return startedAtMillis; }
     public String rulesetVersion() { return rulesetVersion; }
     public String planHash() { return planHash; }
     public boolean isRunning() { return STATE_RUNNING.equals(state); }
 
+    /** 上次启动的闪退还没有告知过用户。 */
+    public boolean hasUnpromptedCrash() {
+        return isRunning() && launchId > promptedFor;
+    }
+
     /** 行式 key=value，不引 JSON 解析器；值里不允许换行。 */
     public String serialize() {
         StringBuilder sb = new StringBuilder();
-        sb.append("version=1\n");
+        sb.append("version=2\n");
         append(sb, "scope", scope);
         append(sb, "state", state);
         append(sb, "launchId", String.valueOf(launchId));
         append(sb, "crashStreak", String.valueOf(crashStreak));
-        append(sb, "degradedLevel", String.valueOf(degradedLevel));
+        append(sb, "promptedFor", String.valueOf(promptedFor));
         append(sb, "startedAt", String.valueOf(startedAtMillis));
         append(sb, "rulesetVersion", rulesetVersion);
         append(sb, "planHash", planHash);
@@ -80,7 +89,7 @@ public final class RunState {
             state,
             parseInt(values.get("launchId"), 0),
             parseInt(values.get("crashStreak"), 0),
-            parseInt(values.get("degradedLevel"), 0),
+            parseInt(values.get("promptedFor"), 0),
             parseLong(values.get("startedAt"), 0L),
             values.get("rulesetVersion"),
             values.get("planHash"));
