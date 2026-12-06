@@ -49,6 +49,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // 日志目录初始化：有存储权限就写 Download，没有就退化到 App 私有目录。
+        com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main_activity);
@@ -64,6 +66,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
 
         applyLaunchIntent(getIntent(), actionBar, true);
+
+        // 首次启动引导：只弹一次，看完可在设备适配页复查。
+        findViewById(R.id.DrawerLayout).post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            DeviceAdaptIntro.showOnceOnLaunch(this, () -> showFragment(new DeviceProfileFragment()));
+        });
     }
 
     /**

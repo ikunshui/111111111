@@ -388,4 +388,14 @@
     <string name="quick_setup_big_core_hint">Applies only to this new container. All cores are used by default.</string>
     <string name="device_profile_sync_containers">Apply big-core setting to existing containers</string>
     <string name="device_profile_sync_done">Applied to %1$d container(s)</string>
+    <string name="device_profile_diagnostic_log">Write diagnostic logs</string>
+    <string name="device_profile_diagnostic_log_hint">Saves adaptation and crash-detection logs. Written to Download/winlatorikunshui when storage permission is granted, otherwise to the app private folder (use export below).</string>
+    <string name="device_profile_export_logs">Export logs to Download</string>
+    <string name="device_profile_export_done">Exported %1$d file(s) to %2$s</string>
+    <string name="device_profile_export_nodir">Download is not writable, no storage permission</string>
+    <string name="device_profile_export_same">Logs are already in Download</string>
+    <string name="intro_title">Device adaptation</string>
+    <string name="intro_go">Open device profile</string>
+    <string name="intro_ok">Got it</string>
+    <string name="intro_container_title">Before creating a container</string>
 </resources>

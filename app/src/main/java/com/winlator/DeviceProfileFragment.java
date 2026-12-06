@@ -22,6 +22,7 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.OverrideStore;
 
 import com.winlator.container.Container;
@@ -71,6 +72,17 @@ public class DeviceProfileFragment extends Fragment {
             loadFingerprint();
         });
 
+        // 诊断日志开关：关掉之后一行都不写，方便用户自己决定要不要留日志。
+        CheckBox cbLog = view.findViewById(R.id.CBDiagnosticLog);
+        cbLog.setChecked(preferences.getBoolean("diagnostic_log", true));
+        DeviceProfileFileLogger.setEnabled(cbLog.isChecked());
+        cbLog.setOnCheckedChangeListener((buttonView, checked) -> {
+            preferences.edit().putBoolean("diagnostic_log", checked).apply();
+            DeviceProfileFileLogger.setEnabled(checked);
+        });
+
+        view.findViewById(R.id.BTExportLogs).setOnClickListener(v -> exportLogs(context));
+
         view.findViewById(R.id.BTSyncContainers).setOnClickListener(v -> syncBigCoreToContainers(context));
 
         view.findViewById(R.id.BTPreview).setOnClickListener(v -> showPreview());
@@ -78,6 +90,33 @@ public class DeviceProfileFragment extends Fragment {
         loadFingerprint();
         buildOverrideRows(context);
         return view;
+    }
+
+    /**
+     * 日志在私有目录时，用户没有 root/adb 就拿不到。
+     * 这里把当前目录里的日志复制到 Download，失败就明确告知没权限。
+     */
+    private void exportLogs(final Context context) {
+        final java.io.File target = DeviceProfileFileLogger.downloadDir();
+        if (target == null) {
+            android.widget.Toast.makeText(context, R.string.device_profile_export_nodir, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        final java.io.File current = DeviceProfileFileLogger.currentDir();
+        if (current != null && current.getAbsolutePath().equals(target.getAbsolutePath())) {
+            android.widget.Toast.makeText(context, R.string.device_profile_export_same, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        EXECUTOR.execute(() -> {
+            final int copied = DeviceProfileFileLogger.exportTo(target);
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                if (!isAdded() || getContext() == null) return;
+                android.widget.Toast.makeText(getContext(),
+                    getString(R.string.device_profile_export_done, copied, target.getAbsolutePath()),
+                    android.widget.Toast.LENGTH_LONG).show();
+            });
+        });
     }
 
     /**

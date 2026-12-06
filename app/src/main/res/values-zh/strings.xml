@@ -239,4 +239,14 @@
     <string name="quick_setup_big_core_hint">只影响这个新建的容器，默认使用全部核心。</string>
     <string name="device_profile_sync_containers">把大核设置同步到现有容器</string>
     <string name="device_profile_sync_done">已同步 %1$d 个容器</string>
+    <string name="device_profile_diagnostic_log">写入诊断日志</string>
+    <string name="device_profile_diagnostic_log_hint">记录适配与闪退检测日志。有存储权限时写到 Download/winlatorikunshui，没有权限时写进 App 私有目录（用下面的导出按钮取）。</string>
+    <string name="device_profile_export_logs">导出日志到 Download</string>
+    <string name="device_profile_export_done">已导出 %1$d 个文件到 %2$s</string>
+    <string name="device_profile_export_nodir">Download 不可写，可能没有存储权限</string>
+    <string name="device_profile_export_same">日志本来就在 Download 里</string>
+    <string name="intro_title">设备适配</string>
+    <string name="intro_go">打开设备适配</string>
+    <string name="intro_ok">知道了</string>
+    <string name="intro_container_title">新建容器前</string>
 </resources>

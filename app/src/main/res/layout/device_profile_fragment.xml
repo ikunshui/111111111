@@ -99,6 +99,27 @@
             android:layout_marginTop="6dp"
             android:orientation="vertical" />
 
+        <CheckBox
+            android:id="@+id/CBDiagnosticLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/device_profile_diagnostic_log" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/device_profile_diagnostic_log_hint"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/BTExportLogs"
+            style="@style/ButtonNeutral"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/device_profile_export_logs" />
+
         <Button
             android:id="@+id/BTSyncContainers"
             style="@style/ButtonNeutral"

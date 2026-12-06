@@ -151,6 +151,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
+        // 从桌面快捷方式直接进游戏时也要初始化日志目录，否则这次启动没有日志。
+        com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         super.onCreate(savedInstanceState);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);

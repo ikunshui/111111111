@@ -88,6 +88,18 @@ public class ContainerQuickSetupFragment extends Fragment {
         setupAdaptCard(context);
         setupBigCoreCard();
 
+        // 第一次建容器时说明一次"适配状态"卡片，之后不再打扰。
+        view.post(() -> {
+            android.app.Activity activity = getActivity();
+            if (activity == null || !isAdded()) return;
+            DeviceAdaptIntro.showOnceForContainer(activity, () -> {
+                FragmentManager fragmentManager = getParentFragmentManager();
+                fragmentManager.beginTransaction()
+                    .replace(R.id.FLFragmentContainer, new DeviceProfileFragment())
+                    .commit();
+            });
+        });
+
         view.findViewById(R.id.BTCreate).setOnClickListener(v -> createContainer());
         view.findViewById(R.id.BTAdvanced).setOnClickListener(v -> openAdvanced(etName.getText().toString()));
         return view;
