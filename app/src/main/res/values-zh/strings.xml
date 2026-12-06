@@ -249,6 +249,8 @@
     <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。钉住 DXVK 2.3.1，配合全核翻译。</string>
     <string name="game_era_note_modern">赛博朋克 2077 / 黑神话。自动换 VKD3D；手机上还是建议云游戏。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
+    <string name="game_era_tip">提示：默认是「自定义」。点开下拉按年份选一个年代，会自动配好分辨率、Windows 版本、DirectDraw、显存和帧率——红警2、CS 1.6 这类老游戏不用再迁就 Win10。</string>
+    <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：分辨率 %2$s · %3$s</string>
     <string name="game_era_applied">预设已套用：分辨率 %1$s · %2$s</string>
     <string name="device_profile_sync_containers">把大核设置同步到现有容器</string>

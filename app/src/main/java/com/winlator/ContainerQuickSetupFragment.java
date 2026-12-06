@@ -88,6 +88,8 @@ public class ContainerQuickSetupFragment extends Fragment {
     private String initialGraphicsDriver = "";
     private DeviceFingerprint fingerprint;
     private Callback<String> openDirectoryCallback;
+    /** 年代预设的一次性提示气泡：看过一次就永远不再出现。 */
+    private static final String PREF_ERA_TIP_SEEN = "game_era_tip_seen";
 
     @Nullable
     @Override
@@ -114,6 +116,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         setupEraCard();
         setupBigCoreCard();
         setupDrives(view);
+        setupEraTip();
 
         // 第一次建容器时说明一次"适配状态"卡片，之后不再打扰。
         view.post(() -> {
@@ -219,6 +222,8 @@ public class ContainerQuickSetupFragment extends Fragment {
                 applyEraToUi(ERA_VALUES[position]);
                 updateEraNote(ERA_VALUES[position]);
                 refreshPlanForEra(ERA_VALUES[position]);
+                // 用户已经玩过预设，气泡没有价值了。
+                if (GameEraPreset.isPreset(ERA_VALUES[position])) dismissEraTip();
             }
 
             @Override
@@ -331,6 +336,22 @@ public class ContainerQuickSetupFragment extends Fragment {
         return false;
     }
 
+    // ---- 年代预设提示气泡 ----
+
+    private void setupEraTip() {
+        final View tip = view.findViewById(R.id.LLGameEraTip);
+        if (tip == null) return;
+        boolean seen = preferences.getBoolean(PREF_ERA_TIP_SEEN, false);
+        tip.setVisibility(seen ? View.GONE : View.VISIBLE);
+        view.findViewById(R.id.BTGameEraTipOk).setOnClickListener(v -> dismissEraTip());
+    }
+
+    private void dismissEraTip() {
+        View tip = view.findViewById(R.id.LLGameEraTip);
+        if (tip != null) tip.setVisibility(View.GONE);
+        if (preferences != null) preferences.edit().putBoolean(PREF_ERA_TIP_SEEN, true).apply();
+    }
+
     // ---- 硬盘目录（照抄原版驱动器页） ----
 
     @Override
@@ -346,6 +367,15 @@ public class ContainerQuickSetupFragment extends Fragment {
     private void setupDrives(final View view) {
         final Context context = getContext();
         if (context == null) return;
+
+        // 默认折叠：页面够长了，需要映射硬盘时再展开。
+        final View body = view.findViewById(R.id.LLDrivesBody);
+        final TextView toggle = view.findViewById(R.id.TVDrivesToggle);
+        view.findViewById(R.id.LLDrivesHeader).setOnClickListener(v -> {
+            boolean expand = body.getVisibility() != View.VISIBLE;
+            body.setVisibility(expand ? View.VISIBLE : View.GONE);
+            toggle.setText(expand ? R.string.quick_setup_collapse : R.string.quick_setup_expand);
+        });
         final LinearLayout parent = view.findViewById(R.id.LLDrives);
         final View emptyTextView = view.findViewById(R.id.TVDrivesEmptyText);
         final LayoutInflater inflater = LayoutInflater.from(context);
