@@ -218,12 +218,12 @@ public final class DeviceProfileSelfTest {
         check("T23f losing tier is reported as skipped", hasSkippedContaining(midPlan, "exclusive_group"));
 
         // SoC 型号缺失（API<31）时退回内存兜底
-        DeviceFingerprint noSoc = new DeviceFingerprint(new LinkedHashMap<>() {{
-            put(DeviceFingerprint.ABI, "arm64-v8a");
-            put(DeviceFingerprint.ADRENO_MODEL, "620");
-            put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
-            put(DeviceFingerprint.RAM_MB, "7396");
-        }}, 1700000000000L);
+        Map<String, String> noSocFacts = new LinkedHashMap<>();
+        noSocFacts.put(DeviceFingerprint.ABI, "arm64-v8a");
+        noSocFacts.put(DeviceFingerprint.ADRENO_MODEL, "620");
+        noSocFacts.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        noSocFacts.put(DeviceFingerprint.RAM_MB, "7396");
+        DeviceFingerprint noSoc = new DeviceFingerprint(noSocFacts, 1700000000000L);
         OptimizationPlan noSocPlan = matcher.resolve(noSoc, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T23g missing soc model falls back to ram tier", hasAction(noSocPlan, "BOX64_DYNAREC_BIGBLOCK", "3"));
 
