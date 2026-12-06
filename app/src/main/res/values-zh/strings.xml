@@ -119,6 +119,8 @@
     <string name="device_profile_status_incomplete">指纹不完整：规则降级为保守模式</string>
     <string name="device_profile_auto">自动适配（全局）</string>
     <string name="device_profile_auto_hint">关闭后不会自动应用任何规则</string>
+    <string name="device_profile_big_core">只用大核（CPU 亲和性）</string>
+    <string name="device_profile_big_core_hint">把 Wine 限制在主频达到最高频 80% 的核心上。对单线程瓶颈的游戏更稳，多线程渲染重的可能变差。只对新创建的容器生效（写入 cpuList 与 cpuListWoW64）。</string>
     <string name="device_profile_rules">命中 / 跳过的规则</string>
     <string name="device_profile_overrides">手动锁定（优先级最高）</string>
     <string name="device_profile_overrides_hint">锁定的键不会被规则覆盖</string>

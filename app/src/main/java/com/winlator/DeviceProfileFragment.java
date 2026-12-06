@@ -59,6 +59,15 @@ public class DeviceProfileFragment extends Fragment {
         cbAutoAdapt.setOnCheckedChangeListener((buttonView, checked) ->
             preferences.edit().putBoolean("auto_adapt", checked).apply());
 
+        // 默认关：排除小核对多线程渲染有风险，开不开由用户自己决定。
+        CheckBox cbBigCoreOnly = view.findViewById(R.id.CBBigCoreOnly);
+        cbBigCoreOnly.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false));
+        cbBigCoreOnly.setOnCheckedChangeListener((buttonView, checked) -> {
+            preferences.edit().putBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, checked).apply();
+            // 开关一变，预览里立刻能看到那行 CPU_LIST 动作，不用重进页面。
+            loadFingerprint();
+        });
+
         view.findViewById(R.id.BTPreview).setOnClickListener(v -> showPreview());
 
         loadFingerprint();
@@ -91,6 +100,13 @@ public class DeviceProfileFragment extends Fragment {
         appendLine(sb, "Android API", fingerprint.get(DeviceFingerprint.ANDROID_API));
         appendLine(sb, "SoC", fingerprint.get(DeviceFingerprint.SOC_MODEL));
         appendLine(sb, "CPU cores", fingerprint.get(DeviceFingerprint.CPU_CORES));
+        String bigCores = fingerprint.get(DeviceFingerprint.CPU_BIG_CORES);
+        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
+        if (!bigCores.isEmpty()) {
+            appendLine(sb, "Big cores", bigCores + (bigList.isEmpty() ? "" : " [" + bigList + "]")
+                + (fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ).isEmpty()
+                    ? "" : " @" + fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ) + "MHz"));
+        }
         appendLine(sb, "RAM (MB)", fingerprint.get(DeviceFingerprint.RAM_MB));
         appendLine(sb, "Adreno", fingerprint.get(DeviceFingerprint.ADRENO_MODEL));
         appendLine(sb, "GPU", fingerprint.get(DeviceFingerprint.GL_RENDERER));

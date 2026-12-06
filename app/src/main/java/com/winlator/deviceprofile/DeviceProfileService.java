@@ -135,6 +135,11 @@ public final class DeviceProfileService {
                             facts.put(DeviceFingerprint.SOC_MODEL, socModel);
                         }
                     }
+                    String board = Build.BOARD;
+                    if (board != null && !board.isEmpty() && !board.equals(Build.UNKNOWN)) {
+                        // 规则表用小写 "sm7" 匹配，Build.BOARD 在不同厂商手里大小写不定。
+                        facts.put(DeviceFingerprint.BOARD, board.toLowerCase(java.util.Locale.ENGLISH));
+                    }
                     facts.put(DeviceFingerprint.ANDROID_API, String.valueOf(Build.VERSION.SDK_INT));
                     facts.put(DeviceFingerprint.CPU_CORES, String.valueOf(Runtime.getRuntime().availableProcessors()));
 
@@ -145,6 +150,16 @@ public final class DeviceProfileService {
                         if (memoryInfo.totalMem > 0) {
                             facts.put(DeviceFingerprint.RAM_MB, String.valueOf(memoryInfo.totalMem / (1024L * 1024L)));
                         }
+                    }
+
+                    // 大核判定按实测主频，不依赖 SoC 型号表；读不到就缺席，规则会自动跳过。
+                    CpuTopology topology = CpuTopology.read();
+                    if (topology.coreCount() > 0) {
+                        facts.put(DeviceFingerprint.CPU_BIG_CORES, String.valueOf(topology.bigCoreCount()));
+                        facts.put(DeviceFingerprint.CPU_MAX_MHZ, String.valueOf(topology.maxFreqMhz()));
+                        String bigList = topology.bigCoreCsv();
+                        if (!bigList.isEmpty()) facts.put(DeviceFingerprint.CPU_BIG_LIST, bigList);
+                        DeviceProfileFileLogger.info(DeviceProfileFileLogger.RULES, topology.describe());
                     }
 
                     String renderer = GPUHelper.glGetRenderer(app);
@@ -201,6 +216,11 @@ public final class DeviceProfileService {
         Confidence available = fp.isComplete() ? Confidence.HIGH : Confidence.LOW;
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
+            Action affinity = buildAffinityAction(fp, bigCoreOnly(context));
+            if (affinity != null) {
+                plan.addAction(affinity);
+                plan.addNote("cpu affinity: big cores only [" + affinity.value() + "]");
+            }
             logMatch(tag, plan, merged, available);
             return plan;
         }
@@ -209,6 +229,30 @@ public final class DeviceProfileService {
             DeviceProfileFileLogger.error(channelFor(tag), "resolve["+tag+"] failed, returning empty plan", e);
             return empty;
         }
+    }
+
+    /** 「只用大核」开关。默认关：排除小核对多线程渲染有风险，必须用户自己开。 */
+    public static final String PREF_BIG_CORE_ONLY = "big_core_only";
+
+    public static boolean bigCoreOnly(Context context) {
+        Context appContext = applicationContext(context);
+        if (appContext == null) return false;
+        return appContext.getSharedPreferences("device_profile", Context.MODE_PRIVATE)
+            .getBoolean(PREF_BIG_CORE_ONLY, false);
+    }
+
+    /**
+     * 把「只用大核」翻译成一条 CPU_LIST 动作。
+     *
+     * 纯函数，方便离线自检。开关关闭、拓扑不可用、大核不足 2 个都返回 null，
+     * 因为那三种情况下写 affinity 只会把设备锁死。
+     */
+    static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled) {
+        if (!enabled || fingerprint == null) return null;
+        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
+        if (bigList.isEmpty() || !RuleSet.isValidCpuList(bigList)) return null;
+        if (!bigList.contains(",")) return null;
+        return new Action(Action.Kind.CPU_LIST, "both", bigList);
     }
 
     /**

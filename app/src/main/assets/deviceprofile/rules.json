@@ -514,7 +514,7 @@
       "enabled": false,
       "confidence_required": "HIGH",
       "source": "example rule, requires manual topology confirmation",
-      "reason": "排除小核需要确认每个 SoC 的核拓扑，不能一把梭；key=both 表示 cpuList 与 cpuListWoW64 同时写（32 位游戏读后者）",
+      "reason": "已由代码接管：DeviceProfileService.buildAffinityAction 按实测主频挑大核，用户开关控制；这条静态规则保持禁用，避免和动态结果打架",
       "condition": {
         "all": [
           {

@@ -64,7 +64,11 @@ public interface PlanApplier {
                 String before = working.containsKey(action.key()) ? working.get(action.key()) : "";
                 applyOne(working, action);
                 String after = working.containsKey(action.key()) ? working.get(action.key()) : "";
-                preview.add(new Preview.DiffLine("env", action.key(), before, after, ""));
+                // 非 env 动作（CPU 亲和性、容器默认值、rc 覆盖）也要在预览里能认出来，
+                // 统一写成 "env" 会让人以为它写进了环境变量。
+                String scopeLabel = action.isEnv()
+                    ? "env" : action.kind().name().toLowerCase(java.util.Locale.ENGLISH);
+                preview.add(new Preview.DiffLine(scopeLabel, action.key(), before, after, ""));
             }
             for (OptimizationPlan.Conflict conflict : plan.conflicts()) {
                 preview.block("conflict on " + conflict.key() + ": " + conflict.reason());

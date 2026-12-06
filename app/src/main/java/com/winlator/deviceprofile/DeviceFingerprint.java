@@ -14,6 +14,10 @@ public final class DeviceFingerprint {
     public static final String BOARD = "board";
     public static final String ANDROID_API = "android.api";
     public static final String CPU_CORES = "cpu.cores";
+    /** 大核数量与编号，由 CpuTopology 按实测主频算出（不是型号表）。 */
+    public static final String CPU_BIG_CORES = "cpu.bigCores";
+    public static final String CPU_BIG_LIST = "cpu.bigList";
+    public static final String CPU_MAX_MHZ = "cpu.maxMhz";
     public static final String RAM_MB = "ram.mb";
     public static final String ADRENO_MODEL = "gpu.adrenoModel";
     public static final String GL_RENDERER = "gl.renderer";

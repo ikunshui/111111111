@@ -189,6 +189,7 @@ public final class DeviceProfileSelfTest {
         runUiPreviewTests(ruleSet, matcher);
         runNewContainerFactTests(ruleSet, matcher);
         runCrashGuardTests(temp);
+        runCpuTopologyTests(temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
 
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
@@ -336,6 +337,72 @@ public final class DeviceProfileSelfTest {
             policyClassRemoved = true;
         }
         check("T49b FallbackPolicy class is gone", policyClassRemoved);
+    }
+
+    // ---- CPU 拓扑 / 大核亲和性 ----
+
+    private static void runCpuTopologyTests(File temp) throws Exception {
+        // 768G 实测形状：6 个小核 1.8GHz + 两个大核 2.2/2.4GHz
+        File root = new File(temp, "sysfs_768g");
+        long[] freqs = {1804800L, 1804800L, 1804800L, 1804800L, 1804800L, 1804800L, 2208000L, 2400000L};
+        for (int i = 0; i < freqs.length; i++) writeCpuFreq(root, i, freqs[i]);
+
+        CpuTopology topology = CpuTopology.read(root, 64);
+        check("T50 topology reads every core", topology.coreCount() == 8);
+        check("T50b 768G: two big cores", topology.bigCoreCount() == 2);
+        check("T50c 768G: big cores are 6,7", "6,7".equals(topology.bigCoreCsv()));
+        check("T50d 768G: max freq in MHz", topology.maxFreqMhz() == 2400);
+        check("T50e topology summary is log friendly",
+            topology.describe().contains("cores=8") && topology.describe().contains("big=2"));
+
+        // 8 Gen 2 形状：2.0 / 2.8 / 3.2，能分出三簇，只有 >=80% 的算大核
+        File flagship = new File(temp, "sysfs_8gen2");
+        long[] fl = {2016000L, 2016000L, 2016000L, 2800000L, 2800000L, 3200000L, 3200000L, 3200000L};
+        for (int i = 0; i < fl.length; i++) writeCpuFreq(flagship, i, fl[i]);
+        CpuTopology top = CpuTopology.read(flagship, 64);
+        check("T51 flagship: little cores excluded", top.bigCoreCount() == 5 && "3,4,5,6,7".equals(top.bigCoreCsv()));
+
+        // 单簇（全部同频）：分不出大小核，不许给出亲和性建议
+        File single = new File(temp, "sysfs_single");
+        for (int i = 0; i < 8; i++) writeCpuFreq(single, i, 2000000L);
+        CpuTopology uniform = CpuTopology.read(single, 64);
+        check("T52 uniform clocks produce no suggestion", uniform.coreCount() == 8 && uniform.bigCoreCsv().isEmpty());
+
+        // 读不到 sysfs：退化为空，不许抛异常
+        CpuTopology missing = CpuTopology.read(new File(temp, "nope"), 64);
+        check("T53 missing sysfs -> empty topology", missing.coreCount() == 0 && missing.bigCoreCsv().isEmpty());
+        check("T53b empty topology says so", missing.describe().contains("unavailable"));
+
+        // 只有部分核可读：只认读到的
+        CpuTopology partial = CpuTopology.read(root, 3);
+        check("T54 partial sysfs only counts readable cores", partial.coreCount() == 3);
+
+        // 亲和性动作：开关关 / 大核不足 / 非法列表 都必须返回 null
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put(DeviceFingerprint.CPU_BIG_LIST, "6,7");
+        facts.put(DeviceFingerprint.CPU_BIG_CORES, "2");
+        DeviceFingerprint fp = new DeviceFingerprint(facts, 1700000000000L);
+
+        check("T55 affinity action is off by default", DeviceProfileService.buildAffinityAction(fp, false) == null);
+
+        Action affinity = DeviceProfileService.buildAffinityAction(fp, true);
+        check("T55b affinity action targets both cpuList fields",
+            affinity != null && affinity.kind() == Action.Kind.CPU_LIST
+                && affinity.value().equals("6,7") && affinity.cpuListTarget() == Action.CpuListTarget.BOTH);
+
+        Map<String, String> singleCore = new LinkedHashMap<>();
+        singleCore.put(DeviceFingerprint.CPU_BIG_LIST, "7");
+        check("T56 one big core is not enough for affinity",
+            DeviceProfileService.buildAffinityAction(new DeviceFingerprint(singleCore, 0L), true) == null);
+
+        check("T56b missing big list yields no affinity",
+            DeviceProfileService.buildAffinityAction(new DeviceFingerprint(new LinkedHashMap<String, String>(), 0L), true) == null);
+    }
+
+    private static void writeCpuFreq(File root, int index, long khz) throws Exception {
+        File dir = new File(root, "cpu" + index + "/cpufreq");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("mkdir failed: " + dir);
+        writeFile(new File(dir, "cpuinfo_max_freq"), String.valueOf(khz) + "\n");
     }
 
     private static void runCpuListAndDxvkTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {

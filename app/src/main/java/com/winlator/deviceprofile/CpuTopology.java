@@ -1,0 +1,168 @@
+package com.winlator.deviceprofile;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * CPU 拓扑：读 sysfs 的每核最大主频，把核心分成"大核 / 小核"。
+ *
+ * 不维护任何 SoC 型号表 —— 同一颗 SoC 在不同厂商手里频率和核数都能改，
+ * 按实测主频分簇才是唯一对全设备通用的做法。
+ *
+ * 判定规则（刻意保守）：
+ *   - 只读取得到的核才算数，读不到的核不猜；
+ *   - 阈值 = 最高主频的 80%，低于它的算小核（768G：2.4GHz 大核 vs 1.8GHz 小核能分开）；
+ *   - 大核少于 2 个就当拓扑不清晰，不输出亲和性建议（避免把单核设备锁死）；
+ *   - 全部同频（单簇 SoC 与模拟器里常见）时分不出大小核，直接不输出建议。
+ *
+ * 纯 java.io，可离线自检。
+ */
+public final class CpuTopology {
+
+    public static final String SYSFS_CPU_ROOT = "/sys/devices/system/cpu";
+
+    /** 一个大核的编号与主频（KHz）。 */
+    public static final class Core {
+        public final int index;
+        public final long maxFreqKhz;
+
+        Core(int index, long maxFreqKhz) {
+            this.index = index;
+            this.maxFreqKhz = maxFreqKhz;
+        }
+
+        @Override
+        public String toString() {
+            return "cpu" + index + "@" + (maxFreqKhz / 1000) + "MHz";
+        }
+    }
+
+    private final List<Core> cores;
+    private final List<Core> bigCores;
+
+    private CpuTopology(List<Core> cores) {
+        this.cores = Collections.unmodifiableList(new ArrayList<>(cores));
+        this.bigCores = Collections.unmodifiableList(selectBig(this.cores));
+    }
+
+    public static CpuTopology empty() {
+        return new CpuTopology(new ArrayList<Core>());
+    }
+
+    /** 生产入口：读真实 sysfs，任何异常都退化为空拓扑。 */
+    public static CpuTopology read() {
+        return read(new File(SYSFS_CPU_ROOT), 64);
+    }
+
+    /** 测试入口：任意根目录 + 核数上限。 */
+    public static CpuTopology read(File cpuRoot, int maxCores) {
+        List<Core> found = new ArrayList<>();
+        if (cpuRoot == null || !cpuRoot.isDirectory()) return empty();
+
+        int limit = Math.max(1, Math.min(maxCores, 256));
+        for (int i = 0; i < limit; i++) {
+            File freq = new File(new File(new File(cpuRoot, "cpu" + i), "cpufreq"), "cpuinfo_max_freq");
+            long khz = readLong(freq);
+            if (khz > 0) found.add(new Core(i, khz));
+        }
+        return new CpuTopology(found);
+    }
+
+    /** 全部核心（按编号升序）。 */
+    public List<Core> cores() {
+        return cores;
+    }
+
+    public List<Core> bigCores() {
+        return bigCores;
+    }
+
+    public int coreCount() {
+        return cores.size();
+    }
+
+    public int bigCoreCount() {
+        return bigCores.size();
+    }
+
+    public long maxFreqMhz() {
+        long max = 0;
+        for (Core core : cores) max = Math.max(max, core.maxFreqKhz);
+        return max / 1000;
+    }
+
+    /** 大核编号，升序，逗号分隔；不足两个大核时返回空串。 */
+    public String bigCoreCsv() {
+        if (bigCores.size() < 2) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Core core : bigCores) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(core.index);
+        }
+        return sb.toString();
+    }
+
+    /** 日志/UI 用的一行摘要。 */
+    public String describe() {
+        if (cores.isEmpty()) return "cpu topology: unavailable (sysfs not readable)";
+        StringBuilder sb = new StringBuilder("cpu topology: cores=").append(cores.size())
+            .append(" big=").append(bigCores.size())
+            .append(" maxMhz=").append(maxFreqMhz())
+            .append(" layout=[");
+        for (int i = 0; i < cores.size(); i++) {
+            if (i > 0) sb.append(' ');
+            sb.append(cores.get(i));
+        }
+        return sb.append(']').toString();
+    }
+
+    private static List<Core> selectBig(List<Core> cores) {
+        List<Core> result = new ArrayList<>();
+        if (cores.isEmpty()) return result;
+
+        long max = 0;
+        long min = Long.MAX_VALUE;
+        for (Core core : cores) {
+            max = Math.max(max, core.maxFreqKhz);
+            min = Math.min(min, core.maxFreqKhz);
+        }
+        if (max <= 0) return result;
+        // 全部同频：没有可区分的簇，硬分会把整个 CPU 锁成"就是全部核"，没有意义。
+        if (max == min) return result;
+
+        long threshold = (long)(max * 0.8);
+        for (Core core : cores) {
+            if (core.maxFreqKhz >= threshold) result.add(core);
+        }
+        return result;
+    }
+
+    private static long readLong(File file) {
+        if (file == null || !file.isFile()) return 0;
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new FileReader(file));
+            String line = reader.readLine();
+            if (line == null) return 0;
+            String trimmed = line.trim().toLowerCase(Locale.ENGLISH);
+            return Long.parseLong(trimmed);
+        }
+        catch (Exception e) {
+            return 0;
+        }
+        finally {
+            if (reader != null) {
+                try {
+                    reader.close();
+                }
+                catch (Exception ignored) {
+                }
+            }
+        }
+    }
+}

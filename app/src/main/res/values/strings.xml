@@ -363,6 +363,8 @@
     <string name="device_profile_status_incomplete">Fingerprint incomplete: rules fall back to conservative mode</string>
     <string name="device_profile_auto">Auto adapt (global)</string>
     <string name="device_profile_auto_hint">When off, no rule is applied automatically or manually</string>
+    <string name="device_profile_big_core">CPU: big cores only</string>
+    <string name="device_profile_big_core_hint">Restricts Wine to the CPU cores clocked at 80% of the highest frequency. Helps single-thread bound games; can hurt heavily threaded rendering. Applies to newly created containers (cpuList and cpuListWoW64).</string>
     <string name="device_profile_rules">Matched / skipped rules</string>
     <string name="device_profile_overrides">Manual lock (highest priority)</string>
     <string name="device_profile_overrides_hint">Locked keys are never overwritten by rules</string>
