@@ -518,7 +518,11 @@ public class ContainerDetailFragment extends Fragment {
 
     public static String getScreenSize(View view) {
         Spinner sScreenSize = view.findViewById(R.id.SScreenSize);
-        String value = sScreenSize.getSelectedItem().toString();
+        // 适配器为空时 getSelectedItem() 是 null，直接 toString 会崩掉整个页面。
+        // 以前 detail 布局在 XML 里给了 entries 所以没暴露，简易页漏了就直接 NPE。
+        if (sScreenSize == null) return Container.DEFAULT_SCREEN_SIZE;
+        Object selected = sScreenSize.getSelectedItem();
+        String value = selected == null ? "" : selected.toString();
         if (sScreenSize.getSelectedItemPosition() == 0) {
             value = Container.DEFAULT_SCREEN_SIZE;
             String strWidth = ((EditText)view.findViewById(R.id.ETScreenWidth)).getText().toString().trim();
@@ -567,9 +571,12 @@ public class ContainerDetailFragment extends Fragment {
         boolean found = AppUtils.setSpinnerSelectionFromIdentifier(sScreenSize, selectedValue);
         if (!found) {
             sScreenSize.setSelection(0);
-            String[] screenSize = selectedValue.split("x");
-            ((EditText)view.findViewById(R.id.ETScreenWidth)).setText(screenSize[0]);
-            ((EditText)view.findViewById(R.id.ETScreenHeight)).setText(screenSize[1]);
+            String[] screenSize = (selectedValue == null ? "" : selectedValue).split("x");
+            // 自定义尺寸必须有 WxH 两段，否则下标越界会把新建页直接搞崩。
+            if (screenSize.length == 2) {
+                ((EditText)view.findViewById(R.id.ETScreenWidth)).setText(screenSize[0]);
+                ((EditText)view.findViewById(R.id.ETScreenHeight)).setText(screenSize[1]);
+            }
         }
     }
 

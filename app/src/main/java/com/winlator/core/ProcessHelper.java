@@ -71,7 +71,9 @@ public abstract class ProcessHelper {
         int pid = -1;
         try {
             ProcessBuilder processBuilder = (new ProcessBuilder(splitCommand(command))).directory(workingDir);
-            if (debugCallbacks.isEmpty()) processBuilder.redirectOutput(new File("/dev/null")).redirectErrorStream(true);
+            // 以前没人订阅日志时直接把输出丢 /dev/null：容器里报错就彻底没痕迹。
+            // 现在一律接管输出，落一份到本次启动的日志文件，顺便还能喂给 App 内的日志面板。
+            processBuilder.redirectErrorStream(true);
 
             Map<String, String> environment = processBuilder.environment();
             for (String name : envVars) environment.put(name, envVars.get(name));
@@ -82,10 +84,7 @@ public abstract class ProcessHelper {
             pid = pidField.getInt(process);
             pidField.setAccessible(false);
 
-            if (!debugCallbacks.isEmpty()) {
-                createDebugThread(process.getInputStream());
-                createDebugThread(process.getErrorStream());
-            }
+            createDebugThread(process.getInputStream());
 
             if (terminationCallback != null) createWaitForThread(process, terminationCallback);
         }
@@ -98,6 +97,12 @@ public abstract class ProcessHelper {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    // 容器内的崩溃现场通常只在这里出现一行，必须写进日志（有行数上限）。
+                    try {
+                        com.winlator.deviceprofile.DeviceProfileFileLogger.containerLine(line);
+                    }
+                    catch (Throwable ignored) {
+                    }
                     synchronized (debugCallbacks) {
                         if (!debugCallbacks.isEmpty()) {
                             for (Callback<String> callback : debugCallbacks) callback.call(line);

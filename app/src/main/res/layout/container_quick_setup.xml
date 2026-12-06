@@ -84,24 +84,24 @@
             android:orientation="horizontal">
 
             <Spinner
+                style="@style/ComboBox"
                 android:id="@+id/SScreenSize"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:entries="@array/screen_size_entries" />
 
             <LinearLayout
                 android:id="@+id/LLCustomScreenSize"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:orientation="horizontal"
                 android:visibility="gone">
 
                 <EditText
                     android:id="@+id/ETScreenWidth"
-                    android:layout_width="0dp"
+                    android:layout_width="80dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:inputType="number"
                     android:gravity="center" />
 
@@ -113,9 +113,8 @@
 
                 <EditText
                     android:id="@+id/ETScreenHeight"
-                    android:layout_width="0dp"
+                    android:layout_width="80dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:inputType="number"
                     android:gravity="center" />
             </LinearLayout>
@@ -144,7 +143,8 @@
             android:id="@+id/LLGraphicsDriver"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical" />
 
         <CheckBox
             android:id="@+id/CBBigCore"

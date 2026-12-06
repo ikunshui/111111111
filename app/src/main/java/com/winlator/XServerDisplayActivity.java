@@ -153,6 +153,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         AppUtils.setActivityTheme(this);
         // 从桌面快捷方式直接进游戏时也要初始化日志目录，否则这次启动没有日志。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "game");
         super.onCreate(savedInstanceState);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
@@ -770,6 +771,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 String rulesetVersion = "";
                 RuleSet ruleSet = DeviceProfileService.getRuleSet(this);
                 if (ruleSet != null) rulesetVersion = ruleSet.rulesetVersion();
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.SESSION, "game launch scope=" + scope + " stage=" + stage);
                 final LaunchGuard.Diagnosis diagnosis = DeviceProfileService.beginRun(this, scope, rulesetVersion);
                 if (diagnosis.shouldPrompt()) {
                     // 本方法在线程池里跑，弹窗必须切回 UI 线程；Diagnosis 按 scope 缓存，一次启动只会弹一次。

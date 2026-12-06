@@ -1,7 +1,7 @@
 package com.winlator.deviceprofile;
 
 import java.io.File;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -42,6 +42,8 @@ public final class DeviceProfileFileLogger {
     public static final String UI = "UI";
     /** 归不到具体模块时的兜底模块，正常链路不该出现。 */
     public static final String GENERAL = "GENERAL";
+    /** 每次启动一个文件：device_profile_session_20261206-175830.log */
+    public static final String SESSION = "SESSION";
 
     private static final Object LOCK = new Object();
     private static File resolvedDir;
@@ -49,6 +51,14 @@ public final class DeviceProfileFileLogger {
     private static volatile String privateDirPath;
     /** 用户开关：关掉之后一行都不写。 */
     private static volatile boolean enabled = true;
+    private static volatile boolean crashHandlerInstalled;
+    /** 本次进程的启动日志文件名；startSession() 之前写入会退化成按天文件。 */
+    private static volatile String sessionFileName;
+    /** 容器输出行数上限：wine 的 fixme 刷屏上千行，全存下来只会把日志淹掉。 */
+    private static final int CONTAINER_LINE_LIMIT = 400;
+    /** 启动日志保留个数。 */
+    private static final int MAX_SESSION_FILES = 20;
+    private static int containerLineCount;
     /** 自检运行期间打开：所有写入强制进 SELFTEST 文件，物理上不可能污染真机日志。 */
     private static volatile boolean selftestMode;
 
@@ -75,12 +85,119 @@ public final class DeviceProfileFileLogger {
             }
 
             String path = new java.io.File(files, PRIVATE_SUBDIR).getAbsolutePath();
+            installCrashHandler();
             if (!path.equals(privateDirPath)) {
                 privateDirPath = path;
                 synchronized (LOCK) {
                     resolvedDir = null;
                 }
             }
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 开一次"启动日志"。每次打开软件（或从快捷方式直接进游戏）都新建一个文件，
+     * 文件名带启动时间，排查时不用在一整天的日志里猜哪一段是这一次。
+     *
+     * @param where 启动来源，例如 "main" / "game"，只用于首行说明。
+     */
+    public static void startSession(android.content.Context context, String where) {
+        Date now = new Date();
+        sessionFileName = "device_profile_session_"
+            + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ENGLISH).format(now) + ".log";
+
+        String version = "";
+        String model = "";
+        try {
+            android.content.Context app = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+            version = app.getPackageManager()
+                .getPackageInfo(app.getPackageName(), 0).versionName;
+            model = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL;
+        }
+        catch (Throwable ignored) {
+        }
+
+        File dir = directory();
+        pruneSessions(dir);
+        info(SESSION, "===== session start =====");
+        info(SESSION, "where=" + (where == null ? "?" : where)
+            + " version=" + version
+            + " device=" + model
+            + " pid=" + android.os.Process.myPid()
+            + " enabled=" + enabled);
+        info(SESSION, "log dir=" + (dir == null ? "UNAVAILABLE" : dir.getAbsolutePath()));
+        if (dir == null) {
+            info(SESSION, "WARN: no writable log dir, session log will be lost");
+        }
+    }
+
+    /** 启动日志每次开一个文件，保留最近 MAX_SESSION_FILES 个，避免越攒越多。 */
+    private static void pruneSessions(File dir) {
+        if (dir == null) return;
+        try {
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            java.util.List<File> sessions = new java.util.ArrayList<>();
+            for (File file : files) {
+                if (file != null && file.isFile() && file.getName().startsWith("device_profile_session_")) {
+                    sessions.add(file);
+                }
+            }
+            if (sessions.size() <= MAX_SESSION_FILES) return;
+            java.util.Collections.sort(sessions, (a, b) -> a.getName().compareTo(b.getName()));
+            int remove = sessions.size() - MAX_SESSION_FILES;
+            for (int i = 0; i < remove && i < sessions.size(); i++) {
+                sessions.get(i).delete();
+            }
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    public static String sessionFileName() {
+        return sessionFileName;
+    }
+
+    /**
+     * 容器内进程的一行输出（wine / box64 / 游戏自己的 stderr）。
+     * 有的游戏崩溃前只在这里留一句话，规则日志里什么都没有。
+     */
+    public static void containerLine(String line) {
+        if (line == null) return;
+        String text = line.trim();
+        if (text.isEmpty()) return;
+        if (text.length() > 512) text = text.substring(0, 512) + "…";
+        synchronized (LOCK) {
+            if (containerLineCount >= CONTAINER_LINE_LIMIT) return;
+            containerLineCount++;
+            if (containerLineCount == CONTAINER_LINE_LIMIT) {
+                write(SESSION, "WARN", "container output truncated at " + CONTAINER_LINE_LIMIT + " lines");
+                return;
+            }
+        }
+        write(SESSION, "INFO", "guest| " + text);
+    }
+
+    /**
+     * 全局崩溃兜底：把未捕获异常连同堆栈写进 STATE 文件。
+     * 别人把软件推出去之后，这是唯一不依赖 adb 也能拿到崩溃现场的办法。
+     */
+    public static void installCrashHandler() {
+        if (crashHandlerInstalled) return;
+        crashHandlerInstalled = true;
+        try {
+            final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                try {
+                    error(STATE, "uncaught exception on thread " + (thread == null ? "?" : thread.getName()), throwable);
+                }
+                catch (Throwable ignored) {
+                }
+                if (previous != null) previous.uncaughtException(thread, throwable);
+            });
         }
         catch (Throwable ignored) {
         }
@@ -195,7 +312,7 @@ public final class DeviceProfileFileLogger {
     public static File fileFor(String tag) {
         File dir = directory();
         if (dir == null) return null;
-        return new File(dir, "device_profile_" + moduleOf(tag) + "_" + dayOf(new Date()) + ".log");
+        return new File(dir, fileNameFor(tag, new Date()));
     }
 
     private static void write(String tag, String level, String content) {
@@ -205,7 +322,7 @@ public final class DeviceProfileFileLogger {
             if (dir == null) return;
 
             Date now = new Date();
-            File file = new File(dir, "device_profile_" + moduleOf(tag) + "_" + dayOf(now) + ".log");
+            File file = new File(dir, fileNameFor(tag, now));
             String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
             String module = moduleOf(tag).toUpperCase(Locale.ENGLISH);
 
@@ -222,14 +339,26 @@ public final class DeviceProfileFileLogger {
 
             synchronized (LOCK) {
                 rotateIfNeeded(file);
-                FileWriter writer = null;
+                // 用 FileOutputStream 而不是 FileWriter：
+                // 只有 getFD().sync() 能把数据真正压到外置存储，否则文件管理器里看起来"慢半拍"。
+                FileOutputStream out = null;
                 try {
-                    writer = new FileWriter(file, true);
-                    writer.write(lines.toString());
-                    writer.flush();
+                    out = new FileOutputStream(file, true);
+                    out.write(lines.toString().getBytes("UTF-8"));
+                    out.flush();
+                    out.getFD().sync();
+                }
+                catch (Throwable flushFailed) {
+                    // 某些 FUSE 实现不支持 fsync，退回普通 flush 即可，不能让日志写失败。
                 }
                 finally {
-                    if (writer != null) writer.close();
+                    if (out != null) {
+                        try {
+                            out.close();
+                        }
+                        catch (Throwable ignored) {
+                        }
+                    }
                 }
             }
         }
@@ -239,6 +368,16 @@ public final class DeviceProfileFileLogger {
     }
 
     /** 模块名只允许字母数字下划线，防止调用方传进来的字符串变成路径。 */
+    /** 模块名 + 文件名：SESSION 用启动时间命名，其余按 模块_天。 */
+    private static String fileNameFor(String tag, Date now) {
+        String module = moduleOf(tag);
+        if (SESSION.equalsIgnoreCase(module)) {
+            String session = sessionFileName;
+            if (session != null && !session.isEmpty()) return session;
+        }
+        return "device_profile_" + module + "_" + dayOf(now) + ".log";
+    }
+
     private static String moduleOf(String tag) {
         if (selftestMode) return SELFTEST.toLowerCase(Locale.ENGLISH);
         String value = tag == null ? "" : tag.trim();

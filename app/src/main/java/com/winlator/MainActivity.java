@@ -51,6 +51,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     protected void onCreate(Bundle savedInstanceState) {
         // 日志目录初始化：有存储权限就写 Download，没有就退化到 App 私有目录。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "main");
         AppUtils.setActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main_activity);
