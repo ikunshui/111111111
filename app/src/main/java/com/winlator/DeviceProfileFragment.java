@@ -24,6 +24,9 @@ import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.OverrideStore;
 
+import com.winlator.container.Container;
+import com.winlator.container.ContainerManager;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -68,11 +71,62 @@ public class DeviceProfileFragment extends Fragment {
             loadFingerprint();
         });
 
+        view.findViewById(R.id.BTSyncContainers).setOnClickListener(v -> syncBigCoreToContainers(context));
+
         view.findViewById(R.id.BTPreview).setOnClickListener(v -> showPreview());
 
         loadFingerprint();
         buildOverrideRows(context);
         return view;
+    }
+
+    /**
+     * 把"只用大核"当前状态同步到已有容器。
+     *
+     * 开关只影响新建容器是既定行为，但用户改了开关后希望老容器也跟着变，
+     * 所以这里给一个显式动作：开 -> 写大核列表；关 -> 恢复全部核心。
+     */
+    private void syncBigCoreToContainers(final Context context) {
+        final boolean enabled = preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false);
+        new AlertDialog.Builder(context)
+            .setTitle(getString(R.string.device_profile_sync_containers))
+            .setMessage(enabled
+                ? "将把当前大核设置写入所有现有容器的 CPU 亲和性。"
+                : "将把所有现有容器的 CPU 亲和性恢复为全部核心。")
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                final Context appContext = context.getApplicationContext() != null
+                    ? context.getApplicationContext() : context;
+                EXECUTOR.execute(() -> {
+                    int changed = 0;
+                    try {
+                        final String target = enabled
+                            ? DeviceProfileService.buildBigCoreCsv(DeviceProfileService.getFingerprint(appContext))
+                            : Container.getFallbackCPUList();
+                        if (enabled && target.isEmpty()) return;
+
+                        ContainerManager manager = new ContainerManager(appContext);
+                        for (Container container : manager.getContainers()) {
+                            container.setCPUList(target);
+                            container.setCPUListWoW64(target);
+                            container.saveData();
+                            changed++;
+                        }
+                    }
+                    catch (Exception e) {
+                        android.util.Log.w("DeviceProfile", "sync big core to containers failed", e);
+                    }
+                    final int count = changed;
+                    if (getActivity() == null) return;
+                    getActivity().runOnUiThread(() -> {
+                        if (!isAdded() || getContext() == null) return;
+                        android.widget.Toast.makeText(getContext(),
+                            getString(R.string.device_profile_sync_done, count),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                });
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     private void loadFingerprint() {

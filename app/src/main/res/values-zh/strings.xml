@@ -223,4 +223,20 @@
     <string name="rename">重命名</string>
     <string name="location">位置</string>
     <string name="file">文件</string>
+    <string name="quick_setup_title">新建容器</string>
+    <string name="quick_setup_adapt_loading">适配状态：检测中…</string>
+    <string name="quick_setup_adapt_ok">适配状态：已适配（%1$s）</string>
+    <string name="quick_setup_adapt_partial">适配状态：部分适配（%1$s）</string>
+    <string name="quick_setup_adapt_failed">适配状态：规则不可用，将使用默认值</string>
+    <string name="quick_setup_expand">展开</string>
+    <string name="quick_setup_collapse">收起</string>
+    <string name="quick_setup_big_core">只用大核（CPU 亲和性）</string>
+    <string name="quick_setup_big_core_on">这个容器只用 CPU %1$s。取消勾选则使用全部核心。</string>
+    <string name="quick_setup_big_core_unavailable">这台机器读不到 CPU 拓扑，将使用全部核心。</string>
+    <string name="quick_setup_create">创建容器</string>
+    <string name="quick_setup_advanced">高级设置</string>
+    <string name="quick_setup_name_required">请填写容器名称</string>
+    <string name="quick_setup_big_core_hint">只影响这个新建的容器，默认使用全部核心。</string>
+    <string name="device_profile_sync_containers">把大核设置同步到现有容器</string>
+    <string name="device_profile_sync_done">已同步 %1$d 个容器</string>
 </resources>

@@ -1,0 +1,279 @@
+package com.winlator;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.preference.PreferenceManager;
+
+import com.winlator.container.Container;
+import com.winlator.container.ContainerManager;
+import com.winlator.container.GraphicsDrivers;
+import com.winlator.core.PreloaderDialog;
+import com.winlator.core.WineUtils;
+import com.winlator.deviceprofile.Action;
+import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.OptimizationPlan;
+import com.winlator.container.GraphicsDriverPicker;
+import com.winlator.win32.WinVersions;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * 新建容器的简易设置页。
+ *
+ * 设计目标：新手进来只看到"适配状态 + 名称 + 分辨率 + 系统版本 + 驱动"，
+ * 其余全部收在底部「高级设置」，点了才进原来那张完整的容器详情页。
+ *
+ * 适配状态默认折叠，只显示 CPU 型号与是否适配成功；点开才看细节和规则列表。
+ * 参数落地统一走 ContainerProfileHelper，保证和高级页算出来的完全一致。
+ */
+public class ContainerQuickSetupFragment extends Fragment {
+    private static final String TAG = "DeviceProfile";
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+
+    private ContainerManager manager;
+    private PreloaderDialog preloaderDialog;
+    private SharedPreferences preferences;
+
+    private View view;
+    private GraphicsDriverPicker driverPicker;
+    private OptimizationPlan plan;
+    private boolean adaptExpanded;
+    /** 拓扑算出来的大核列表（例如 "6,7"）；空表示这台机器分不出大小核。 */
+    private String bigCoreList = "";
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        final Context context = getContext();
+        view = inflater.inflate(R.layout.container_quick_setup, container, false);
+        if (context == null) return view;
+
+        preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        manager = new ContainerManager(context);
+        preloaderDialog = new PreloaderDialog(getActivity());
+
+        final EditText etName = view.findViewById(R.id.ETName);
+        etName.setText(getString(R.string.container) + "-" + manager.getNextContainerId());
+
+        ContainerDetailFragment.loadScreenSizeSpinner(view, Container.DEFAULT_SCREEN_SIZE);
+        WinVersions.loadSpinner(null, (Spinner)view.findViewById(R.id.SWinVersion));
+
+        driverPicker = new GraphicsDriverPicker(view.findViewById(R.id.LLGraphicsDriver),
+            GraphicsDrivers.getDefaultDriver(context), "");
+
+        setupAdaptCard(context);
+        setupBigCoreCard();
+
+        view.findViewById(R.id.BTCreate).setOnClickListener(v -> createContainer());
+        view.findViewById(R.id.BTAdvanced).setOnClickListener(v -> openAdvanced(etName.getText().toString()));
+        return view;
+    }
+
+    // ---- 适配状态卡片 ----
+
+    private void setupAdaptCard(final Context context) {
+        final View body = view.findViewById(R.id.LLAdaptBody);
+        final TextView toggle = view.findViewById(R.id.TVAdaptToggle);
+        view.findViewById(R.id.LLAdaptHeader).setOnClickListener(v -> {
+            adaptExpanded = !adaptExpanded;
+            body.setVisibility(adaptExpanded ? View.VISIBLE : View.GONE);
+            toggle.setText(adaptExpanded ? R.string.quick_setup_collapse : R.string.quick_setup_expand);
+        });
+
+        final TextView header = view.findViewById(R.id.TVAdaptHeader);
+        final TextView detail = view.findViewById(R.id.TVAdaptDetail);
+        header.setText(R.string.quick_setup_adapt_loading);
+
+        final Context appContext = context.getApplicationContext() != null
+            ? context.getApplicationContext() : context;
+        EXECUTOR.execute(() -> {
+            final DeviceFingerprint fingerprint = DeviceProfileService.getFingerprint(appContext);
+            final OptimizationPlan resolved = ContainerProfileHelper.planFor(appContext, buildData("", false));
+            final String cores = DeviceProfileService.buildBigCoreCsv(fingerprint);
+
+            if (!isAdded()) return;
+            final android.app.Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded() || view == null) return;
+                plan = resolved;
+                bigCoreList = cores;
+                renderAdapt(header, detail, fingerprint, resolved);
+                updateBigCoreHint();
+            });
+        });
+    }
+
+    private void renderAdapt(TextView header, TextView detail, DeviceFingerprint fingerprint, OptimizationPlan plan) {
+        String soc = fingerprint.get(DeviceFingerprint.SOC_MODEL);
+        if (soc.isEmpty()) soc = fingerprint.get(DeviceFingerprint.BOARD);
+        if (soc.isEmpty()) soc = "SoC 未知";
+
+        String adreno = fingerprint.get(DeviceFingerprint.ADRENO_MODEL);
+        String gpu = adreno.isEmpty() ? fingerprint.get(DeviceFingerprint.GL_RENDERER) : "Adreno " + adreno;
+        if (gpu.isEmpty()) gpu = "GPU 未知";
+
+        String label = soc + " · " + gpu;
+        if (plan == null) {
+            header.setText(getString(R.string.quick_setup_adapt_failed));
+        }
+        else if (plan.actions().isEmpty()) {
+            header.setText(getString(R.string.quick_setup_adapt_partial, label));
+        }
+        else {
+            header.setText(getString(R.string.quick_setup_adapt_ok, label));
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("ABI: ").append(fingerprint.get(DeviceFingerprint.ABI)).append('\n');
+        sb.append("Android API: ").append(fingerprint.get(DeviceFingerprint.ANDROID_API)).append('\n');
+        sb.append("CPU: ").append(fingerprint.get(DeviceFingerprint.CPU_CORES)).append(" 核");
+        String big = fingerprint.get(DeviceFingerprint.CPU_BIG_CORES);
+        if (!big.isEmpty()) sb.append("（大核 ").append(big).append(" 个");
+        if (!bigCoreList.isEmpty()) sb.append("：").append(bigCoreList);
+        if (!big.isEmpty()) sb.append("）");
+        sb.append('\n');
+        sb.append("RAM: ").append(fingerprint.get(DeviceFingerprint.RAM_MB)).append(" MB\n");
+        sb.append("驱动: ").append(DeviceProfileService.launchFacts().get(DeviceFingerprint.PRIMARY_DRIVER)).append('\n');
+        sb.append("命中规则: ").append(plan == null ? "-" : plan.coverage()).append('\n');
+        sb.append("将应用: ").append(ContainerProfileHelper.actionSummary(plan));
+
+        List<String> warnings = ContainerProfileHelper.warnings(plan);
+        for (String warning : warnings) sb.append('\n').append("⚠ ").append(warning);
+        detail.setText(sb.toString());
+    }
+
+    // ---- 大核开关 ----
+
+    private void setupBigCoreCard() {
+        final CheckBox checkBox = view.findViewById(R.id.CBBigCore);
+        checkBox.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false));
+        checkBox.setOnCheckedChangeListener((buttonView, checked) -> updateBigCoreHint());
+        updateBigCoreHint();
+    }
+
+    private void updateBigCoreHint() {
+        if (view == null) return;
+        final CheckBox checkBox = view.findViewById(R.id.CBBigCore);
+        TextView hint = view.findViewById(R.id.TVBigCoreHint);
+        if (bigCoreList.isEmpty()) {
+            // 读不到拓扑就禁用，但不改勾选状态：勾选值本身来自全局设置，
+            // 一旦之后读到（缓存/权限恢复）就能直接沿用，不用用户再点一次。
+            checkBox.setEnabled(false);
+            hint.setText(R.string.quick_setup_big_core_unavailable);
+            return;
+        }
+        checkBox.setEnabled(true);
+        // 只有在用户真的勾上时才提示"只用哪几个核"，否则保持原文案即可。
+        hint.setText(checkBox.isChecked()
+            ? getString(R.string.quick_setup_big_core_on, bigCoreList)
+            : getString(R.string.quick_setup_big_core_hint));
+    }
+
+    // ---- 创建 / 高级设置 ----
+
+    private JSONObject buildData(String name, boolean applyBigCore) {
+        JSONObject data = new JSONObject();
+        try {
+            data.put("name", name);
+        }
+        catch (Exception e) {
+            Log.w(TAG, "cannot build container data", e);
+        }
+        if (applyBigCore && !bigCoreList.isEmpty()) {
+            try {
+                data.put("cpuList", bigCoreList);
+                data.put("cpuListWoW64", bigCoreList);
+            }
+            catch (Exception e) {
+                Log.w(TAG, "cannot set cpu list", e);
+            }
+        }
+        return data;
+    }
+
+    private void createContainer() {
+        final Context context = getContext();
+        if (context == null || view == null) return;
+
+        final String name = ((EditText)view.findViewById(R.id.ETName)).getText().toString().trim();
+        if (name.isEmpty()) {
+            Toast.makeText(context, R.string.quick_setup_name_required, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final boolean bigCore = ((CheckBox)view.findViewById(R.id.CBBigCore)).isChecked();
+        final Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
+        final int winVersionIndex = sWinVersion.getSelectedItemPosition();
+
+        try {
+            JSONObject data = buildData(name, bigCore);
+            data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
+            data.put("graphicsDriver", driverPicker.getGraphicsDriver());
+            data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
+
+            OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);
+            ContainerProfileHelper.apply(context, data, resolved);
+
+            preloaderDialog.show(R.string.creating_container);
+            manager.createContainerAsync(data, (container) -> {
+                if (container != null) {
+                    // 简易页选了 Windows 版本就直接写进注册表，否则要等用户进高级页才生效。
+                    applyWinVersion(container, winVersionIndex);
+                }
+                preloaderDialog.close();
+                if (getActivity() != null) getActivity().onBackPressed();
+            });
+        }
+        catch (Exception e) {
+            preloaderDialog.close();
+            Log.w(TAG, "create container failed", e);
+            Toast.makeText(context, "创建失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static void applyWinVersion(Container container, int index) {
+        if (index < 0 || index >= WinVersions.getWinVersions().length) return;
+        try {
+            WineUtils.setWinVersion(container, index);
+            container.saveData();
+        }
+        catch (Exception e) {
+            Log.w(TAG, "cannot apply windows version to new container", e);
+        }
+    }
+
+    /** 高级设置：带着已经填好的名称/分辨率进完整页面，不让用户重填一遍。 */
+    private void openAdvanced(String name) {
+        FragmentManager fragmentManager = getParentFragmentManager();
+        ContainerDetailFragment detail = ContainerDetailFragment.forCreateWithPrefill(
+            name, view != null ? ContainerDetailFragment.getScreenSize(view) : Container.DEFAULT_SCREEN_SIZE);
+        fragmentManager.beginTransaction()
+            .replace(R.id.FLFragmentContainer, detail)
+            .commit();
+    }
+}

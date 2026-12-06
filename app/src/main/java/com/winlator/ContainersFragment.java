@@ -90,7 +90,7 @@ public class ContainersFragment extends Fragment {
             FragmentManager fragmentManager = getParentFragmentManager();
             fragmentManager.beginTransaction()
                 .addToBackStack(null)
-                .replace(R.id.FLFragmentContainer, new ContainerDetailFragment())
+                .replace(R.id.FLFragmentContainer, new ContainerQuickSetupFragment())
                 .commit();
             return true;
         }

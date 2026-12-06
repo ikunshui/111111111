@@ -107,6 +107,17 @@ public class ContainerDetailFragment extends Fragment {
         this.containerId = containerId;
     }
 
+    /** 简易设置页点"高级设置"时带过来的值，避免让用户重填名称和分辨率。 */
+    private String prefillName;
+    private String prefillScreenSize;
+
+    public static ContainerDetailFragment forCreateWithPrefill(String name, String screenSize) {
+        ContainerDetailFragment fragment = new ContainerDetailFragment();
+        fragment.prefillName = name;
+        fragment.prefillScreenSize = screenSize;
+        return fragment;
+    }
+
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -151,13 +162,18 @@ public class ContainerDetailFragment extends Fragment {
         if (isEditMode()) {
             etName.setText(container.getName());
         }
+        else if (prefillName != null && !prefillName.trim().isEmpty()) {
+            etName.setText(prefillName);
+            etName.setSelection(etName.getText().length());
+        }
         else etName.setText(getString(R.string.container)+"-"+manager.getNextContainerId());
 
         final ArrayList<WineInfo> wineInfos = WineInstaller.getInstalledWineInfos(context);
         final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
         if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
 
-        loadScreenSizeSpinner(view, isEditMode() ? container.getScreenSize() : Container.DEFAULT_SCREEN_SIZE);
+        loadScreenSizeSpinner(view, isEditMode() ? container.getScreenSize()
+            : (prefillScreenSize != null && !prefillScreenSize.isEmpty() ? prefillScreenSize : Container.DEFAULT_SCREEN_SIZE));
 
         final String oldGraphicsDriverConfig = isEditMode() ? container.getGraphicsDriverConfig() : "";
         String selectedGraphicsDriver = isEditMode() ? container.getGraphicsDriver() : GraphicsDrivers.getDefaultDriver(context);
@@ -194,6 +210,8 @@ public class ContainerDetailFragment extends Fragment {
 
         cpuListView.setCheckedCPUList(isEditMode() ? container.getCPUList(true) : Container.getFallbackCPUList());
         cpuListViewWoW64.setCheckedCPUList(isEditMode() ? container.getCPUListWoW64(true) : Container.getFallbackCPUList());
+
+        showDeviceAdaptSummary(view);
 
         createWineConfigurationTab(view);
         final EnvVarsView envVarsView = createEnvVarsTab(view);
@@ -332,28 +350,59 @@ public class ContainerDetailFragment extends Fragment {
             .show();
     }
 
-    /** 解析失败返回 null，由调用方降级为“用原有默认值创建”。 */
+    /**
+     * 编辑已有容器时，把设备适配实际会生效的参数显示在顶部。
+     * 规则是"页面显示 = 后端真实结果"：同一份 resolve、同一份文本。
+     */
+    private void showDeviceAdaptSummary(final View view) {
+        final TextView summary = view.findViewById(R.id.TVDeviceAdaptSummary);
+        if (summary == null || !isEditMode() || container == null) return;
+
+        summary.setVisibility(View.VISIBLE);
+        summary.setText("设备适配：读取中…");
+
+        final Context appContext = getContext() != null ? getContext().getApplicationContext() : null;
+        if (appContext == null) return;
+
+        DEVICE_PROFILE_EXECUTOR.execute(() -> {
+            try {
+                Map<String, String> facts = new HashMap<>();
+                String driver = container.getGraphicsDriver();
+                if (driver != null && !driver.isEmpty()) facts.put(DeviceFingerprint.PRIMARY_DRIVER, driver);
+                String dxwrapperRaw = container.getDXWrapperConfig();
+                KeyValueSet dxwrapperConfig = new KeyValueSet(dxwrapperRaw == null ? "" : dxwrapperRaw);
+                String dxvkVersion = dxwrapperConfig.get("version");
+                if (!dxvkVersion.isEmpty()) facts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
+
+                final OptimizationPlan plan = DeviceProfileService.resolve(appContext, facts, "container-edit");
+                final String text = ContainerProfileHelper.actionSummary(plan);
+
+                view.post(() -> {
+                    if (!isAdded() || summary == null) return;
+                    summary.setText("设备适配：" + text
+                        + (ContainerProfileHelper.warnings(plan).isEmpty() ? "" : " ⚠"));
+                    summary.setOnClickListener(v -> showDeviceAdaptDialog(plan));
+                });
+            }
+            catch (Exception e) {
+                Log.w(TAG_DEVICE_PROFILE, "device adapt summary failed", e);
+            }
+        });
+    }
+
+    private void showDeviceAdaptDialog(OptimizationPlan plan) {
+        Context context = getContext();
+        if (context == null) return;
+        new AlertDialog.Builder(context)
+            .setTitle("设备适配")
+            .setMessage(ContainerProfileHelper.previewText(plan))
+            .setPositiveButton(android.R.string.ok, null)
+            .show();
+    }
+
+    /** 规则落地统一走 ContainerProfileHelper，和简易设置页保证同一份结果。 */
     private OptimizationPlan planForNewContainer(Context context, JSONObject data) {
-        try {
-            Map<String, String> runtimeFacts = new HashMap<>();
-            String[] driverIdentifiers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
-            // 新建容器时 driver 往往为空（走默认值），不补的话所有依赖会话事实的规则都会 UNKNOWN。
-            String driver = driverIdentifiers.length > 0 && !driverIdentifiers[0].isEmpty()
-                ? driverIdentifiers[0] : GraphicsDrivers.TURNIP;
-            runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, driver);
-
-            // DXVK 版本同理：从表单里选的分支配置取，取不到就按该驱动的默认组件版本。
-            KeyValueSet dxwrapperConfig = new KeyValueSet(data.optString("dxwrapperConfig", ""));
-            String dxvkVersion = dxwrapperConfig.get("version");
-            if (dxvkVersion.isEmpty()) dxvkVersion = DefaultVersion.DXVK(driver);
-            runtimeFacts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
-
-            return DeviceProfileService.resolve(context, runtimeFacts, "new-container");
-        }
-        catch (Exception e) {
-            Log.w(TAG_DEVICE_PROFILE, "resolve failed, creating container with original defaults", e);
-            return null;
-        }
+        return ContainerProfileHelper.planFor(context, data);
     }
 
     private void startContainerCreation(final JSONObject data) {
@@ -370,14 +419,7 @@ public class ContainerDetailFragment extends Fragment {
     }
 
     private String deviceProfilePreviewText(OptimizationPlan plan) {
-        StringBuilder message = new StringBuilder();
-        for (Action action : plan.actions()) {
-            if (action.isWarning()) message.append("⚠ ").append(action.value()).append('\n');
-            else message.append("将应用: ").append(action).append('\n');
-        }
-        for (String skipped : plan.skipped()) message.append("跳过: ").append(skipped).append('\n');
-        for (OptimizationPlan.Conflict conflict : plan.conflicts()) message.append("冲突: ").append(conflict).append('\n');
-        return message.toString();
+        return ContainerProfileHelper.previewText(plan);
     }
 
     /**
@@ -387,64 +429,7 @@ public class ContainerDetailFragment extends Fragment {
     private void applyDeviceProfileToNewContainer(JSONObject data, OptimizationPlan plan) {
         final Context context = getContext();
         if (context == null) return;
-        try {
-            for (Action action : plan.actions()) {
-                switch (action.kind()) {
-                    case CPU_LIST: {
-                        // 32 位游戏走 cpuListWoW64，只写 cpuList 等于没生效；
-                        // key=both（默认）两个字段一起写，native/wow64 只写各自的。
-                        if (action.value().isEmpty() || !RuleSet.isValidCpuList(action.value())) break;
-                        Action.CpuListTarget target = action.cpuListTarget();
-                        if (target != Action.CpuListTarget.WOW64 && !data.has("cpuList")) {
-                            data.put("cpuList", action.value());
-                        }
-                        if (target != Action.CpuListTarget.NATIVE && !data.has("cpuListWoW64")) {
-                            data.put("cpuListWoW64", action.value());
-                        }
-                        break;
-                    }
-                    case CONTAINER_DEFAULT: {
-                        if (action.key().isEmpty() || action.value().isEmpty() || data.has(action.key())) break;
-                        Context presetContext = getContext();
-                        if ("box64Preset".equals(action.key()) && (presetContext == null || !Box64PresetManager.hasPreset(presetContext, action.value()))) {
-                            Log.w(TAG_DEVICE_PROFILE, "unknown box64 preset: "+action.value()+", skipped");
-                            break;
-                        }
-                        data.put(action.key(), action.value());
-                        break;
-                    }
-                    default:
-                        break;
-                }
-            }
-
-            PlanApplier applier = deviceProfileApplier(context);
-            PlanApplier.Result result = applier.apply(jsonEnvWriter(data), "new-container", plan, true);
-            Log.i(TAG_DEVICE_PROFILE, "new container apply result: "+result);
-        }
-        catch (Exception e) {
-            Log.w(TAG_DEVICE_PROFILE, "device profile apply failed, keeping original defaults", e);
-        }
-    }
-
-    /** 把 JSONObject 的 envVars 暴露成 PlanApplier 需要的读写视图。 */
-    private PlanApplier.EnvWriter jsonEnvWriter(final JSONObject data) {
-        return new PlanApplier.EnvWriter() {
-            @Override
-            public Map<String, String> read() {
-                return parseEnvVars(data.optString("envVars", ""));
-            }
-
-            @Override
-            public void write(Map<String, String> next) {
-                try {
-                    data.put("envVars", joinEnvVars(next));
-                }
-                catch (JSONException e) {
-                    Log.w(TAG_DEVICE_PROFILE, "cannot write envVars back to container data", e);
-                }
-            }
-        };
+        ContainerProfileHelper.apply(context, data, plan);
     }
 
     /**
@@ -454,40 +439,6 @@ public class ContainerDetailFragment extends Fragment {
     private static int getIntTag(View view, int fallback) {
         Object tag = view != null ? view.getTag() : null;
         return tag instanceof Number ? ((Number)tag).intValue() : fallback;
-    }
-
-    /** 与 EnvVars 相同的 "K=V K=V" 解析规则：按空白切分，只按第一个 '=' 拆键值。 */
-    private static Map<String, String> parseEnvVars(String value) {
-        Map<String, String> result = new LinkedHashMap<>();
-        if (value == null) return result;
-
-        String text = value.trim();
-        int index = 0;
-        while (index < text.length()) {
-            while (index < text.length() && Character.isWhitespace(text.charAt(index))) index++;
-            int start = index;
-            while (index < text.length() && !Character.isWhitespace(text.charAt(index))) index++;
-            if (index <= start) continue;
-            String item = text.substring(start, index);
-            int separator = item.indexOf('=');
-            if (separator <= 0) continue;
-            result.put(item.substring(0, separator), item.substring(separator+1));
-        }
-        return result;
-    }
-
-    private static String joinEnvVars(Map<String, String> map) {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, String> entry : map.entrySet()) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(entry.getKey()).append('=').append(entry.getValue());
-        }
-        return sb.toString();
-    }
-
-    private PlanApplier deviceProfileApplier(Context context) {
-        File base = new File(context.getFilesDir(), "deviceprofile");
-        return new PlanApplier.Default(new File(base, "backups"), new File(base, "audit"));
     }
 
     private void saveWineRegistryKeys(View view) {

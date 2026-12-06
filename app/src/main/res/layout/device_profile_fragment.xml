@@ -100,6 +100,14 @@
             android:orientation="vertical" />
 
         <Button
+            android:id="@+id/BTSyncContainers"
+            style="@style/ButtonNeutral"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/device_profile_sync_containers" />
+
+        <Button
             android:id="@+id/BTPreview"
             style="@style/ButtonNeutral"
             android:layout_width="match_parent"

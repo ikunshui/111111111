@@ -372,4 +372,20 @@
     <string name="device_profile_lock">Lock</string>
     <string name="device_profile_value">Value</string>
     <string name="device_profile_none">Nothing to show</string>
+    <string name="quick_setup_title">New container</string>
+    <string name="quick_setup_adapt_loading">Adaptation status: checking…</string>
+    <string name="quick_setup_adapt_ok">Adaptation status: applied (%1$s)</string>
+    <string name="quick_setup_adapt_partial">Adaptation status: partially applied (%1$s)</string>
+    <string name="quick_setup_adapt_failed">Adaptation status: rules unavailable, defaults will be used</string>
+    <string name="quick_setup_expand">Expand</string>
+    <string name="quick_setup_collapse">Collapse</string>
+    <string name="quick_setup_big_core">Restrict Wine to the big cores</string>
+    <string name="quick_setup_big_core_on">This container will use cores %1$s only. Untick to use all cores.</string>
+    <string name="quick_setup_big_core_unavailable">CPU topology not readable on this device, all cores will be used.</string>
+    <string name="quick_setup_create">Create container</string>
+    <string name="quick_setup_advanced">Advanced settings</string>
+    <string name="quick_setup_name_required">Please enter a container name</string>
+    <string name="quick_setup_big_core_hint">Applies only to this new container. All cores are used by default.</string>
+    <string name="device_profile_sync_containers">Apply big-core setting to existing containers</string>
+    <string name="device_profile_sync_done">Applied to %1$d container(s)</string>
 </resources>

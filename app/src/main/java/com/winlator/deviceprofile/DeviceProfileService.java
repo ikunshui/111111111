@@ -248,11 +248,21 @@ public final class DeviceProfileService {
      * 因为那三种情况下写 affinity 只会把设备锁死。
      */
     static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled) {
-        if (!enabled || fingerprint == null) return null;
-        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
-        if (bigList.isEmpty() || !RuleSet.isValidCpuList(bigList)) return null;
-        if (!bigList.contains(",")) return null;
+        if (!enabled) return null;
+        String bigList = buildBigCoreCsv(fingerprint);
+        if (bigList.isEmpty()) return null;
         return new Action(Action.Kind.CPU_LIST, "both", bigList);
+    }
+
+    /**
+     * 拓扑算出的大核列表（如 "6,7"）。分不出大小核、只有一个大核、或列表非法时返回空串，
+     * 调用方据此决定"不提供亲和性"，而不是猜一个。
+     */
+    public static String buildBigCoreCsv(DeviceFingerprint fingerprint) {
+        if (fingerprint == null) return "";
+        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
+        if (bigList.isEmpty() || !RuleSet.isValidCpuList(bigList) || !bigList.contains(",")) return "";
+        return bigList;
     }
 
     /**

@@ -14,6 +14,15 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- 编辑已有容器时显示设备适配实际生效的结果；新建走简易页，这里隐藏 -->
+            <TextView
+                android:id="@+id/TVDeviceAdaptSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
