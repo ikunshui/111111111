@@ -19,8 +19,18 @@ public final class DeviceProfileFileLogger {
 
     private static final Object LOCK = new Object();
     private static File resolvedDir;
+    /** 自检程序用前缀把自己刷的日志和真机日志分开，否则 c7/c42 这类测试作用域会误导排查。 */
+    private static volatile String tagPrefix = "";
 
     private DeviceProfileFileLogger() {}
+
+    public static void setTagPrefix(String prefix) {
+        tagPrefix = prefix == null ? "" : prefix;
+    }
+
+    public static String tagPrefix() {
+        return tagPrefix;
+    }
 
     public static void info(String content) {
         write("INFO", content);
@@ -69,7 +79,7 @@ public final class DeviceProfileFileLogger {
             String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
             File file = new File(dir, "device_profile_"+day+".log");
 
-            String text = content == null ? "" : content;
+            String text = content == null ? "" : tagPrefix + content;
             StringBuilder lines = new StringBuilder();
             for (String line : text.split("\n", -1)) {
                 lines.append('[').append(stamp).append("] [").append(level).append("] ").append(line).append('\n');

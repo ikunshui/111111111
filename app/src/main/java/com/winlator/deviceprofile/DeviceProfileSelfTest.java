@@ -21,6 +21,7 @@ public final class DeviceProfileSelfTest {
             System.out.println("FAIL: usage: DeviceProfileSelfTest <rules.json>");
             System.exit(2);
         }
+        DeviceProfileFileLogger.setTagPrefix("[selftest] ");
         String rulesJson = readFile(new File(args[0]));
         File temp = Files.createTempDirectory("deviceprofile").toFile();
 
@@ -184,6 +185,8 @@ public final class DeviceProfileSelfTest {
 
 
         runTierAndFallbackTests(matcher, ruleSet, driver, temp);
+        runUiPreviewTests(ruleSet, matcher);
+        runNewContainerFactTests(ruleSet, matcher);
         runCrashGuardTests(temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
 
@@ -305,6 +308,31 @@ public final class DeviceProfileSelfTest {
 
         // 首次启动绝对不能因为"没有状态文件"就降级
         check("T40 missing state -> level 0", guard.inspect("never-launched").level == 0);
+
+        // 清零断言：EXITED 必须把 crashStreak 物理写回 0，而不只是"下次别看它"
+        String streakScope = DeviceProfileService.scopeOf(77, "gta-vc.exe");
+        guard.beginRun(streakScope, 7000L, "0.2.0", "");
+        guard.beginRun(streakScope, 7001L, "0.2.0", "");
+        check("T45 crash raises streak before exit", store.read(streakScope).crashStreak() == 1);
+        guard.endRun(streakScope, 7002L, "0.2.0");
+        check("T45b EXITED persists crashStreak=0", store.read(streakScope).crashStreak() == 0
+            && store.readRaw(streakScope).contains("crashStreak=0"));
+        check("T45c next launch after EXITED is clean", !guard.beginRun(streakScope, 7003L, "0.2.0", "").crashed);
+
+        // 无 exe 的启动退化为容器级作用域，不能和具体 exe 混在一起
+        check("T46 empty exe falls back to container scope", "c2:*".equals(DeviceProfileService.scopeOf(2, "")));
+        check("T46b container scope differs from exe scope",
+            !DeviceProfileService.scopeOf(2, "").equals(DeviceProfileService.scopeOf(2, "gta-vc.exe")));
+
+        // 弹窗判定：崩溃才提示，hopeless 走另一套文案
+        check("T46c clean launch does not prompt", !LaunchGuard.Diagnosis.none("x").shouldPrompt());
+        String promptScope = DeviceProfileService.scopeOf(78, "gta-vc.exe");
+        guard.beginRun(promptScope, 8000L, "0.2.0", "");
+        LaunchGuard.Diagnosis prompt = guard.beginRun(promptScope, 8001L, "0.2.0", "");
+        check("T46d crash prompts with level 1", prompt.shouldPrompt() && !prompt.hopeless);
+        guard.beginRun(promptScope, 8002L, "0.2.0", "");
+        LaunchGuard.Diagnosis hopeless = guard.beginRun(promptScope, 8003L, "0.2.0", "");
+        check("T46e third consecutive crash prompts as hopeless", hopeless.shouldPrompt() && hopeless.hopeless);
     }
 
     private static void runCpuListAndDxvkTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
@@ -355,6 +383,63 @@ public final class DeviceProfileSelfTest {
         OptimizationPlan clashPlan = matcher.resolve(fingerprint("620"), driver, clash, new OverrideStore(), Confidence.HIGH);
         check("T44 two BOX64_OVERRIDE values conflict", clashPlan.hasConflicts());
         check("T44b conflicting box64 key removed", !hasKey(clashPlan, "BOX64_DYNAREC_BIGBLOCK"));
+    }
+
+
+    // ---- UI 预览 / 新建容器事实 / 作用域 / 清零 ----
+
+    private static void runUiPreviewTests(RuleSet ruleSet, RuleMatcher matcher) {
+        // UI 预览必须自己补假设事实；不补的话所有依赖 session fact 的规则都是 UNKNOWN
+        Map<String, String> assumed = new LinkedHashMap<>();
+        assumed.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        assumed.put(DeviceFingerprint.DXVK_VERSION, "2.4.1");
+        DeviceFingerprint device = fingerprint("620");
+
+        // 真正缺 driver 的设备快照（UI 页面就是这个状态：没有会话事实）
+        Map<String, String> noDriverFacts = new LinkedHashMap<>();
+        noDriverFacts.put(DeviceFingerprint.ABI, "arm64-v8a");
+        noDriverFacts.put(DeviceFingerprint.ADRENO_MODEL, "620");
+        noDriverFacts.put(DeviceFingerprint.GL_RENDERER, "Adreno (TM) 620");
+        DeviceFingerprint noDriver = new DeviceFingerprint(noDriverFacts, 1700000000000L);
+
+        OptimizationPlan bare = matcher.resolve(noDriver, new LinkedHashMap<String, String>(), ruleSet,
+            new OverrideStore(), Confidence.HIGH);
+        OptimizationPlan preview = matcher.resolve(noDriver, assumed, ruleSet, new OverrideStore(), Confidence.HIGH);
+
+        check("T47 UI preview without assumed facts loses adeno620 rule",
+            hasSkippedContaining(bare, "turnip.adreno620.noconform: condition UNKNOWN"));
+        check("T47b UI preview with assumed driver keeps adeno620 rule",
+            !hasSkippedContaining(preview, "turnip.adreno620.noconform: condition UNKNOWN")
+            && hasAction(preview, "TU_DEBUG", "noconform"));
+        check("T47c UI preview no longer reports driver as UNKNOWN",
+            countUnknownSkips(preview) < countUnknownSkips(bare));
+        check("T47d UI preview is not marked as crash-degraded",
+            FallbackPolicy.describe(preview).isEmpty());
+    }
+
+    private static void runNewContainerFactTests(RuleSet ruleSet, RuleMatcher matcher) {
+        // 用一台有内存信息的设备，避免 ram 规则本来就 UNKNOWN 干扰断言
+        DeviceFingerprint device = fingerprintWith(DeviceFingerprint.RAM_MB, "7396",
+            DeviceFingerprint.SOC_MODEL, "SM7325");
+
+        // 新建容器：driver 缺省必须是 turnip，dxvk 版本缺省取组件默认，否则两条规则永远 UNKNOWN
+        Map<String, String> defaults = new LinkedHashMap<>();
+        defaults.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        defaults.put(DeviceFingerprint.DXVK_VERSION, "2.4.1");
+        OptimizationPlan plan = matcher.resolve(device, defaults, ruleSet, new OverrideStore(), Confidence.HIGH);
+
+        check("T48 new-container defaults keep adeno620 rule alive", hasAction(plan, "TU_DEBUG", "noconform"));
+        check("T48b new-container defaults leave no driver/dxvk UNKNOWN", countUnknownSkips(plan) == 0);
+        check("T48c tier2 still wins on Snapdragon 7 series", hasAction(plan, "BOX64_DYNAREC_BIGBLOCK", "2"));
+
+        // DXVK 版本不是 async 时不该写 DXVK_ASYNC
+        check("T48d non-async default does not emit DXVK_ASYNC", !hasKey(plan, "DXVK_ASYNC"));
+    }
+
+    private static int countUnknownSkips(OptimizationPlan plan) {
+        int count = 0;
+        for (String skipped : plan.skipped()) if (skipped.contains("UNKNOWN")) count++;
+        return count;
     }
 
     private static String cpuListRuleset(String key) {

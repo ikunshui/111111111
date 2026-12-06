@@ -71,7 +71,7 @@ public class DeviceProfileFragment extends Fragment {
         if (appContext == null) return;
         EXECUTOR.execute(() -> {
             final DeviceFingerprint fingerprint = DeviceProfileService.getFingerprint(appContext);
-            final OptimizationPlan plan = DeviceProfileService.resolve(appContext, null, "ui");
+            final OptimizationPlan plan = DeviceProfileService.resolveForUi(appContext);
             if (getActivity() == null) return;
             getActivity().runOnUiThread(() -> {
                 if (!isAdded() || tvFingerprint == null) return;
@@ -192,7 +192,7 @@ public class DeviceProfileFragment extends Fragment {
     private void showPreview() {
         Context context = getContext();
         if (context == null) return;
-        OptimizationPlan plan = DeviceProfileService.resolve(context, null, "ui-preview");
+        OptimizationPlan plan = DeviceProfileService.resolveForUi(context);
         StringBuilder message = new StringBuilder();
         if (plan.actions().isEmpty() && plan.notes().isEmpty() && plan.skipped().isEmpty())
             message.append(getString(R.string.device_profile_none));

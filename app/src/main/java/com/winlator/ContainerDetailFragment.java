@@ -51,6 +51,7 @@ import com.winlator.container.DXWrapperPicker;
 import com.winlator.core.EnvVars;
 import com.winlator.core.FileUtils;
 import com.winlator.container.GraphicsDriverPicker;
+import com.winlator.core.DefaultVersion;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.StringUtils;
@@ -336,9 +337,17 @@ public class ContainerDetailFragment extends Fragment {
         try {
             Map<String, String> runtimeFacts = new HashMap<>();
             String[] driverIdentifiers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
-            if (driverIdentifiers.length > 0 && !driverIdentifiers[0].isEmpty()) {
-                runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, driverIdentifiers[0]);
-            }
+            // 新建容器时 driver 往往为空（走默认值），不补的话所有依赖会话事实的规则都会 UNKNOWN。
+            String driver = driverIdentifiers.length > 0 && !driverIdentifiers[0].isEmpty()
+                ? driverIdentifiers[0] : GraphicsDrivers.TURNIP;
+            runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, driver);
+
+            // DXVK 版本同理：从表单里选的分支配置取，取不到就按该驱动的默认组件版本。
+            KeyValueSet dxwrapperConfig = new KeyValueSet(data.optString("dxwrapperConfig", ""));
+            String dxvkVersion = dxwrapperConfig.get("version");
+            if (dxvkVersion.isEmpty()) dxvkVersion = DefaultVersion.DXVK(driver);
+            runtimeFacts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
+
             return DeviceProfileService.resolve(context, runtimeFacts, "new-container");
         }
         catch (Exception e) {

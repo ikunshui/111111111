@@ -220,6 +220,19 @@ public final class DeviceProfileService {
     }
 
     /**
+     * UI 预览入口：补上「假设事实」，让适配页展示的是"如果现在用 Turnip 启动会应用什么"，
+     * 而不是因为没有会话事实就把一半规则记成 UNKNOWN。
+     *
+     * 注意这是假设，不写盘、不登记会话事实，日志里用 ui-preview 归因。
+     */
+    public static OptimizationPlan resolveForUi(Context context) {
+        Map<String, String> assume = new LinkedHashMap<>();
+        assume.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        assume.put(DeviceFingerprint.DXVK_VERSION, com.winlator.core.DefaultVersion.DXVK("turnip"));
+        return resolve(context, assume, "ui-preview");
+    }
+
+    /**
      * 匹配日志。字段齐全时 INFO；有规则因字段缺失被判 UNKNOWN 时降级为 WARN，
      * 因为那意味着"规则表里有规则这次根本没参与决策"。
      */
@@ -234,16 +247,20 @@ public final class DeviceProfileService {
             +" conflicts=["+joinConflicts(plan)+"]"
             +" confidence="+available;
 
-        boolean degraded = false;
-        for (String skipped : plan.skipped()) {
-            if (skipped.contains("UNKNOWN")) { degraded = true; break; }
-        }
+        // 两个标记必须分开：degraded 只表示"命中熔断被降级"，
+        // skippedUnknown 只表示"有规则因字段缺失没参与决策"。
+        // 混用会让 UI 预览看起来像崩溃降级，排查时完全没法区分。
+        boolean degraded = !FallbackPolicy.describe(plan).isEmpty();
+        int skippedUnknown = 0;
+        for (String skipped : plan.skipped()) if (skipped.contains("UNKNOWN")) skippedUnknown++;
+        String marks = " degraded=" + degraded + " skippedUnknown=" + skippedUnknown;
+
         if (degraded) {
-            DeviceProfileFileLogger.warn(line + " degraded=true");
-            Log.w(TAG, line + " degraded=true");
+            DeviceProfileFileLogger.warn(line + marks);
+            Log.w(TAG, line + marks);
         }
         else {
-            DeviceProfileFileLogger.info(line);
+            DeviceProfileFileLogger.info(line + marks);
         }
     }
 
@@ -387,12 +404,16 @@ public final class DeviceProfileService {
         return set == null ? "" : set.rulesetVersion();
     }
 
-    /** 容器 + exe 组成熔断作用域：一个游戏崩了不该拖累别的游戏。 */
+    /**
+     * 容器 + exe 组成熔断作用域：一个游戏崩了不该拖累别的游戏。
+     * 没有 exe（直接启动容器、没有快捷方式）时退化为 "c<id>:*"，容器内所有程序共享一份状态。
+     */
     public static String scopeOf(int containerId, String executable) {
-        String exe = executable == null ? "" : executable;
+        String exe = executable == null ? "" : executable.trim();
         int slash = Math.max(exe.lastIndexOf('\\'), exe.lastIndexOf('/'));
         if (slash >= 0) exe = exe.substring(slash + 1);
-        return "c" + containerId + ":" + exe.toLowerCase(java.util.Locale.ENGLISH);
+        exe = exe.toLowerCase(java.util.Locale.ENGLISH);
+        return "c" + containerId + ":" + (exe.isEmpty() ? "*" : exe);
     }
 
     private static Context applicationContext(Context context) {

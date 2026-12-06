@@ -1,6 +1,7 @@
 package com.winlator;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -65,7 +66,9 @@ import com.winlator.core.WineThemeManager;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.LaunchGuard;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.RuleSet;
 import com.winlator.inputcontrols.ControlsProfile;
@@ -764,7 +767,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 String rulesetVersion = "";
                 RuleSet ruleSet = DeviceProfileService.getRuleSet(this);
                 if (ruleSet != null) rulesetVersion = ruleSet.rulesetVersion();
-                DeviceProfileService.beginRun(this, scope, rulesetVersion);
+                final LaunchGuard.Diagnosis diagnosis = DeviceProfileService.beginRun(this, scope, rulesetVersion);
+                if (diagnosis.shouldPrompt()) {
+                    // 本方法在线程池里跑，弹窗必须切回 UI 线程；Diagnosis 按 scope 缓存，一次启动只会弹一次。
+                    runOnUiThread(() -> showDeviceFallbackDialog(diagnosis));
+                }
             }
 
             OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage, scope);
@@ -782,6 +789,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         catch (Exception e) {
             Log.w("DeviceProfile", "["+stage+"] dry-run gate failed, continuing original flow", e);
         }
+    }
+
+    /**
+     * 熔断提示。两种文案严格区分：
+     *  - 还能救：告诉用户"已自动降级、请再试一次"；
+     *  - 到顶了（hopeless）：给出可执行的反馈路径（截图 + 日志目录），否则等于没说。
+     */
+    private void showDeviceFallbackDialog(LaunchGuard.Diagnosis diagnosis) {
+        if (isFinishing() || isDestroyed()) return;
+        boolean hopeless = diagnosis.hopeless;
+        String title = hopeless ? "设备配置已到极限" : "已自动切换至稳定配置";
+        String message = hopeless
+            ? "检测到连续 " + diagnosis.streak + " 次异常退出，设备规则已降到最保守档位仍然无法恢复。\n\n"
+                + "请把「设备适配」页截图，并附上你正在运行的软件，提交到一位大大的 ikun 的抖音粉丝群，让作者亲自检查。\n\n"
+                + "日志目录：" + DeviceProfileFileLogger.DIR_FALLBACK
+            : "检测到上次启动异常退出（连续 " + diagnosis.streak + " 次），本次已自动切换到稳定配置，请再试一次。";
+        new AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("知道了", null)
+            .show();
+        DeviceProfileFileLogger.warn("fallback dialog shown: " + diagnosis.describe());
     }
 
     /** 熔断作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */

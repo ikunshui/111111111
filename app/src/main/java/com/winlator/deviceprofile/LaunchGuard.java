@@ -33,6 +33,11 @@ public final class LaunchGuard {
             this.previous = previous;
         }
 
+        /** 是否需要弹窗告知用户：只要判定为闪退就要提示，hopeless 时文案不同。 */
+        public boolean shouldPrompt() {
+            return crashed;
+        }
+
         public static Diagnosis none(String scope) {
             return new Diagnosis(scope, false, 0, 0, false, null);
         }
