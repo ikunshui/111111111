@@ -11,7 +11,9 @@ import java.util.Locale;
 public final class Action {
     public enum Kind {
         ENV_SET, ENV_APPEND, ENV_UNSET,
-        BOX64_OVERRIDE, COMPONENT_PIN, CONTAINER_DEFAULT, CPU_LIST, BLOCK
+        BOX64_OVERRIDE, COMPONENT_PIN, CONTAINER_DEFAULT, CPU_LIST, BLOCK,
+        /** 只弹窗、不写任何参数：key 是稳定的事件 id，value 是给用户看的原文。 */
+        WARN
     }
 
     /** CPU_LIST 的目标进程：box64 对 32 位（WoW64）和 64 位进程用两个独立字段。 */
@@ -48,6 +50,11 @@ public final class Action {
     /** 产出一个同键、值被替换的新动作，fallback 信息保留（便于日志追溯）。 */
     public Action withValue(String newValue) {
         return new Action(kind, key, newValue, fallbackValue);
+    }
+
+    /** 警告类动作：由 UI 收集后弹窗，绝不参与写盘。 */
+    public boolean isWarning() {
+        return kind == Kind.WARN;
     }
 
     public boolean isEnv() {

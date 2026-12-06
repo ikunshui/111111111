@@ -190,6 +190,7 @@ public final class DeviceProfileSelfTest {
         runNewContainerFactTests(ruleSet, matcher);
         runCrashGuardTests(temp);
         runCpuTopologyTests(temp);
+        runSocFamilyTests(matcher, ruleSet, driver, temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
 
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
@@ -340,6 +341,106 @@ public final class DeviceProfileSelfTest {
     }
 
     // ---- CPU 拓扑 / 大核亲和性 ----
+
+    // ---- 展锐 / 三星 分档 + Xclipse 警告 ----
+
+    private static void runSocFamilyTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
+        // 紫光展锐：T3/T6/T7/SC98 保守，T82 中端，T9 高端
+        for (String soc : new String[]{"T610", "T616", "SC9863A", "T760"}) {
+            OptimizationPlan plan = matcher.resolve(socOnly(soc, "Mali-G57"), driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+            check("T58 unisoc " + soc + " -> tier3 BIGBLOCK=1", hasAction(plan, "BOX64_DYNAREC_BIGBLOCK", "1"));
+        }
+        check("T58b unisoc T820 -> tier2 BIGBLOCK=2", hasAction(
+            matcher.resolve(socOnly("T820", "Mali-G57"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "2"));
+        check("T58c unisoc T9100 -> tier1 BIGBLOCK=3", hasAction(
+            matcher.resolve(socOnly("T9100", "Mali-G715"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "3"));
+
+        // 三星 Exynos：exynos9/exynos2 高端，exynos7/exynos8 中端，exynos5/exynos6 低端
+        check("T59 exynos990 -> tier1", hasAction(
+            matcher.resolve(socOnly("exynos990", "Mali-G76"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T59b exynos2200 -> tier1", hasAction(
+            matcher.resolve(socOnly("exynos2200", "Xclipse 920"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T59c exynos850 -> tier2", hasAction(
+            matcher.resolve(socOnly("exynos850", "Mali-G52"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "2"));
+        check("T59d exynos5422 -> tier3", hasAction(
+            matcher.resolve(socOnly("exynos5422", "Mali-T628"), driver, ruleSet, new OverrideStore(), Confidence.HIGH),
+            "BOX64_DYNAREC_BIGBLOCK", "1"));
+
+        // Xclipse 警告：必须命中原文，且只在 exynos2 + Xclipse 时出现
+        OptimizationPlan xclipse = matcher.resolve(socOnly("exynos2200", "Xclipse 920"),
+            driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        Action warn = warningAction(xclipse);
+        check("T60 exynos2 + Xclipse warns", warn != null && warn.key().equals("exynos_xclipse"));
+        check("T60b warning carries the exact user facing text",
+            warn != null && warn.value().equals("三星 Xclipse 显卡暂不支持 Turnip，建议放弃游玩 3D 游戏，它会立马爆炸"));
+        check("T60c warning survives conflict detection", xclipse.hasConflicts() == false);
+
+        check("T60d exynos2 + Adreno does not warn", warningAction(
+            matcher.resolve(socOnly("exynos2200", "Adreno (TM) 740"), driver, ruleSet, new OverrideStore(), Confidence.HIGH)) == null);
+        check("T60e Snapdragon + Xclipse string does not warn", warningAction(
+            matcher.resolve(socOnly("SM8250", "Xclipse 920"), driver, ruleSet, new OverrideStore(), Confidence.HIGH)) == null);
+        check("T60f Adreno 620 still no warning", warningAction(
+            matcher.resolve(fingerprint("620"), driver, ruleSet, new OverrideStore(), Confidence.HIGH)) == null);
+
+        // 三星硬件编号与营销名必须落到同一条规则：芯片对就行，管它报 s5e**** 还是 exynos****
+        String[][] samsungCodes = {
+            {"S5E9925", "Xclipse 920", "3"},
+            {"s5e9945", "Xclipse 940", "3"},
+            {"S5E9830", "Mali-G77", "3"},
+            {"s5e9810", "Mali-G72", "3"},
+            {"s5e8895", "Mali-G71", "3"},
+            {"S5E9611", "Mali-G72", "2"},
+            {"s5e8825", "Mali-G68", "2"},
+            {"S5E7904", "Mali-G71", "2"},
+            {"s5e5433", "Mali-T760", "2"},
+            {"S5E5422", "Mali-T628", "1"},
+        };
+        for (String[] row : samsungCodes) {
+            String soc = row[0], renderer = row[1];
+            OptimizationPlan plan = matcher.resolve(socOnly(soc, renderer), driver, ruleSet,
+                new OverrideStore(), Confidence.HIGH);
+            String bigblock = row[2];
+            check("T61 samsung " + soc + " (" + renderer + ") -> BIGBLOCK=" + bigblock,
+                hasAction(plan, "BOX64_DYNAREC_BIGBLOCK", bigblock));
+        }
+
+        // 同一个芯片的两种写法，产出的参数必须一模一样
+        OptimizationPlan byName = matcher.resolve(socOnly("exynos2200", "Xclipse 920"), driver,
+            ruleSet, new OverrideStore(), Confidence.HIGH);
+        OptimizationPlan byCode = matcher.resolve(socOnly("s5e9925", "Xclipse 920"), driver,
+            ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T62 exynos2200 and s5e9925 produce identical parameters",
+            byName.actionsJoined().equals(byCode.actionsJoined()));
+        check("T62b both spellings carry the same warning",
+            warningAction(byName) != null && warningAction(byCode) != null
+                && warningAction(byName).value().equals(warningAction(byCode).value()));
+        check("T62c exynos2400 by code (s5e9945) also warns",
+            warningAction(matcher.resolve(socOnly("s5e9945", "Xclipse 940"), driver, ruleSet,
+                new OverrideStore(), Confidence.HIGH)) != null);
+        check("T62d Exynos 2100 (s5e9840, Mali) does not warn",
+            warningAction(matcher.resolve(socOnly("s5e9840", "Mali-G78"), driver, ruleSet,
+                new OverrideStore(), Confidence.HIGH)) == null);
+    }
+
+    private static DeviceFingerprint socOnly(String soc, String renderer) {
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put(DeviceFingerprint.ABI, "arm64-v8a");
+        facts.put(DeviceFingerprint.SOC_MODEL, soc);
+        facts.put(DeviceFingerprint.GL_RENDERER, renderer);
+        facts.put(DeviceFingerprint.RAM_MB, "7396");
+        facts.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        return new DeviceFingerprint(facts, 1700000000000L);
+    }
+
+    private static Action warningAction(OptimizationPlan plan) {
+        for (Action action : plan.actions()) if (action.isWarning()) return action;
+        return null;
+    }
 
     private static void runCpuTopologyTests(File temp) throws Exception {
         // 768G 实测形状：6 个小核 1.8GHz + 两个大核 2.2/2.4GHz

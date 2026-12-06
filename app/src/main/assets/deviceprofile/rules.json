@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "rulesetId": "winlator-device-rules",
-  "rulesetVersion": "0.2.0",
+  "rulesetVersion": "0.3.0",
   "source": "repo",
   "minConfidence": "MEDIUM",
   "existingContainerPolicy": "dry-run-only",
@@ -17,13 +17,51 @@
   ],
   "rules": [
     {
+      "id": "warn.exynos.xclipse",
+      "priority": 200,
+      "enabled": true,
+      "confidence_required": "HIGH",
+      "source": "Xclipse (RDNA2/940) is not driven by Turnip; Exynos 2200 = s5e9925, 2400 = s5e9945",
+      "reason": "Exynos 2200/2300/2400 的 Xclipse GPU 走不了 Turnip：营销名(exynos2*)与硬件编号(s5e99*)都要能命中",
+      "condition": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "soc.model",
+                "op": "contains",
+                "value": "exynos2"
+              },
+              {
+                "field": "soc.model",
+                "op": "contains",
+                "value": "s5e99"
+              }
+            ]
+          },
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "Xclipse"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "WARN",
+          "key": "exynos_xclipse",
+          "value": "三星 Xclipse 显卡暂不支持 Turnip，建议放弃游玩 3D 游戏，它会立马爆炸"
+        }
+      ]
+    },
+    {
       "id": "tier3.explicit",
       "priority": 85,
       "enabled": true,
       "confidence_required": "MEDIUM",
       "exclusive_group": "tier",
       "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第三梯队（骁龙6系及以下 / 麒麟）：BIGBLOCK=1、FORWARD=128，已在地板上",
+      "reason": "第三梯队（骁龙6系及以下 / 麒麟 / 展锐 T3/T6/T7/SC98 / Exynos 5~6 系，含 s5e54xx、s5e38xx 硬件编号）：BIGBLOCK=1、FORWARD=128，已在地板上",
       "condition": {
         "any": [
           {
@@ -40,6 +78,51 @@
             "field": "soc.model",
             "op": "contains",
             "value": "Kirin"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "T3"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "T6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "T7"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "SC98"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos5"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e5422"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e5420"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e38"
           }
         ]
       },
@@ -88,7 +171,7 @@
       "confidence_required": "MEDIUM",
       "exclusive_group": "tier",
       "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第一梯队（骁龙8系 / 天玑9系）：BIGBLOCK=3 为主，FORWARD=1024 辅助",
+      "reason": "第一梯队（骁龙8系 / 天玑9系 / 展锐T9 / Exynos 9810~990 与 2200/2400，含 s5e98xx、s5e99xx 硬件编号）：BIGBLOCK=3 为主，FORWARD=1024 辅助",
       "condition": {
         "any": [
           {
@@ -100,6 +183,46 @@
             "field": "soc.model",
             "op": "contains",
             "value": "MT69"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "T9"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos9"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos2"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e98"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e99"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e8890"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e8895"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e7420"
           }
         ]
       },
@@ -137,7 +260,7 @@
       "confidence_required": "MEDIUM",
       "exclusive_group": "tier",
       "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第二梯队（骁龙7系 / 天玑8系）：BIGBLOCK=2、FORWARD=512",
+      "reason": "第二梯队（骁龙7系 / 天玑8系 / 展锐T820 / Exynos 7~9系中端，含 s5e96xx、s5e88xx 硬件编号）：BIGBLOCK=2、FORWARD=512",
       "condition": {
         "any": [
           {
@@ -154,6 +277,51 @@
             "field": "soc.model",
             "op": "contains",
             "value": "MT68"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "T82"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos7"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos8"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e96"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e8825"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e8835"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e79"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e78"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e5433"
           }
         ]
       },

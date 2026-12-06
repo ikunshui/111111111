@@ -780,6 +780,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);
             }
+            // 兼容性警告（例如三星 Xclipse）：规则表给原文，这里只负责弹一次。
+            java.util.List<String> warnings = new java.util.ArrayList<>();
+            for (Action action : plan.actions()) {
+                if (action.isWarning()) warnings.add(action.value());
+            }
+            if (!warnings.isEmpty()) runOnUiThread(() -> showCompatibilityWarning(warnings));
             for (String skipped : plan.skipped()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run skipped: "+skipped);
             }
@@ -829,6 +835,27 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             DeviceProfileFileLogger.error(DeviceProfileFileLogger.UI,
                 "cannot open device profile page from crash dialog", e);
         }
+    }
+
+    /** 每次启动只弹一次兼容性警告：logDeviceOptimizationPlan 会按 stage 跑好几次。 */
+    private boolean compatWarningShown;
+
+    private void showCompatibilityWarning(java.util.List<String> warnings) {
+        if (compatWarningShown || isFinishing() || isDestroyed()) return;
+        compatWarningShown = true;
+
+        StringBuilder message = new StringBuilder();
+        for (String warning : warnings) {
+            if (message.length() > 0) message.append("\n\n");
+            message.append(warning);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("设备兼容性警告")
+            .setMessage(message.toString())
+            .setPositiveButton("知道了", null)
+            .show();
+        DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+            "compatibility warning shown: " + message.toString().replace("\n", " / "));
     }
 
     /** 闪退检测作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */

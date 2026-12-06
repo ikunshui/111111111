@@ -129,7 +129,10 @@ public class DeviceProfileFragment extends Fragment {
             return;
         }
         for (Action action : plan.actions()) {
-            llRules.addView(buildText(context, "• " + action.toString()));
+            // 警告不是"将被应用的动作"，别混在 • 列表里让人以为要写盘。
+            llRules.addView(buildText(context, action.isWarning()
+                ? "⚠ " + action.value()
+                : "• " + action.toString()));
         }
         for (String note : plan.notes()) {
             llRules.addView(buildText(context, "≈ " + note));

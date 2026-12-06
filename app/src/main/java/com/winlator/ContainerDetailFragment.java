@@ -371,7 +371,10 @@ public class ContainerDetailFragment extends Fragment {
 
     private String deviceProfilePreviewText(OptimizationPlan plan) {
         StringBuilder message = new StringBuilder();
-        for (Action action : plan.actions()) message.append("将应用: ").append(action).append('\n');
+        for (Action action : plan.actions()) {
+            if (action.isWarning()) message.append("⚠ ").append(action.value()).append('\n');
+            else message.append("将应用: ").append(action).append('\n');
+        }
         for (String skipped : plan.skipped()) message.append("跳过: ").append(skipped).append('\n');
         for (OptimizationPlan.Conflict conflict : plan.conflicts()) message.append("冲突: ").append(conflict).append('\n');
         return message.toString();

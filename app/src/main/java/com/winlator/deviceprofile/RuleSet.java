@@ -250,6 +250,15 @@ public final class RuleSet {
                 }
                 break;
             }
+            case WARN: {
+                if (action.key().trim().isEmpty()) {
+                    errors.add(ruleId + ": WARN needs a stable key (warning id)");
+                }
+                if (action.value().trim().isEmpty()) {
+                    errors.add(ruleId + ": WARN needs the message users will read");
+                }
+                break;
+            }
             case BLOCK:
             default:
                 break;
@@ -259,7 +268,8 @@ public final class RuleSet {
             if (action.kind() == Action.Kind.BOX64_OVERRIDE && !isBox64ValueAllowed(action.key(), action.fallbackValue())) {
                 errors.add(ruleId + ": fallback_value out of domain: " + action.key() + "=" + action.fallbackValue());
             }
-            if (action.kind() == Action.Kind.CPU_LIST || action.kind() == Action.Kind.BLOCK) {
+            if (action.kind() == Action.Kind.CPU_LIST || action.kind() == Action.Kind.BLOCK
+                || action.kind() == Action.Kind.WARN) {
                 errors.add(ruleId + ": " + action.kind() + " cannot declare fallback_value");
             }
         }
