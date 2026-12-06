@@ -7,6 +7,7 @@ import android.util.Log;
 
 import com.winlator.core.GPUHelper;
 
+import java.io.File;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.HashMap;
@@ -46,6 +47,10 @@ public final class DeviceProfileService {
     private static volatile DeviceFingerprint fingerprint;
     private static volatile boolean ruleSetUnavailable;
     private static volatile Map<String, String> launchFacts = Collections.emptyMap();
+    private static volatile LaunchGuard guard;
+    private static volatile String activeScope;
+    /** 本进程本次启动的判定结果，按 scope 缓存，避免多次 resolve 各算一套。 */
+    private static final Map<String, LaunchGuard.Diagnosis> activeDiagnoses = new java.util.concurrent.ConcurrentHashMap<>();
 
     private DeviceProfileService() {}
 
@@ -169,6 +174,16 @@ public final class DeviceProfileService {
      *               因为同一次启动会有多个调用方各解析一次。
      */
     public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts, String caller) {
+        return resolve(context, runtimeFacts, caller, null);
+    }
+
+    /**
+     * 带熔断的解析入口。
+     *
+     * @param scope 启动作用域（容器+exe）。非空且本次启动已被 {@link #beginRun} 登记时，
+     *              若上次是闪退，这里会自动把 plan 降到保守值；空表示不参与熔断。
+     */
+    public static OptimizationPlan resolve(Context context, Map<String, String> runtimeFacts, String caller, String scope) {
         OptimizationPlan empty = new OptimizationPlan();
         final String tag = caller == null || caller.isEmpty() ? "auto" : caller;
 
@@ -193,6 +208,7 @@ public final class DeviceProfileService {
         Confidence available = fp.isComplete() ? Confidence.HIGH : Confidence.LOW;
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
+            plan = applyCrashFallback(tag, plan, scope);
             logMatch(tag, plan, merged, available);
             return plan;
         }
@@ -268,6 +284,115 @@ public final class DeviceProfileService {
                 prefs.edit().remove(name).apply();
             }
         });
+    }
+
+    /**
+     * 启动登记：读上次状态判定是否闪退，并把本次 RUNNING 落盘。
+     *
+     * 同一进程内对同一 scope 只做一次——启动路径会按 stage 多次 resolve，
+     * 若每次都 beginRun，第一次写下的 RUNNING 会被自己误读成崩溃。
+     */
+    public static LaunchGuard.Diagnosis beginRun(Context context, String scope, String rulesetVersion) {
+        if (scope == null || scope.trim().isEmpty()) return LaunchGuard.Diagnosis.none("");
+        String key = scope.trim();
+
+        synchronized (LOCK) {
+            LaunchGuard.Diagnosis cached = activeDiagnoses.get(key);
+            if (cached != null) return cached;
+
+            LaunchGuard guard = launchGuard(context);
+            if (guard == null) return LaunchGuard.Diagnosis.none(key);
+
+            LaunchGuard.Diagnosis diagnosis = guard.beginRun(key, System.currentTimeMillis(),
+                rulesetVersion == null ? "" : rulesetVersion, "");
+            registerDiagnosis(key, diagnosis);
+            activeScope = key;
+            DeviceProfileFileLogger.info("run_state: begin " + key + " " + diagnosis.describe());
+            return diagnosis;
+        }
+    }
+
+    /** 正常退出登记。任何异常都不影响退出流程。 */
+    public static void endRun(Context context, String scope) {
+        if (scope == null || scope.trim().isEmpty()) return;
+        String key = scope.trim();
+        synchronized (LOCK) {
+            activeDiagnoses.remove(key);
+            if (key.equals(activeScope)) activeScope = null;
+            LaunchGuard guard = launchGuard(context);
+            if (guard == null) return;
+            try {
+                guard.endRun(key, System.currentTimeMillis(), currentRulesetVersion(context));
+            }
+            catch (Exception e) {
+                Log.w(TAG, "endRun failed for " + key, e);
+                DeviceProfileFileLogger.error("run_state: end failed for " + key, e);
+            }
+        }
+    }
+
+    public static LaunchGuard.Diagnosis lastDiagnosis(String scope) {
+        if (scope == null) return null;
+        return activeDiagnoses.get(scope.trim());
+    }
+
+    /**
+     * 当前正在启动的作用域。box64 rc 注入等拿不到 Container 的调用方用它来对齐熔断结果，
+     * 否则"设备页显示已降级、实际 rc 里还是激进值"。
+     */
+    public static String activeScope() {
+        return activeScope;
+    }
+
+    /** 登记判定结果（beginRun 与自检共用）。 */
+    static void registerDiagnosis(String scope, LaunchGuard.Diagnosis diagnosis) {
+        if (scope == null || diagnosis == null) return;
+        activeDiagnoses.put(scope, diagnosis);
+    }
+
+    static OptimizationPlan applyCrashFallback(String tag, OptimizationPlan plan, String scope) {
+        if (plan == null || scope == null) return plan;
+        LaunchGuard.Diagnosis diagnosis = activeDiagnoses.get(scope.trim());
+        if (diagnosis == null || !diagnosis.crashed || diagnosis.level <= 0) return plan;
+
+        OptimizationPlan degraded = FallbackPolicy.degrade(plan, diagnosis.level);
+        DeviceProfileFileLogger.warn("resolve["+tag+"] degraded by crash fallback: " + diagnosis.describe()
+            + " changes=[" + FallbackPolicy.describe(degraded) + "]");
+        return degraded;
+    }
+
+    private static LaunchGuard launchGuard(Context context) {
+        LaunchGuard local = guard;
+        if (local != null) return local;
+        Context app = applicationContext(context);
+        if (app == null) return null;
+
+        synchronized (LOCK) {
+            if (guard != null) return guard;
+            try {
+                File dir = new File(app.getFilesDir(), "deviceprofile/run_state");
+                guard = new LaunchGuard(new RunStateStore(dir));
+                return guard;
+            }
+            catch (Exception e) {
+                Log.w(TAG, "launch guard unavailable", e);
+                DeviceProfileFileLogger.error("run_state: guard unavailable, crash fallback disabled", e);
+                return null;
+            }
+        }
+    }
+
+    private static String currentRulesetVersion(Context context) {
+        RuleSet set = getRuleSet(context);
+        return set == null ? "" : set.rulesetVersion();
+    }
+
+    /** 容器 + exe 组成熔断作用域：一个游戏崩了不该拖累别的游戏。 */
+    public static String scopeOf(int containerId, String executable) {
+        String exe = executable == null ? "" : executable;
+        int slash = Math.max(exe.lastIndexOf('\\'), exe.lastIndexOf('/'));
+        if (slash >= 0) exe = exe.substring(slash + 1);
+        return "c" + containerId + ":" + exe.toLowerCase(java.util.Locale.ENGLISH);
     }
 
     private static Context applicationContext(Context context) {

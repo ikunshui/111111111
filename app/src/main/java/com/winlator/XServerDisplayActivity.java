@@ -67,6 +67,7 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
+import com.winlator.deviceprofile.RuleSet;
 import com.winlator.inputcontrols.ControlsProfile;
 import com.winlator.inputcontrols.ExternalController;
 import com.winlator.inputcontrols.InputControlsManager;
@@ -344,6 +345,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     @Override
     protected void onDestroy() {
+        // 正常退出登记：写 EXITED 并清零闪退连击，下次启动不再误判。
+        // 旋转屏幕等配置变更同样会走 onDestroy，此时游戏还在跑，不能算退出。
+        if (!isChangingConfigurations()) {
+            try {
+                DeviceProfileService.endRun(this, launchScope());
+            }
+            catch (Exception e) {
+                Log.w("DeviceProfile", "endRun failed on destroy", e);
+            }
+        }
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
         ForegroundService.stopSession(this);
@@ -725,6 +736,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     /**
      * R3 前置判定（dry-run）：只读设备指纹与规则表，把"将要做/被跳过/冲突"记进日志。
      * 不删除文件、不解压、不改动 envVars、不影响后续原有逻辑。
+     *
+     * 同时承担熔断登记：scope = 容器 + exe，首次进入时写 RUNNING 并取得降级档位，
+     * 后续 stage 复用同一份判定，不会把自己写的 RUNNING 误读成闪退。
      */
     private void logDeviceOptimizationPlan(String stage) {
         try {
@@ -732,11 +746,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             if (graphicsDriver != null && graphicsDriver.length > 0 && graphicsDriver[0] != null) {
                 runtimeFacts.put(DeviceFingerprint.PRIMARY_DRIVER, graphicsDriver[0]);
             }
+            // DXVK_ASYNC 只在 async 分支版本上存在，把实际选择的版本作为事实交给规则表判断，
+            // 避免规则无条件写一个对当前组件无效的变量。
+            if (DXWrappers.DXVK.equals(dxwrapper) && dxwrapperConfig != null && dxwrapperConfig.length > 0) {
+                String dxvkVersion = dxwrapperConfig[0].get("version");
+                if (dxvkVersion != null && !dxvkVersion.isEmpty()) {
+                    runtimeFacts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
+                }
+            }
 
             // 登记会话事实：box64 rc 注入与设备适配页都没有 Container，靠这里补齐驱动，
             // 否则它们会少命中一批 turnip 规则（页面显示与启动生效不一致）。
             DeviceProfileService.setLaunchFacts(runtimeFacts);
-            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage);
+
+            final String scope = launchScope();
+            if (scope != null) {
+                String rulesetVersion = "";
+                RuleSet ruleSet = DeviceProfileService.getRuleSet(this);
+                if (ruleSet != null) rulesetVersion = ruleSet.rulesetVersion();
+                DeviceProfileService.beginRun(this, scope, rulesetVersion);
+            }
+
+            OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage, scope);
 
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);
@@ -751,6 +782,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         catch (Exception e) {
             Log.w("DeviceProfile", "["+stage+"] dry-run gate failed, continuing original flow", e);
         }
+    }
+
+    /** 熔断作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */
+    private String launchScope() {
+        if (container == null) return null;
+        String exe = shortcut != null && shortcut.path != null ? shortcut.path : "";
+        return DeviceProfileService.scopeOf(container.id, exe);
     }
 
     private void extractGraphicsDriverFiles() {

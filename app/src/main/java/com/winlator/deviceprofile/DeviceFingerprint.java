@@ -24,6 +24,8 @@ public final class DeviceFingerprint {
     public static final String DRIVER_VERSION = "driver.version";
     /** 由调用方补入容器当前选择，不属于设备自身属性。 */
     public static final String PRIMARY_DRIVER = "graphics.primaryDriver";
+    /** 容器当前选择的 DXVK 分支版本；DXVK_ASYNC 只对含 async 的版本有效。 */
+    public static final String DXVK_VERSION = "dxvk.version";
 
     private final Map<String, String> facts;
     private final long collectedAtMillis;

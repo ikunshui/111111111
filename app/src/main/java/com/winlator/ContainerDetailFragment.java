@@ -64,6 +64,7 @@ import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
+import com.winlator.deviceprofile.RuleSet;
 import com.winlator.widget.CPUListView;
 import com.winlator.widget.ColorPickerView;
 import com.winlator.widget.EnvVarsView;
@@ -377,10 +378,19 @@ public class ContainerDetailFragment extends Fragment {
         try {
             for (Action action : plan.actions()) {
                 switch (action.kind()) {
-                    case CPU_LIST:
-                        if (action.value().isEmpty() || data.has("cpuList")) break;
-                        data.put("cpuList", action.value());
+                    case CPU_LIST: {
+                        // 32 位游戏走 cpuListWoW64，只写 cpuList 等于没生效；
+                        // key=both（默认）两个字段一起写，native/wow64 只写各自的。
+                        if (action.value().isEmpty() || !RuleSet.isValidCpuList(action.value())) break;
+                        Action.CpuListTarget target = action.cpuListTarget();
+                        if (target != Action.CpuListTarget.WOW64 && !data.has("cpuList")) {
+                            data.put("cpuList", action.value());
+                        }
+                        if (target != Action.CpuListTarget.NATIVE && !data.has("cpuListWoW64")) {
+                            data.put("cpuListWoW64", action.value());
+                        }
                         break;
+                    }
                     case CONTAINER_DEFAULT: {
                         if (action.key().isEmpty() || action.value().isEmpty() || data.has(action.key())) break;
                         Context presetContext = getContext();

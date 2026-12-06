@@ -20,6 +20,7 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.Box64Rc;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.LaunchGuard;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.widget.LogView;
 import com.winlator.xconnector.UnixSocketConfig;
@@ -154,7 +155,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         try {
             // runtimeFacts 传 null：图形驱动由 DeviceProfileService.setLaunchFacts 登记的会话事实补齐，
             // 避免这里与启动路径用两套事实算出两套动作。
-            OptimizationPlan plan = DeviceProfileService.resolve(context, null, "box64rc");
+            // 带上当前启动作用域：熔断降级必须落到真正生效的 rc 上，
+            // 否则设备页显示降级、box64 读到的还是激进值。
+            OptimizationPlan plan = DeviceProfileService.resolve(context, null, "box64rc",
+                DeviceProfileService.activeScope());
             Map<String, String> desired = new LinkedHashMap<>();
             for (Action action : plan.actions()) {
                 if (action.kind() != Action.Kind.BOX64_OVERRIDE) continue;
@@ -169,7 +173,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 return;
             }
 
-            Box64Rc.Result result = Box64Rc.inject(rcFile, desired);
+            // 熔断降级时必须 force：否则用户手写过的 [*] 键会按"用户优先"保留，降级值静默失效。
+            LaunchGuard.Diagnosis diagnosis = DeviceProfileService.lastDiagnosis(DeviceProfileService.activeScope());
+            boolean force = diagnosis != null && diagnosis.crashed;
+            Box64Rc.Result result = Box64Rc.inject(rcFile, desired, force);
+            if (!result.overriddenByForce.isEmpty()) {
+                DeviceProfileFileLogger.warn("box64rc: fallback overrode user values: ["
+                    + OptimizationPlan.join(result.overriddenByForce) + "] path=" + rcFile.getPath());
+            }
             if (!result.keptByUser.isEmpty()) {
                 DeviceProfileFileLogger.info("box64rc: keys already declared in ["+Box64Rc.GLOBAL_SECTION
                     +"], user value wins: ["+OptimizationPlan.join(result.keptByUser)+"] path="+rcFile.getPath());

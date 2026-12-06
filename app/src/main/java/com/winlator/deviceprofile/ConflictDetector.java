@@ -68,6 +68,25 @@ public abstract class ConflictDetector {
                 conflicts.add(new OptimizationPlan.Conflict(key, new ArrayList<>(rulesByKey.get(key)),
                     "ENV_UNSET mixed with write actions"));
             }
+
+            // BOX64_OVERRIDE / CONTAINER_DEFAULT 是单值枚举，同键不同值不可能"合并"，
+            // 必须按冲突处理（整键剔除），否则 box64 读到哪个值取决于写入顺序。
+            String singleValue = null;
+            boolean singleKind = false;
+            for (Action action : actions) {
+                boolean isSingle = action.kind() == Action.Kind.BOX64_OVERRIDE
+                    || action.kind() == Action.Kind.CONTAINER_DEFAULT;
+                if (!isSingle) continue;
+                if (!singleKind) {
+                    singleKind = true;
+                    singleValue = action.value();
+                }
+                else if (!action.value().equals(singleValue)) {
+                    conflicts.add(new OptimizationPlan.Conflict(key, new ArrayList<>(rulesByKey.get(key)),
+                        "two single-value actions with different values (" + singleValue + " vs " + action.value() + ")"));
+                    break;
+                }
+            }
         }
 
         Map<String, List<String>> byGroup = new LinkedHashMap<>();

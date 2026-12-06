@@ -16,6 +16,10 @@ public final class RuleMatcher {
         List<Rule> matched = new ArrayList<>();
         OptimizationPlan plan = new OptimizationPlan();
         int enabledRules = 0;
+        // 互斥组只有一个赢家：rules 已按 priority 降序，先到先得。
+        // 否则梯队规则会同时命中（SM8 的设备往往也满足 ram>=7000），
+        // 同一 key 出现两个不同的 BOX64_OVERRIDE 值是 ConflictDetector 不覆盖的盲区。
+        Map<String, Rule> groupWinners = new LinkedHashMap<>();
 
         for (Rule rule : ruleSet.rules()) {
             if (!rule.enabled()) continue;
@@ -29,6 +33,15 @@ public final class RuleMatcher {
             if (match == Condition.Match.UNKNOWN) {
                 plan.addSkipped(rule.id() + ": condition UNKNOWN (missing or unparsable field)");
                 continue;
+            }
+            String group = rule.exclusiveGroup();
+            if (!group.isEmpty()) {
+                Rule winner = groupWinners.get(group);
+                if (winner != null) {
+                    plan.addSkipped(rule.id() + ": exclusive_group " + group + " already taken by " + winner.id());
+                    continue;
+                }
+                groupWinners.put(group, rule);
             }
             matched.add(rule);
         }

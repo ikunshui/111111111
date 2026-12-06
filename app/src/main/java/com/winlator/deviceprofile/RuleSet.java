@@ -54,6 +54,19 @@ public final class RuleSet {
         return Collections.unmodifiableSet(new HashSet<>(Arrays.asList(items)));
     }
 
+    /** box64 取值域校验。降级策略复用它，避免两套取值表漂移。 */
+    static boolean isBox64ValueAllowed(String key, String value) {
+        Set<String> domain = BOX64_DOMAINS.get(key);
+        return domain != null && domain.contains(value == null ? "" : value.trim());
+    }
+
+    /** CPU_LIST 的 key 只允许描述目标进程，写错会静默落到 BOTH，这里直接拒绝。 */
+    static boolean isValidCpuListKey(String key) {
+        String normalized = key == null ? "" : key.trim().toLowerCase(java.util.Locale.ENGLISH);
+        return normalized.isEmpty() || normalized.equals("both") || normalized.equals("native")
+            || normalized.equals("wow64") || normalized.equals("64") || normalized.equals("32");
+    }
+
     private final int schemaVersion;
     private final String rulesetId;
     private final String rulesetVersion;
@@ -118,7 +131,8 @@ public final class RuleSet {
                 Map<String, Object> actionMap = (Map<String, Object>) item;
                 Action.Kind kind = Action.parseKind(asString(actionMap.get("kind")));
                 if (kind == null) throw new IllegalArgumentException("unknown action kind: " + actionMap.get("kind"));
-                actions.add(new Action(kind, asString(actionMap.get("key")), asString(actionMap.get("value"))));
+                actions.add(new Action(kind, asString(actionMap.get("key")), asString(actionMap.get("value")),
+                    asString(actionMap.get("fallback_value"))));
             }
         }
 
@@ -231,11 +245,23 @@ public final class RuleSet {
                 if (!isValidCpuList(action.value())) {
                     errors.add(ruleId + ": CPU_LIST value malformed: " + action.value());
                 }
+                if (!isValidCpuListKey(action.key())) {
+                    errors.add(ruleId + ": CPU_LIST key must be both/native/wow64: " + action.key());
+                }
                 break;
             }
             case BLOCK:
             default:
                 break;
+        }
+        if (!action.fallbackValue().isEmpty()) {
+            // 降级值也要过取值域校验：写 768 这种非法 FORWARD 会让 box64 整段忽略。
+            if (action.kind() == Action.Kind.BOX64_OVERRIDE && !isBox64ValueAllowed(action.key(), action.fallbackValue())) {
+                errors.add(ruleId + ": fallback_value out of domain: " + action.key() + "=" + action.fallbackValue());
+            }
+            if (action.kind() == Action.Kind.CPU_LIST || action.kind() == Action.Kind.BLOCK) {
+                errors.add(ruleId + ": " + action.kind() + " cannot declare fallback_value");
+            }
         }
         if (FORBIDDEN_KEYS.contains(action.key())) {
             errors.add(ruleId + ": key forbidden in v0.1: " + action.key());
@@ -243,7 +269,7 @@ public final class RuleSet {
     }
 
     /** CPU 亲和性列表：逗号分隔的核编号，0-63，不允许重复。 */
-    static boolean isValidCpuList(String value) {
+    public static boolean isValidCpuList(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         Set<String> seen = new HashSet<>();
         for (String part : value.split(",")) {

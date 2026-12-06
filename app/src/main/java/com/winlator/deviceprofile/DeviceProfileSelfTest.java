@@ -116,9 +116,11 @@ public final class DeviceProfileSelfTest {
         bigDevice.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
         DeviceFingerprint big = new DeviceFingerprint(bigDevice, 0L);
         OptimizationPlan bigPlan = matcher.resolve(big, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T14 box64 forward rule hits", hasAction(bigPlan, "BOX64_DYNAREC_FORWARD", "512"));
-        check("T14b container preset rule hits at 7396MB", hasAction(bigPlan, "box64Preset", "performance"));
-        check("T14c disabled rules stay silent", !hasKey(bigPlan, "BOX64_DYNAREC_STRONGMEM") && !hasKey(bigPlan, "cpuList"));
+        // 7396MB 命中第一梯队：主轴是 BIGBLOCK=3，FORWARD=1024 只是辅助
+        check("T14 tier1 hits BIGBLOCK=3", hasAction(bigPlan, "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T14b tier1 FORWARD=1024", hasAction(bigPlan, "BOX64_DYNAREC_FORWARD", "1024"));
+        check("T14c container preset rule hits at 7396MB", hasAction(bigPlan, "box64Preset", "performance"));
+        check("T14d disabled rules stay silent", actionFor(bigPlan, "cpuList") == null);
 
         // 备份保留策略：连开 12 次只保留最近 10 份
         PlanApplier churn = new PlanApplier.Default(new File(temp, "retention"), new File(temp, "audit2"));
@@ -158,11 +160,247 @@ public final class DeviceProfileSelfTest {
             && "512".equals(Box64Rc.sectionValues(placedText, "*").get("BOX64_DYNAREC_FORWARD"))
             && "WINEARGS=-noshaders".equals(Box64Rc.sectionValues(placedText, "steam.exe").get("BOX64_ENV")));
 
+        // 熔断降级必须能覆盖用户在 [*] 段手写的值，否则降级静默失效
+        writeFile(rc, "BOX64_LOG=0\n[*]\nBOX64_DYNAREC_BIGBLOCK=3\nBOX64_DYNAREC_FORWARD=1024\n");
+        Map<String, String> fallback = new LinkedHashMap<>();
+        fallback.put("BOX64_DYNAREC_BIGBLOCK", "2");
+        fallback.put("BOX64_DYNAREC_FORWARD", "512");
+        Box64Rc.Result forced = Box64Rc.inject(rc, fallback, true);
+        String forcedText = readFile(rc);
+        check("T46 force overrides user value", "2".equals(Box64Rc.sectionValues(forcedText, "*").get("BOX64_DYNAREC_BIGBLOCK"))
+            && "512".equals(Box64Rc.sectionValues(forcedText, "*").get("BOX64_DYNAREC_FORWARD")));
+        check("T46b force records what it overrode", forced.overriddenByForce.size() == 2 && forced.verified);
+        check("T46c force does not report user-wins noise", forced.keptByUser.isEmpty());
+
+        writeFile(rc, "BOX64_LOG=0\n[*]\nBOX64_DYNAREC_BIGBLOCK=3\n");
+        Box64Rc.Result notForced = Box64Rc.inject(rc, fallback, false);
+        check("T46d without force the user value wins", "3".equals(
+            Box64Rc.sectionValues(readFile(rc), "*").get("BOX64_DYNAREC_BIGBLOCK")) && notForced.keptByUser.size() == 1);
+        check("T46e without force only missing keys are added", "512".equals(
+            Box64Rc.sectionValues(readFile(rc), "*").get("BOX64_DYNAREC_FORWARD")));
+
         DeviceFingerprint roundTrip = DeviceFingerprint.fromJson(adreno730.toJson());
         check("T12 fingerprint json round-trip", roundTrip.get(DeviceFingerprint.ADRENO_MODEL).equals("730"));
 
+
+        runTierAndFallbackTests(matcher, ruleSet, driver, temp);
+        runCrashGuardTests(temp);
+        runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
+
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
+    }
+
+
+    // ---- 梯队 / 降级 / 熔断 / 亲和性 / DXVK_ASYNC ----
+
+    private static void runTierAndFallbackTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
+        DeviceFingerprint tier2 = fingerprintWith(DeviceFingerprint.RAM_MB, "6100", DeviceFingerprint.SOC_MODEL, "SM7325");
+        DeviceFingerprint tier3 = fingerprintWith(DeviceFingerprint.RAM_MB, "4000", DeviceFingerprint.SOC_MODEL, "SM6115");
+        DeviceFingerprint tier1 = fingerprintWith(DeviceFingerprint.RAM_MB, "7396", DeviceFingerprint.SOC_MODEL, "SM8250");
+
+        OptimizationPlan p1 = matcher.resolve(tier1, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T22 tier1 soc SM8250 -> BIGBLOCK=3", hasAction(p1, "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T22b tier1 -> STRONGMEM=0", hasAction(p1, "BOX64_DYNAREC_STRONGMEM", "0"));
+        check("T22c tier1 actions carry fallback", actionFor(p1, "BOX64_DYNAREC_BIGBLOCK").hasFallback());
+
+        OptimizationPlan p2 = matcher.resolve(tier2, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T23 tier2 -> BIGBLOCK=2", hasAction(p2, "BOX64_DYNAREC_BIGBLOCK", "2"));
+        check("T23b tier2 -> FORWARD=512", hasAction(p2, "BOX64_DYNAREC_FORWARD", "512"));
+        check("T23c tier2 does not carry tier1 values", !hasAction(p2, "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T23d exclusive group only once", countKey(p2, "BOX64_DYNAREC_BIGBLOCK") == 1);
+
+        // 768G 这类"中端 SoC + 8GB 内存"必须按 SoC 走第二梯队，不能被 ram>=7000 的兜底规则拉成激进档
+        DeviceFingerprint midSocBigRam = fingerprintWith(DeviceFingerprint.RAM_MB, "7396", DeviceFingerprint.SOC_MODEL, "SM7325");
+        OptimizationPlan midPlan = matcher.resolve(midSocBigRam, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T23e explicit tier2 beats ram heuristic", hasAction(midPlan, "BOX64_DYNAREC_BIGBLOCK", "2")
+            && !hasAction(midPlan, "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T23f losing tier is reported as skipped", hasSkippedContaining(midPlan, "exclusive_group"));
+
+        // SoC 型号缺失（API<31）时退回内存兜底
+        DeviceFingerprint noSoc = new DeviceFingerprint(new LinkedHashMap<>() {{
+            put(DeviceFingerprint.ABI, "arm64-v8a");
+            put(DeviceFingerprint.ADRENO_MODEL, "620");
+            put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+            put(DeviceFingerprint.RAM_MB, "7396");
+        }}, 1700000000000L);
+        OptimizationPlan noSocPlan = matcher.resolve(noSoc, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T23g missing soc model falls back to ram tier", hasAction(noSocPlan, "BOX64_DYNAREC_BIGBLOCK", "3"));
+
+        OptimizationPlan p3 = matcher.resolve(tier3, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T24 tier3 -> BIGBLOCK=1", hasAction(p3, "BOX64_DYNAREC_BIGBLOCK", "1"));
+        check("T24b tier3 -> FORWARD=128", hasAction(p3, "BOX64_DYNAREC_FORWARD", "128"));
+        check("T24c tier3 -> X87DOUBLE=1", hasAction(p3, "BOX64_DYNAREC_X87DOUBLE", "1"));
+        check("T24d BLOCK action never reaches the plan", countKind(p3, Action.Kind.BLOCK) == 0);
+
+        OptimizationPlan degraded1 = FallbackPolicy.degrade(p1, 1);
+        check("T25 L1 BIGBLOCK 3->2", hasAction(degraded1, "BOX64_DYNAREC_BIGBLOCK", "2"));
+        check("T25b L1 FORWARD 1024->512", hasAction(degraded1, "BOX64_DYNAREC_FORWARD", "512"));
+        check("T25c L1 keeps STRONGMEM at fallback 2", hasAction(degraded1, "BOX64_DYNAREC_STRONGMEM", "2"));
+        check("T25d L1 records degradation notes", FallbackPolicy.describe(degraded1).contains("degraded L1"));
+        check("T25e L1 keeps original actions untouched", hasAction(p1, "BOX64_DYNAREC_BIGBLOCK", "3"));
+
+        OptimizationPlan degraded2 = FallbackPolicy.degrade(p1, 2);
+        check("T26 L2 floors BIGBLOCK to 1", hasAction(degraded2, "BOX64_DYNAREC_BIGBLOCK", "1"));
+        check("T26b L2 floors FORWARD to 256", hasAction(degraded2, "BOX64_DYNAREC_FORWARD", "256"));
+        check("T26c L2 keeps CALLRET at 0", hasAction(degraded2, "BOX64_DYNAREC_CALLRET", "0"));
+
+        // tier3 已经在地板上：降级不应把 128 反向抬到 256
+        OptimizationPlan degraded3 = FallbackPolicy.degrade(p3, 2);
+        check("T27 floor never loosens FORWARD=128", hasAction(degraded3, "BOX64_DYNAREC_FORWARD", "128"));
+        check("T27b floor never loosens BIGBLOCK=1", hasAction(degraded3, "BOX64_DYNAREC_BIGBLOCK", "1"));
+
+        OptimizationPlan degraded0 = FallbackPolicy.degrade(p1, 0);
+        check("T28 level 0 keeps values", hasAction(degraded0, "BOX64_DYNAREC_BIGBLOCK", "3"));
+        check("T28b level 0 adds no degradation note", !FallbackPolicy.describe(degraded0).contains("degraded"));
+        check("T28c degraded value stays inside box64 domain", RuleSet.isBox64ValueAllowed("BOX64_DYNAREC_FORWARD", "256"));
+    }
+
+    private static void runCrashGuardTests(File temp) throws Exception {
+        File dir = new File(temp, "run_state");
+        RunStateStore store = new RunStateStore(dir);
+        LaunchGuard guard = new LaunchGuard(store);
+
+        String scope = DeviceProfileService.scopeOf(7, "C:\\Games\\VC\\gta-vc.exe");
+        check("T29 scope keeps container and exe", scope.equals("c7:gta-vc.exe"));
+        check("T29b scope differs per container",
+            !scope.equals(DeviceProfileService.scopeOf(8, "C:\\Games\\VC\\gta-vc.exe")));
+
+        check("T30 first launch is not a crash", !guard.beginRun(scope, 1000L, "0.2.0", "").crashed);
+
+        LaunchGuard.Diagnosis second = guard.beginRun(scope, 2000L, "0.2.0", "");
+        check("T31 second launch without EXITED is a crash", second.crashed);
+        check("T31b first crash -> level 1", second.level == 1 && second.streak == 1);
+        check("T31c RUNNING persisted before launch", store.readRaw(scope).contains("state=RUNNING"));
+
+        LaunchGuard.Diagnosis third = guard.beginRun(scope, 3000L, "0.2.0", "");
+        check("T32 second crash -> level 2 (cap)", third.level == 2 && third.streak == 2);
+        check("T32b not hopeless at streak 2", !third.hopeless);
+
+        LaunchGuard.Diagnosis fourth = guard.beginRun(scope, 4000L, "0.2.0", "");
+        check("T33 streak 3 -> hopeless, level stays capped", fourth.hopeless && fourth.level == 2);
+
+        guard.endRun(scope, 5000L, "0.2.0");
+        RunState exited = store.read(scope);
+        check("T34 EXITED written with streak reset", exited != null && exited.state().equals(RunState.STATE_EXITED)
+            && exited.crashStreak() == 0);
+        check("T35 clean launch after EXITED is not a crash", !guard.beginRun(scope, 6000L, "0.2.0", "").crashed);
+
+        File otherScope = store.fileFor(DeviceProfileService.scopeOf(999, "other.exe"));
+        check("T36 different scopes never share a file", !otherScope.equals(store.fileFor(scope)));
+
+        // inspect 必须只读：前后文件内容一致，且结论与已写状态一致（RUNNING -> 判为崩溃）
+        String beforeInspect = store.readRaw(scope);
+        LaunchGuard.Diagnosis inspected = guard.inspect(scope);
+        check("T37 inspect reports RUNNING as crash", inspected.crashed && inspected.streak == 1);
+        check("T37b inspect leaves the state file untouched", beforeInspect.equals(store.readRaw(scope)));
+
+        File broken = store.fileFor("broken");
+        writeFile(broken, "garbage-without-state\n");
+        check("T38 corrupt state treated as no state", store.read("broken") == null);
+
+        RunState round = RunState.parse(RunState.running("x", 3, 2, 1, 42L, "0.2.0", "h").serialize());
+        check("T39 RunState round-trip", round != null && round.launchId() == 3 && round.crashStreak() == 2
+            && round.degradedLevel() == 1 && round.isRunning());
+
+        // 首次启动绝对不能因为"没有状态文件"就降级
+        check("T40 missing state -> level 0", guard.inspect("never-launched").level == 0);
+    }
+
+    private static void runCpuListAndDxvkTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
+        Action both = new Action(Action.Kind.CPU_LIST, "both", "6,7");
+        Action nativeOnly = new Action(Action.Kind.CPU_LIST, "native", "6,7");
+        Action wowOnly = new Action(Action.Kind.CPU_LIST, "wow64", "6,7");
+        Action implicit = new Action(Action.Kind.CPU_LIST, "", "6,7");
+        check("T41 CPU_LIST default targets both", implicit.cpuListTarget() == Action.CpuListTarget.BOTH);
+        check("T41b CPU_LIST native target", nativeOnly.cpuListTarget() == Action.CpuListTarget.NATIVE);
+        check("T41c CPU_LIST wow64 target", wowOnly.cpuListTarget() == Action.CpuListTarget.WOW64);
+        check("T41d CPU_LIST both target explicit", both.cpuListTarget() == Action.CpuListTarget.BOTH);
+
+        RuleSet badKey = RuleSet.parse(cpuListRuleset("nonsense"));
+        check("T42 CPU_LIST unknown key rejected", !badKey.validate().isEmpty());
+        RuleSet goodKey = RuleSet.parse(cpuListRuleset("wow64"));
+        check("T42b CPU_LIST wow64 key accepted", goodKey.validate().isEmpty());
+
+        Map<String, String> asyncFacts = new LinkedHashMap<>(driver);
+        asyncFacts.put(DeviceFingerprint.DXVK_VERSION, "1.10.3-async");
+        OptimizationPlan asyncPlan = matcher.resolve(fingerprint("620"), asyncFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T43 DXVK_ASYNC only on async build", hasAction(asyncPlan, "DXVK_ASYNC", "1"));
+
+        Map<String, String> plainFacts = new LinkedHashMap<>(driver);
+        plainFacts.put(DeviceFingerprint.DXVK_VERSION, "2.4.1");
+        OptimizationPlan plainPlan = matcher.resolve(fingerprint("620"), plainFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T43b DXVK_ASYNC silent on non-async build", !hasKey(plainPlan, "DXVK_ASYNC"));
+
+        OptimizationPlan unknownPlan = matcher.resolve(fingerprint("620"), driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T43c DXVK_ASYNC skipped when version unknown", !hasKey(unknownPlan, "DXVK_ASYNC"));
+
+        // 熔断接线的集成校验：登记崩溃判定后，resolve 的产物必须真的被降级
+        OptimizationPlan p1 = matcher.resolve(
+            fingerprintWith(DeviceFingerprint.RAM_MB, "7396", DeviceFingerprint.SOC_MODEL, "SM8250"),
+            driver, ruleSet, new OverrideStore(), Confidence.HIGH);
+        String crashScope = DeviceProfileService.scopeOf(42, "gta-vc.exe");
+        DeviceProfileService.registerDiagnosis(crashScope,
+            new LaunchGuard(new RunStateStore(new File(temp, "run_state_glue")))
+                .beginRun(crashScope, 1L, "0.2.0", ""));
+        DeviceProfileService.registerDiagnosis(crashScope,
+            new LaunchGuard(new RunStateStore(new File(temp, "run_state_glue")))
+                .beginRun(crashScope, 2L, "0.2.0", ""));
+        OptimizationPlan glued = DeviceProfileService.applyCrashFallback("test", p1, crashScope);
+        check("T45 crashed scope degrades the plan", hasAction(glued, "BOX64_DYNAREC_BIGBLOCK", "2"));
+        check("T45b clean scope keeps the plan", hasAction(
+            DeviceProfileService.applyCrashFallback("test", p1, "c999:none.exe"), "BOX64_DYNAREC_BIGBLOCK", "3"));
+
+        RuleSet clash = RuleSet.parse(box64ClashRuleset());
+        OptimizationPlan clashPlan = matcher.resolve(fingerprint("620"), driver, clash, new OverrideStore(), Confidence.HIGH);
+        check("T44 two BOX64_OVERRIDE values conflict", clashPlan.hasConflicts());
+        check("T44b conflicting box64 key removed", !hasKey(clashPlan, "BOX64_DYNAREC_BIGBLOCK"));
+    }
+
+    private static String cpuListRuleset(String key) {
+        return "{\"schemaVersion\":1,\"rulesetId\":\"selftest-cpu\",\"rulesetVersion\":\"0.0.1\","
+            + "\"minConfidence\":\"LOW\",\"rules\":["
+            + "{\"id\":\"cpu\",\"priority\":10,\"enabled\":true,\"confidence_required\":\"LOW\","
+            + "\"condition\":{\"all\":[]},"
+            + "\"actions\":[{\"kind\":\"CPU_LIST\",\"key\":\""+key+"\",\"value\":\"6,7\"}]}]}";
+    }
+
+    private static String box64ClashRuleset() {
+        return "{\"schemaVersion\":1,\"rulesetId\":\"selftest-box64clash\",\"rulesetVersion\":\"0.0.1\","
+            + "\"minConfidence\":\"LOW\",\"rules\":["
+            + "{\"id\":\"a\",\"priority\":10,\"enabled\":true,\"confidence_required\":\"LOW\","
+            + "\"condition\":{\"all\":[]},"
+            + "\"actions\":[{\"kind\":\"BOX64_OVERRIDE\",\"key\":\"BOX64_DYNAREC_BIGBLOCK\",\"value\":\"3\"}]},"
+            + "{\"id\":\"b\",\"priority\":5,\"enabled\":true,\"confidence_required\":\"LOW\","
+            + "\"condition\":{\"all\":[]},"
+            + "\"actions\":[{\"kind\":\"BOX64_OVERRIDE\",\"key\":\"BOX64_DYNAREC_BIGBLOCK\",\"value\":\"1\"}]}]}";
+    }
+
+    private static DeviceFingerprint fingerprintWith(String k1, String v1, String k2, String v2) {
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put(DeviceFingerprint.ABI, "arm64-v8a");
+        facts.put(DeviceFingerprint.ADRENO_MODEL, "620");
+        facts.put(DeviceFingerprint.GL_RENDERER, "Adreno (TM) 620");
+        facts.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
+        facts.put(k1, v1);
+        facts.put(k2, v2);
+        return new DeviceFingerprint(facts, 1700000000000L);
+    }
+
+    private static boolean hasSkippedContaining(OptimizationPlan plan, String needle) {
+        for (String skipped : plan.skipped()) if (skipped.contains(needle)) return true;
+        return false;
+    }
+
+    private static Action actionFor(OptimizationPlan plan, String key) {
+        for (Action action : plan.actions()) if (action.key().equals(key)) return action;
+        return null;
+    }
+
+    private static int countKind(OptimizationPlan plan, Action.Kind kind) {
+        int count = 0;
+        for (Action action : plan.actions()) if (action.kind() == kind) count++;
+        return count;
     }
 
     private static String box64DomainRuleset(String key, String value) {
