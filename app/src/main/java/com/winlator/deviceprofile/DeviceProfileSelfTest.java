@@ -504,6 +504,23 @@ public final class DeviceProfileSelfTest {
         for (String key : GameEraPreset.controlledKeys()) if (key.equals("DXVK_STATE_CACHE")) coversFrameRate = true;
         check("T75f controlled keys cover the env the presets write", coversFrameRate
             && GameEraPreset.controlledKeys().length >= 8);
+        check("T76 classic runs on XP at 800x600 with cnc-ddraw + 30fps",
+            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
+            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC))
+            && "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("ddrawWrapper"))
+            && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("framerate"))
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory")));
+        check("T76b retro sets 1024x768 + DXVK memory cap",
+            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.RETRO))
+            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO))
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory")));
+        check("T76c tens uses Win7 1280x720 and pins DXVK 2.3.1",
+            "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
+            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS))
+            && GameEraPreset.TENS_DXVK_VERSION.equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).get("version")));
+        check("T76d modern keeps Win10 and no dxvk-only config",
+            "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN))
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
         check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));

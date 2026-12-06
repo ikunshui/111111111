@@ -231,14 +231,14 @@ public final class DeviceProfileService {
         }
     }
 
-    /** 「只用大核」开关。默认关：排除小核对多线程渲染有风险，必须用户自己开。 */
+    /** 「只用大核」开关。默认开：这是本软件的重点能力，用户要全核才自己去关。 */
     public static final String PREF_BIG_CORE_ONLY = "big_core_only";
 
     public static boolean bigCoreOnly(Context context) {
         Context appContext = applicationContext(context);
         if (appContext == null) return false;
         return appContext.getSharedPreferences("device_profile", Context.MODE_PRIVATE)
-            .getBoolean(PREF_BIG_CORE_ONLY, false);
+            .getBoolean(PREF_BIG_CORE_ONLY, true);
     }
 
     /**

@@ -69,12 +69,49 @@ public final class GameEraPreset {
         return normalize(era).equals(MODERN) ? "vkd3d" : "";
     }
 
+    /**
+     * 这一档默认的 Windows 版本（WinVersions 的 identifier）。
+     * 红警2/CS1.6 这类游戏在 Win10 下会直接起不来，所以必须跟着年代走。
+     */
+    public static String winVersion(String era) {
+        switch (normalize(era)) {
+            case CLASSIC:
+            case RETRO:
+                return "winxp";
+            case TENS:
+                return "win7";
+            case MODERN:
+            default:
+                return "win10";
+        }
+    }
+
+    /** 这一档默认的容器分辨率；古董游戏用 800x600，老游戏不认宽屏。 */
+    public static String screenSize(String era) {
+        switch (normalize(era)) {
+            case CLASSIC:
+                return "800x600";
+            case RETRO:
+                return "1024x768";
+            case TENS:
+            case MODERN:
+            default:
+                return "1280x720";
+        }
+    }
+
     /** 写进 dxwrapperConfig 的键值；只填用户没填过的键。 */
     public static Map<String, String> dxwrapperConfig(String era) {
         Map<String, String> config = new LinkedHashMap<>();
         switch (normalize(era)) {
             case CLASSIC:
                 config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
+                // 红警2 走 DirectDraw，cnc-ddraw 比 Wine 自带 ddraw 稳得多。
+                config.put("ddrawWrapper", "cnc-ddraw");
+                config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
+                break;
+            case RETRO:
+                config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
                 break;
             case TENS:
                 config.put("version", TENS_DXVK_VERSION);

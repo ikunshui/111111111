@@ -23,6 +23,27 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
 
+            <!-- 游戏年代预设：新建/修改容器都能看到并套用 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/game_era" />
+
+            <Spinner
+                style="@style/ComboBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:id="@+id/SGameEra"
+                android:entries="@array/era_entries" />
+
+            <TextView
+                android:id="@+id/TVGameEraNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/game_era_note_custom" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

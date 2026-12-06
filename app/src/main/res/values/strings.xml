@@ -380,12 +380,12 @@
     <string name="quick_setup_expand">Expand</string>
     <string name="quick_setup_collapse">Collapse</string>
     <string name="quick_setup_big_core">Restrict Wine to the big cores</string>
-    <string name="quick_setup_big_core_on">This container will use cores %1$s only. Untick to use all cores.</string>
+    <string name="quick_setup_big_core_on">This container uses big cores %1$s only (default). Untick to use all cores.</string>
     <string name="quick_setup_big_core_unavailable">CPU topology not readable on this device, all cores will be used.</string>
     <string name="quick_setup_create">Create container</string>
     <string name="quick_setup_advanced">Advanced settings</string>
     <string name="quick_setup_name_required">Please enter a container name</string>
-    <string name="quick_setup_big_core_hint">Applies only to this new container. All cores are used by default.</string>
+    <string name="quick_setup_big_core_hint">Big cores only by default (key feature). Untick to use all cores.</string>
     <string name="game_era">Game era preset</string>
     <string name="era_entry_classic">Classic · DX7–DX8 (1998–2003)</string>
     <string name="era_entry_retro">Retro · DX9 (2004–2010)</string>
@@ -398,6 +398,8 @@
     <string name="game_era_note_tens">GTA V / Skyrim / The Witcher 3. Pinned to DXVK 2.3.1 with full-core translation.</string>
     <string name="game_era_note_modern">Cyberpunk 2077 / Black Myth. Switches to VKD3D; cloud streaming is still the realistic option on phones.</string>
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>
+    <string name="game_era_note_with_summary">%1$s\nApplies: %2$s · %3$s</string>
+    <string name="game_era_applied">Preset applied: %1$s · %2$s</string>
     <string name="device_profile_sync_containers">Apply big-core setting to existing containers</string>
     <string name="device_profile_sync_done">Applied to %1$d container(s)</string>
     <string name="device_profile_diagnostic_log">Write diagnostic logs</string>

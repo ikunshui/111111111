@@ -82,6 +82,9 @@ public final class ContainerProfileHelper {
             data.put("gameEra", normalized);
             if (!GameEraPreset.isPreset(normalized)) return;
 
+            String eraScreenSize = GameEraPreset.screenSize(normalized);
+            if (!eraScreenSize.isEmpty() && !data.has("screenSize")) data.put("screenSize", eraScreenSize);
+
             String dxwrapper = GameEraPreset.dxwrapper(normalized);
             if (!dxwrapper.isEmpty()) {
                 String current = data.optString("dxwrapper", "");
@@ -136,6 +139,38 @@ public final class ContainerProfileHelper {
         if (!changed) return;
         data.put("graphicsDriverConfig", openglPart.isEmpty()
             ? vulkanConfig.toString() : vulkanConfig.toString() + "|" + openglPart);
+    }
+
+    /**
+     * 编辑已有容器时用：把规则算出的 env 动作合并进"页面上正在编辑的 env 串"，
+     * 不写盘、不备份（用户点保存时随容器一起落盘）。
+     */
+    public static String mergePlanEnv(String envVars, OptimizationPlan plan) {
+        if (plan == null) return envVars;
+        com.winlator.core.EnvVars vars = new com.winlator.core.EnvVars(envVars);
+        for (Action action : plan.actions()) {
+            if (!action.isEnv()) continue;
+            switch (action.kind()) {
+                case ENV_SET:
+                    vars.put(action.key(), action.value());
+                    break;
+                case ENV_APPEND: {
+                    String existing = vars.get(action.key());
+                    boolean present = false;
+                    for (String token : existing.split(",")) {
+                        if (token.trim().equalsIgnoreCase(action.value())) present = true;
+                    }
+                    if (!present) vars.put(action.key(), existing.isEmpty() ? action.value() : existing + "," + action.value());
+                    break;
+                }
+                case ENV_UNSET:
+                    vars.remove(action.key());
+                    break;
+                default:
+                    break;
+            }
+        }
+        return vars.toString();
     }
 
     /** 解析失败返回 null，由调用方降级为"用原有默认值创建"。 */

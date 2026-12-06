@@ -111,6 +111,15 @@ public class ContainerDetailFragment extends Fragment {
     private String prefillName;
     private String prefillScreenSize;
     private String prefillGameEra;
+    /** 与 layout 里 era_entries 的顺序一一对应。 */
+    private static final String[] ERA_VALUES = {
+        com.winlator.deviceprofile.GameEraPreset.CLASSIC,
+        com.winlator.deviceprofile.GameEraPreset.RETRO,
+        com.winlator.deviceprofile.GameEraPreset.TENS,
+        com.winlator.deviceprofile.GameEraPreset.MODERN,
+        com.winlator.deviceprofile.GameEraPreset.CUSTOM
+    };
+    private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
 
     public static ContainerDetailFragment forCreateWithPrefill(String name, String screenSize) {
         return forCreateWithPrefill(name, screenSize, null);
@@ -208,6 +217,9 @@ public class ContainerDetailFragment extends Fragment {
 
         final Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
         sWinVersion.setTag((byte)-1);
+        // 年代预设要能改 Windows 版本，所以这里不再延迟到高级页才加载。
+        WinVersions.loadSpinner(container, sWinVersion);
+        setupGameEra(view, sWinVersion);
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         Box64PresetManager.loadSpinner(sBox64Preset, isEditMode() ? container.getBox64Preset() : preferences.getString("box64_preset", Box64Preset.DEFAULT));
@@ -217,6 +229,7 @@ public class ContainerDetailFragment extends Fragment {
 
         cpuListView.setCheckedCPUList(isEditMode() ? container.getCPUList(true) : Container.getFallbackCPUList());
         cpuListViewWoW64.setCheckedCPUList(isEditMode() ? container.getCPUListWoW64(true) : Container.getFallbackCPUList());
+        applyDefaultBigCores(view, cpuListView, cpuListViewWoW64);
 
         showDeviceAdaptSummary(view);
 
@@ -249,7 +262,27 @@ public class ContainerDetailFragment extends Fragment {
                 String box64Preset = Box64PresetManager.getSpinnerSelectedId(sBox64Preset);
                 String desktopTheme = getDesktopTheme(view);
 
+                final String gameEra = selectedEra(view);
+
                 if (isEditMode()) {
+                    // 编辑已有容器：预设的 env / 驱动配置先合并进"页面上正在编辑的值"，
+                    // 用户点保存时和容器一起落盘，审计不额外造备份。
+                    if (!gameEra.isEmpty()) {
+                        JSONObject eraData = new JSONObject();
+                        eraData.put("graphicsDriver", graphicsDriver);
+                        eraData.put("graphicsDriverConfig", graphicsDriverConfig);
+                        eraData.put("dxwrapper", dxwrapper);
+                        eraData.put("dxwrapperConfig", dxwrapperConfig);
+                        eraData.put("envVars", envVars);
+                        ContainerProfileHelper.applyEra(eraData, gameEra);
+                        OptimizationPlan eraPlan = planForNewContainer(context, eraData);
+                        envVars = ContainerProfileHelper.mergePlanEnv(eraData.optString("envVars", envVars), eraPlan);
+                        graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
+                        dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
+                        dxwrapper = eraData.optString("dxwrapper", dxwrapper);
+                    }
+
+                    container.setGameEra(gameEra);
                     container.setName(name);
                     container.setScreenSize(screenSize);
                     container.setEnvVars(envVars);
@@ -300,8 +333,8 @@ public class ContainerDetailFragment extends Fragment {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
                     }
 
-                    // 从简易页带着年代预设进来：只补预设键，用户已填的项不动。
-                    if (prefillGameEra != null) ContainerProfileHelper.applyEra(data, prefillGameEra);
+                    // 年代预设：补包装器/帧率/显存/env，用户已填的项不动。
+                    if (!gameEra.isEmpty()) ContainerProfileHelper.applyEra(data, gameEra);
                     createContainerWithDeviceProfile(data);
                 }
             }
@@ -475,6 +508,140 @@ public class ContainerDetailFragment extends Fragment {
         }
     }
 
+    // ---- 游戏年代预设 ----
+
+    /**
+     * 新建容器时「只用大核」默认开启：后台读一次指纹算出大核列表再回填勾选，
+     * 读不到拓扑就保持全部核心，不猜。
+     */
+    private void applyDefaultBigCores(final View view, final CPUListView cpuListView,
+                                      final CPUListView cpuListViewWoW64) {
+        if (isEditMode()) return;
+        final Context context = getContext();
+        if (context == null || !DeviceProfileService.bigCoreOnly(context)) return;
+        final Context appContext = context.getApplicationContext() != null
+            ? context.getApplicationContext() : context;
+        DEVICE_PROFILE_EXECUTOR.execute(() -> {
+            final String bigCores = DeviceProfileService.buildBigCoreCsv(
+                DeviceProfileService.getFingerprint(appContext));
+            if (bigCores.isEmpty()) return;
+            view.post(() -> {
+                if (!isAdded() || view.getParent() == null) return;
+                cpuListView.setCheckedCPUList(bigCores);
+                cpuListViewWoW64.setCheckedCPUList(bigCores);
+            });
+        });
+    }
+
+    private void setupGameEra(final View view, final Spinner sWinVersion) {
+        final Spinner sGameEra = view.findViewById(R.id.SGameEra);
+        if (sGameEra == null) return;
+
+        String initial = isEditMode() ? container.getGameEra()
+            : (prefillGameEra != null ? prefillGameEra : "");
+        initial = com.winlator.deviceprofile.GameEraPreset.normalize(initial);
+        sGameEra.setSelection(indexOfEra(initial), false);
+
+        // Spinner 挂上监听后还会补发一次"当前项"回调；只有"还是那一项"的那次跳过，
+        // 否则会把用户已有的分辨率/Windows 版本覆盖成预设值。
+        final int initialIndex = indexOfEra(initial);
+        final boolean[] initialCallbackHandled = {false};
+        sGameEra.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View selectedView, int position, long id) {
+                if (!initialCallbackHandled[0] && position == initialIndex) {
+                    initialCallbackHandled[0] = true;
+                    updateEraNote(view, ERA_VALUES[position]);
+                    return;
+                }
+                initialCallbackHandled[0] = true;
+                applyEraToDetailUi(view, sWinVersion, ERA_VALUES[position], true);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        // 从简易页带过来的预设：分辨率已经由 prefillScreenSize 带过来（用户可能改过），
+        // 这里只补摘要文字 + Windows 版本，不拿预设值覆盖用户的分辨率。
+        if (!isEditMode() && com.winlator.deviceprofile.GameEraPreset.isPreset(initial)) {
+            updateEraNote(view, initial);
+            selectWinVersionWhenReady(sWinVersion,
+                com.winlator.deviceprofile.GameEraPreset.winVersion(initial), 20);
+        }
+        else {
+            updateEraNote(view, initial);
+        }
+    }
+
+    private static int indexOfEra(String era) {
+        for (int i = 0; i < ERA_VALUES.length; i++) if (ERA_VALUES[i].equals(era)) return i;
+        return ERA_CUSTOM_INDEX;
+    }
+
+    /** 当前页面上选中的年代；自定义返回空串。 */
+    private String selectedEra(View view) {
+        Spinner sGameEra = view.findViewById(R.id.SGameEra);
+        if (sGameEra == null) return "";
+        int position = sGameEra.getSelectedItemPosition();
+        if (position < 0 || position >= ERA_VALUES.length) return "";
+        return ERA_VALUES[position];
+    }
+
+    /**
+     * 预设必须在前端看得见：选完就把分辨率、Windows 版本这些控件改成预设值，
+     * 用户看到的就是最终写进去的值，也可以再手动改回去。
+     */
+    private void applyEraToDetailUi(final View view, final Spinner sWinVersion, String era, boolean prefillControls) {
+        final String normalized = com.winlator.deviceprofile.GameEraPreset.normalize(era);
+        updateEraNote(view, normalized);
+        if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized) || !prefillControls) return;
+        setScreenSize(view, com.winlator.deviceprofile.GameEraPreset.screenSize(normalized));
+        selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
+    }
+
+    /** 编辑模式要等注册表读完、spinner 重新启用后再改，否则会被异步回填覆盖。 */
+    private static void selectWinVersionWhenReady(final Spinner spinner, final String identifier, final int attempts) {
+        if (spinner == null || attempts <= 0) return;
+        if (spinner.getAdapter() == null) return;
+        if (spinner.isEnabled()) {
+            selectWinVersion(spinner, identifier);
+            return;
+        }
+        spinner.postDelayed(() -> selectWinVersionWhenReady(spinner, identifier, attempts - 1), 100);
+    }
+
+    private void updateEraNote(View view, String era) {
+        TextView note = view.findViewById(R.id.TVGameEraNote);
+        if (note == null) return;
+        String normalized = com.winlator.deviceprofile.GameEraPreset.normalize(era);
+        int noteRes;
+        switch (normalized) {
+            case com.winlator.deviceprofile.GameEraPreset.CLASSIC:
+                noteRes = R.string.game_era_note_classic;
+                break;
+            case com.winlator.deviceprofile.GameEraPreset.RETRO:
+                noteRes = R.string.game_era_note_retro;
+                break;
+            case com.winlator.deviceprofile.GameEraPreset.TENS:
+                noteRes = R.string.game_era_note_tens;
+                break;
+            case com.winlator.deviceprofile.GameEraPreset.MODERN:
+                noteRes = R.string.game_era_note_modern;
+                break;
+            default:
+                noteRes = R.string.game_era_note_custom;
+                break;
+        }
+        if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized)) {
+            note.setText(noteRes);
+            return;
+        }
+        note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
+            com.winlator.deviceprofile.GameEraPreset.screenSize(normalized),
+            winVersionDescription(com.winlator.deviceprofile.GameEraPreset.winVersion(normalized))));
+    }
+
     private void createWineConfigurationTab(View view) {
         Context context = getContext();
 
@@ -561,6 +728,40 @@ public class ContainerDetailFragment extends Fragment {
             desktopTheme += ","+(userWallpaperFile.isFile() && selectedSource.equals("user-wallpaper") ? userWallpaperFile.lastModified() : wallpaperId);
         }
         return desktopTheme;
+    }
+
+    /** 年代预设用：把分辨率选择器设到指定值，找不到就落到"自定义"并填宽高。 */
+    public static void setScreenSize(View view, String selectedValue) {
+        Spinner sScreenSize = view.findViewById(R.id.SScreenSize);
+        if (sScreenSize == null || sScreenSize.getAdapter() == null) return;
+        boolean found = AppUtils.setSpinnerSelectionFromIdentifier(sScreenSize, selectedValue);
+        if (found) return;
+        sScreenSize.setSelection(0);
+        String[] parts = (selectedValue == null ? "" : selectedValue).split("x");
+        if (parts.length == 2) {
+            ((EditText)view.findViewById(R.id.ETScreenWidth)).setText(parts[0]);
+            ((EditText)view.findViewById(R.id.ETScreenHeight)).setText(parts[1]);
+        }
+    }
+
+    /** 年代预设用：按 identifier（winxp/win7/win10…）选中 Windows 版本。 */
+    public static void selectWinVersion(Spinner sWinVersion, String identifier) {
+        if (sWinVersion == null || sWinVersion.getAdapter() == null) return;
+        WinVersions.WinVersion[] versions = WinVersions.getWinVersions();
+        for (int i = 0; i < versions.length; i++) {
+            if (versions[i].version.equals(identifier)) {
+                sWinVersion.setSelection(i);
+                return;
+            }
+        }
+    }
+
+    /** WinVersions description（"Windows XP" 这种），给预设摘要用。 */
+    public static String winVersionDescription(String identifier) {
+        for (WinVersions.WinVersion version : WinVersions.getWinVersions()) {
+            if (version.version.equals(identifier)) return version.description;
+        }
+        return identifier;
     }
 
     public static void loadScreenSizeSpinner(View view, String selectedValue) {

@@ -201,6 +201,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View selectedView, int position, long id) {
+                applyEraToUi(ERA_VALUES[position]);
                 updateEraNote(ERA_VALUES[position]);
                 refreshPlanForEra(ERA_VALUES[position]);
             }
@@ -242,23 +243,44 @@ public class ContainerQuickSetupFragment extends Fragment {
 
     private void updateEraNote(String era) {
         TextView note = view.findViewById(R.id.TVGameEraNote);
-        switch (GameEraPreset.normalize(era)) {
+        String normalized = GameEraPreset.normalize(era);
+        int noteRes;
+        switch (normalized) {
             case GameEraPreset.CLASSIC:
-                note.setText(R.string.game_era_note_classic);
+                noteRes = R.string.game_era_note_classic;
                 break;
             case GameEraPreset.RETRO:
-                note.setText(R.string.game_era_note_retro);
+                noteRes = R.string.game_era_note_retro;
                 break;
             case GameEraPreset.TENS:
-                note.setText(R.string.game_era_note_tens);
+                noteRes = R.string.game_era_note_tens;
                 break;
             case GameEraPreset.MODERN:
-                note.setText(R.string.game_era_note_modern);
+                noteRes = R.string.game_era_note_modern;
                 break;
             default:
-                note.setText(R.string.game_era_note_custom);
+                noteRes = R.string.game_era_note_custom;
                 break;
         }
+        if (!GameEraPreset.isPreset(normalized)) {
+            note.setText(noteRes);
+            return;
+        }
+        note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
+            GameEraPreset.screenSize(normalized), ContainerDetailFragment.winVersionDescription(GameEraPreset.winVersion(normalized))));
+    }
+
+    /**
+     * 预设必须"看得见"：选中就把分辨率、Windows 版本这些可见控件改掉，
+     * 用户看到的就是最终写进容器的值，也能随手再改回去。
+     */
+    private void applyEraToUi(String era) {
+        if (view == null) return;
+        String normalized = GameEraPreset.normalize(era);
+        if (!GameEraPreset.isPreset(normalized)) return;
+        ContainerDetailFragment.setScreenSize(view, GameEraPreset.screenSize(normalized));
+        ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
+            GameEraPreset.winVersion(normalized));
     }
 
     /**
@@ -298,7 +320,8 @@ public class ContainerQuickSetupFragment extends Fragment {
 
     private void setupBigCoreCard() {
         final CheckBox checkBox = view.findViewById(R.id.CBBigCore);
-        checkBox.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false));
+        // 只用大核是本软件的重点，默认就勾上；读不到拓扑时 updateBigCoreHint 会禁用但不改勾选值。
+        checkBox.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true));
         checkBox.setOnCheckedChangeListener((buttonView, checked) -> updateBigCoreHint());
         updateBigCoreHint();
     }

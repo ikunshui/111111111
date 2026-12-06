@@ -65,9 +65,9 @@ public class DeviceProfileFragment extends Fragment {
         cbAutoAdapt.setOnCheckedChangeListener((buttonView, checked) ->
             preferences.edit().putBoolean("auto_adapt", checked).apply());
 
-        // 默认关：排除小核对多线程渲染有风险，开不开由用户自己决定。
+        // 默认开：只用大核是本软件的重点能力，用户要全核自己去关。
         CheckBox cbBigCoreOnly = view.findViewById(R.id.CBBigCoreOnly);
-        cbBigCoreOnly.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false));
+        cbBigCoreOnly.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true));
         cbBigCoreOnly.setOnCheckedChangeListener((buttonView, checked) -> {
             preferences.edit().putBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, checked).apply();
             // 开关一变，预览里立刻能看到那行 CPU_LIST 动作，不用重进页面。
@@ -128,7 +128,7 @@ public class DeviceProfileFragment extends Fragment {
      * 所以这里给一个显式动作：开 -> 写大核列表；关 -> 恢复全部核心。
      */
     private void syncBigCoreToContainers(final Context context) {
-        final boolean enabled = preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, false);
+        final boolean enabled = preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true);
         new AlertDialog.Builder(context)
             .setTitle(getString(R.string.device_profile_sync_containers))
             .setMessage(enabled
