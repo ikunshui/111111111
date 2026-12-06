@@ -1,18 +1,27 @@
 package com.winlator;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,7 +34,11 @@ import androidx.preference.PreferenceManager;
 
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
+import com.winlator.container.Drive;
 import com.winlator.container.GraphicsDrivers;
+import com.winlator.core.AppUtils;
+import com.winlator.core.Callback;
+import com.winlator.core.FileUtils;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
@@ -74,6 +87,7 @@ public class ContainerQuickSetupFragment extends Fragment {
     /** 打开页面时的驱动选择；用户自己改过就说明手动接管了，预设要退回自定义。 */
     private String initialGraphicsDriver = "";
     private DeviceFingerprint fingerprint;
+    private Callback<String> openDirectoryCallback;
 
     @Nullable
     @Override
@@ -99,6 +113,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         setupAdaptCard(context);
         setupEraCard();
         setupBigCoreCard();
+        setupDrives(view);
 
         // 第一次建容器时说明一次"适配状态"卡片，之后不再打扰。
         view.post(() -> {
@@ -316,6 +331,108 @@ public class ContainerQuickSetupFragment extends Fragment {
         return false;
     }
 
+    // ---- 硬盘目录（照抄原版驱动器页） ----
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == MainActivity.OPEN_DIRECTORY_REQUEST_CODE && resultCode == Activity.RESULT_OK && data != null) {
+            String path = FileUtils.getFilePathFromUri(data.getData());
+            if (path != null && openDirectoryCallback != null) openDirectoryCallback.call(path);
+            openDirectoryCallback = null;
+        }
+    }
+
+    private void setupDrives(final View view) {
+        final Context context = getContext();
+        if (context == null) return;
+        final LinearLayout parent = view.findViewById(R.id.LLDrives);
+        final View emptyTextView = view.findViewById(R.id.TVDrivesEmptyText);
+        final LayoutInflater inflater = LayoutInflater.from(context);
+        final String[] driveLetters = new String[Container.MAX_DRIVE_LETTERS];
+        for (int i = 0; i < driveLetters.length; i++) driveLetters[i] = ((char)(i + 68))+":";
+
+        final Callback<Drive> addItem = (drive) -> {
+            final View itemView = inflater.inflate(R.layout.drive_list_item, parent, false);
+            Spinner spinner = itemView.findViewById(R.id.Spinner);
+            spinner.setAdapter(new android.widget.ArrayAdapter<>(context,
+                android.R.layout.simple_spinner_dropdown_item, driveLetters));
+            AppUtils.setSpinnerSelectionFromValue(spinner, drive.letter+":");
+
+            final EditText editText = itemView.findViewById(R.id.EditText);
+            editText.setText(drive.path);
+
+            itemView.findViewById(R.id.BTSearch).setOnClickListener((v) -> showDriveSearchPopupMenu(v, editText));
+            itemView.findViewById(R.id.BTRemove).setOnClickListener((v) -> {
+                parent.removeView(itemView);
+                if (parent.getChildCount() == 0) emptyTextView.setVisibility(View.VISIBLE);
+            });
+            parent.addView(itemView);
+            emptyTextView.setVisibility(View.GONE);
+        };
+
+        for (Drive drive : Container.drivesIterator(Container.DEFAULT_DRIVES)) addItem.call(drive);
+
+        view.findViewById(R.id.BTAddDrive).setOnClickListener((v) -> {
+            if (parent.getChildCount() >= Container.MAX_DRIVE_LETTERS) return;
+            String nextLetter = driveLetters[parent.getChildCount()].substring(0, 1);
+            addItem.call(new Drive(nextLetter, ""));
+        });
+    }
+
+    /** 目录选择：打开目录 / 下载 / 内部存储，和原版驱动器页同一个菜单。 */
+    private void showDriveSearchPopupMenu(View anchorView, final EditText editText) {
+        final Activity activity = getActivity();
+        if (activity == null) return;
+        PopupMenu popupMenu = new PopupMenu(activity, anchorView);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) popupMenu.setForceShowIcon(true);
+        popupMenu.inflate(R.menu.drive_search_popup_menu);
+        // 和原版一样：定位子菜单里还能直接挂到别的容器的 C 盘。
+        SubMenu subMenu = popupMenu.getMenu().findItem(R.id.menu_item_locations).getSubMenu();
+        for (Container candidate : manager.getContainers()) {
+            subMenu.add(0, 0, candidate.id, candidate.getName()+" (Drive C:)");
+        }
+
+        popupMenu.setOnMenuItemClickListener((menuItem) -> {
+            int itemId = menuItem.getItemId();
+            if (itemId == R.id.menu_item_open_directory) {
+                openDirectoryCallback = (path) -> editText.setText(path);
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.fromFile(Environment.getExternalStorageDirectory()));
+                startActivityForResult(intent, MainActivity.OPEN_DIRECTORY_REQUEST_CODE);
+            }
+            else if (itemId == R.id.menu_item_downloads) {
+                editText.setText(AppUtils.DIRECTORY_DOWNLOADS);
+            }
+            else if (itemId == R.id.menu_item_internal_storage) {
+                editText.setText(AppUtils.INTERNAL_STORAGE);
+            }
+            else {
+                Container candidate = manager.getContainerById(menuItem.getOrder());
+                if (candidate != null) editText.setText(candidate.getRootDir()+"/.wine/drive_c");
+            }
+            return true;
+        });
+        popupMenu.show();
+    }
+
+    /** 按原版规则拼成 "D:pathE:path"；空路径直接跳过。 */
+    private String getDrives(View view) {
+        LinearLayout parent = view.findViewById(R.id.LLDrives);
+        if (parent == null) return Container.DEFAULT_DRIVES;
+        StringBuilder drives = new StringBuilder();
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            Spinner spinner = child.findViewById(R.id.Spinner);
+            EditText editText = child.findViewById(R.id.EditText);
+            String path = editText.getText().toString().replace(":", "").trim();
+            if (!path.isEmpty() && spinner.getSelectedItem() != null) {
+                drives.append(spinner.getSelectedItem()).append(path);
+            }
+        }
+        return drives.toString();
+    }
+
     // ---- 大核开关 ----
 
     private void setupBigCoreCard() {
@@ -385,6 +502,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
+            data.put("drives", getDrives(view));
             // 先套年代预设（包装器/帧率/显存），再让设备规则补 env，两边看到的才是同一份结果。
             ContainerProfileHelper.applyEra(data, selectedEra());
 

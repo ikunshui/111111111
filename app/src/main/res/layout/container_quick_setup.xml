@@ -168,6 +168,67 @@
             android:orientation="horizontal"
             android:gravity="center_vertical" />
 
+        <!-- 硬盘目录：和原版驱动器页一致，默认 D 盘（下载）与 E 盘（内部存储） -->
+        <LinearLayout
+            style="@style/FieldSet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/drives"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingLeft="4dp"
+                android:paddingRight="4dp"
+                android:layout_marginTop="4dp">
+
+                <TextView
+                    android:layout_width="100dp"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="@string/letter" />
+
+                <TextView
+                    android:layout_width="100dp"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:text="@string/target_path" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/LLDrives"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/TVDrivesEmptyText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="12dp"
+                android:textSize="12sp"
+                android:text="@string/no_items_to_display"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/BTAddDrive"
+                style="@style/ButtonNeutral"
+                android:layout_width="160dp"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:text="@string/add" />
+        </LinearLayout>
+
         <CheckBox
             android:id="@+id/CBBigCore"
             android:layout_width="match_parent"
