@@ -98,6 +98,10 @@ public class ContainerDetailFragment extends Fragment {
     private Container container;
     private PreloaderDialog preloaderDialog;
     private Callback<String> openDirectoryCallback;
+    /** 环境变量页；年代预设选中时要把 env 直接写进这一页，让用户当场看到。 */
+    private EnvVarsView envVarsView;
+    /** 用户在详情页亲手选过年代预设：这时才允许覆盖他已手改的 env。 */
+    private boolean eraUserSelected;
 
     public ContainerDetailFragment() {
         this(0);
@@ -234,7 +238,10 @@ public class ContainerDetailFragment extends Fragment {
         showDeviceAdaptSummary(view);
 
         createWineConfigurationTab(view);
-        final EnvVarsView envVarsView = createEnvVarsTab(view);
+        envVarsView = createEnvVarsTab(view);
+        // 带着预设进来的新建流程：env 页也要立刻显示预设会加什么（老容器不主动改，免得覆盖用户手改）。
+        String initialEra = selectedEra(view);
+        if (!isEditMode() && !initialEra.isEmpty()) applyEraEnvToEnvTab(initialEra);
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
 
@@ -276,7 +283,10 @@ public class ContainerDetailFragment extends Fragment {
                         eraData.put("envVars", envVars);
                         ContainerProfileHelper.applyEra(eraData, gameEra);
                         OptimizationPlan eraPlan = planForNewContainer(context, eraData);
-                        envVars = ContainerProfileHelper.mergePlanEnv(eraData.optString("envVars", envVars), eraPlan);
+                        String eraEnv = eraData.optString("envVars", envVars);
+                        envVars = eraUserSelected
+                            ? ContainerProfileHelper.mergePlanEnv(eraEnv, eraPlan)
+                            : ContainerProfileHelper.mergePlanEnvMissing(eraEnv, eraPlan);
                         graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
                         dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
                         dxwrapper = eraData.optString("dxwrapper", dxwrapper);
@@ -555,6 +565,7 @@ public class ContainerDetailFragment extends Fragment {
                     return;
                 }
                 initialCallbackHandled[0] = true;
+                eraUserSelected = true;
                 applyEraToDetailUi(view, sWinVersion, ERA_VALUES[position], true);
             }
 
@@ -598,6 +609,28 @@ public class ContainerDetailFragment extends Fragment {
         if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized) || !prefillControls) return;
         setScreenSize(view, com.winlator.deviceprofile.GameEraPreset.screenSize(normalized));
         selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
+        applyEraEnvToEnvTab(normalized);
+    }
+
+    /**
+     * 把预设的 env 直接写进环境变量页：用户切到那一页就能看到"这个年代到底加了什么"，
+     * 而不是等保存后才发现参数变了。已有的值优先，不会被覆盖。
+     */
+    private void applyEraEnvToEnvTab(String era) {
+        if (envVarsView == null) return;
+        JSONObject data = new JSONObject();
+        final Context context = getContext();
+        if (context == null) return;
+        try {
+            data.put("gameEra", era);
+            String current = envVarsView.getEnvVars();
+            String merged = ContainerProfileHelper.mergePlanEnv(current,
+                planForNewContainer(context, data));
+            if (!merged.equals(current)) envVarsView.setEnvVars(new EnvVars(merged));
+        }
+        catch (JSONException e) {
+            Log.w(TAG_DEVICE_PROFILE, "cannot preview era env vars", e);
+        }
     }
 
     /** 编辑模式要等注册表读完、spinner 重新启用后再改，否则会被异步回填覆盖。 */

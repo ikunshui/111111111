@@ -146,13 +146,24 @@ public final class ContainerProfileHelper {
      * 不写盘、不备份（用户点保存时随容器一起落盘）。
      */
     public static String mergePlanEnv(String envVars, OptimizationPlan plan) {
+        return mergePlanEnv(envVars, plan, true);
+    }
+
+    /**
+     * 只补缺：编辑已有容器时用，避免每次保存都把用户手改过的 env 又按预设改回去。
+     */
+    public static String mergePlanEnvMissing(String envVars, OptimizationPlan plan) {
+        return mergePlanEnv(envVars, plan, false);
+    }
+
+    private static String mergePlanEnv(String envVars, OptimizationPlan plan, boolean overwrite) {
         if (plan == null) return envVars;
         com.winlator.core.EnvVars vars = new com.winlator.core.EnvVars(envVars);
         for (Action action : plan.actions()) {
             if (!action.isEnv()) continue;
             switch (action.kind()) {
                 case ENV_SET:
-                    vars.put(action.key(), action.value());
+                    if (overwrite || !vars.has(action.key())) vars.put(action.key(), action.value());
                     break;
                 case ENV_APPEND: {
                     String existing = vars.get(action.key());
