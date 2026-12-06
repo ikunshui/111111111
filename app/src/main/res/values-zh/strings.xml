@@ -244,12 +244,12 @@
     <string name="era_entry_modern">现代游戏 · DX12/Vulkan（2017 至今）</string>
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
-    <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。固定渲染管线、吃单核：锁 30 帧、显存 1GB、Zink/Turnip 用最保守参数。如果还是卡加载，把 Direct3D 换成 WineD3D 或 D7VK。</string>
-    <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。开着色器状态缓存，首次编译卡顿明显减轻。</string>
-    <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。钉住 DXVK 2.3.1，配合全核翻译。</string>
+    <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。固定渲染管线、吃单核：DXVK 2.3.1（D3D8 走 D8VK，避开 2.4 原生 d3d8 的闪退）、DirectDraw 用 CNC DDraw、锁 30 帧、显存 1GB。还不行就把 Direct3D 换成 WineD3D。</string>
+    <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。DXVK 保持默认 2.4.1，显存压到 1GB 减少加载期被系统回收。</string>
+    <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。钉住 DXVK 2.3.1（Turnip 下才钉，Vortek 旧设备会自动跳过）。</string>
     <string name="game_era_note_modern">赛博朋克 2077 / 黑神话。自动换 VKD3D；手机上还是建议云游戏。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
-    <string name="game_era_tip">提示：默认是「自定义」。点开下拉按年份选一个年代，会自动配好分辨率、Windows 版本、DirectDraw、显存和帧率——红警2、CS 1.6 这类老游戏不用再迁就 Win10。</string>
+    <string name="game_era_tip">提示：默认是「自定义」。点开下拉按年份选一个年代，会自动配好分辨率、Windows 版本、DirectDraw、显存、帧率和 DXVK 版本——红警2、CS 1.6 这类老游戏不用再迁就 Win10。预设不改任何环境变量，跑不动就顺手切回自定义。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：分辨率 %2$s · %3$s</string>
     <string name="game_era_applied">预设已套用：分辨率 %1$s · %2$s</string>

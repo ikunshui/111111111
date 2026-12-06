@@ -105,6 +105,8 @@ public final class GameEraPreset {
         Map<String, String> config = new LinkedHashMap<>();
         switch (normalize(era)) {
             case CLASSIC:
+                // 避开 DXVK 2.4 的原生 d3d8：2.3.1 里没有 d3d8.dll，启动时自动落到 D8VK。
+                config.put("version", TENS_DXVK_VERSION);
                 config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
                 // 红警2 走 DirectDraw，cnc-ddraw 比 Wine 自带 ddraw 稳得多。
                 config.put("ddrawWrapper", "cnc-ddraw");
@@ -143,26 +145,25 @@ public final class GameEraPreset {
     }
 
     /**
-     * 预设会碰到的环境变量全表：用户手动锁定其中任意一个，
-     * 就说明他要自己接管这部分，下拉框必须退回「自定义」。
+     * 预设会碰到的环境变量全表。
+     *
+     * 0.4.1 起预设**不再写任何环境变量**：K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0
+     * 在 SM7250 + Adreno 620 上会让 GTA VC 直接 page fault。环境变量交给设备规则表，
+     * 预设只碰"容器配置"（分辨率 / 系统版本 / 包装器 / 显存 / 帧率 / DXVK 版本）。
      */
     public static String[] controlledKeys() {
-        return new String[]{
-            "MESA_GL_VERSION_OVERRIDE", "MESA_GLSL_VERSION_OVERRIDE", "mesa_glthread",
-            "WINEESYNC", "MESA_SHADER_CACHE_MAX_SIZE", "DXVK_STATE_CACHE",
-            "BOX64_DYNAREC_SAFEFLAGS", "BOX64_DYNAREC_FASTNAN"
-        };
+        return new String[0];
     }
 
     /** 给日志/预览用的一行摘要。 */
     public static String summary(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "古董游戏：30 帧上限、显存 1GB";
+                return "古董游戏：DXVK 2.3.1 + D8VK、30 帧、显存 1GB";
             case RETRO:
-                return "怀旧游戏：着色器状态缓存、显存 1GB";
+                return "怀旧游戏：显存 1GB";
             case TENS:
-                return "十年前：DXVK " + TENS_DXVK_VERSION + " + 状态缓存";
+                return "十年前：DXVK " + TENS_DXVK_VERSION;
             case MODERN:
                 return "现代游戏：VKD3D、全核翻译";
             default:

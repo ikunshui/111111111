@@ -222,7 +222,11 @@ public class ContainerDetailFragment extends Fragment {
         final Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
         sWinVersion.setTag((byte)-1);
         // 年代预设要能改 Windows 版本，所以这里不再延迟到高级页才加载。
-        WinVersions.loadSpinner(container, sWinVersion);
+        // 但只有注册表存在时才读：损坏/缺失的 system.reg 会让 loadSpinner 的后台线程抛异常，
+        // 表现就是"点开某个容器设置直接闪退/打不开"。
+        if (container == null || new File(container.getRootDir(), ".wine/system.reg").isFile()) {
+            WinVersions.loadSpinner(container, sWinVersion);
+        }
         setupGameEra(view, sWinVersion);
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
@@ -275,6 +279,18 @@ public class ContainerDetailFragment extends Fragment {
                     // 编辑已有容器：预设的 env / 驱动配置先合并进"页面上正在编辑的值"，
                     // 用户点保存时和容器一起落盘，审计不额外造备份。
                     if (!gameEra.isEmpty()) {
+                        // 套预设前先留一份 container.json：万一某个组合起不来，用户还能拿它对照/回滚。
+                        try {
+                            File configFile = container.getConfigFile();
+                            if (configFile != null && configFile.isFile()) {
+                                FileUtils.copy(configFile,
+                                    new File(configFile.getParentFile(), "container.json.era-backup"));
+                            }
+                        }
+                        catch (Exception e) {
+                            Log.w(TAG_DEVICE_PROFILE, "cannot back up container.json before era preset", e);
+                        }
+
                         JSONObject eraData = new JSONObject();
                         eraData.put("graphicsDriver", graphicsDriver);
                         eraData.put("graphicsDriverConfig", graphicsDriverConfig);

@@ -9,6 +9,7 @@ import com.winlator.core.DefaultVersion;
 import com.winlator.core.KeyValueSet;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
@@ -96,9 +97,16 @@ public final class ContainerProfileHelper {
             Map<String, String> eraConfig = GameEraPreset.dxwrapperConfig(normalized);
             if (!eraConfig.isEmpty()) {
                 KeyValueSet config = new KeyValueSet(data.optString("dxwrapperConfig", ""));
+                String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
+                boolean turnip = drivers.length > 0 && GraphicsDrivers.TURNIP.equals(drivers[0].trim());
                 boolean changed = false;
                 for (Map.Entry<String, String> entry : eraConfig.entrySet()) {
                     if (!config.get(entry.getKey()).isEmpty()) continue;
+                    // DXVK 2.3.1 需要 Vulkan 1.3：Vortek 在旧设备上只有 1.1，钉版本会直接起不来。
+                    if ("version".equals(entry.getKey()) && !turnip) {
+                        Log.i(TAG, "era " + normalized + ": skip DXVK pin, Vulkan driver is not Turnip");
+                        continue;
+                    }
                     config.put(entry.getKey(), entry.getValue());
                     changed = true;
                 }
@@ -106,6 +114,21 @@ public final class ContainerProfileHelper {
             }
 
             applyTurnipConfig(data, GameEraPreset.turnipConfig(normalized));
+
+            // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
+            // 只影响日志，不影响渲染；容器自己设过就不动。
+            com.winlator.core.EnvVars vars =
+                new com.winlator.core.EnvVars(data.optString("envVars", Container.DEFAULT_ENV_VARS));
+            if (!vars.has("DXVK_LOG_LEVEL")) {
+                vars.put("DXVK_LOG_LEVEL", "warn");
+                data.put("envVars", vars.toString());
+            }
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "era applied: era=" + normalized
+                + " summary=" + GameEraPreset.summary(normalized)
+                + " screen=" + data.optString("screenSize", "")
+                + " dxwrapper=" + data.optString("dxwrapper", "")
+                + " dxwrapperConfig=" + data.optString("dxwrapperConfig", "")
+                + " graphicsDriverConfig=" + data.optString("graphicsDriverConfig", ""));
         }
         catch (JSONException e) {
             Log.w(TAG, "cannot write era preset to container data", e);

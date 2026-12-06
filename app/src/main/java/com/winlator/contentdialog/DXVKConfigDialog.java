@@ -73,7 +73,8 @@ public class DXVKConfigDialog extends ContentDialog {
     public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
         if (config.get("version").contains("async")) envVars.put("DXVK_ASYNC", "1");
         envVars.put("DXVK_STATE_CACHE_PATH", RootFS.getDosUserCachePath());
-        envVars.put("DXVK_LOG_LEVEL", "none");
+        // 容器自己指定了级别就不要再盖掉：年代预设会写 warn 方便排查闪退。
+        if (!envVars.has("DXVK_LOG_LEVEL")) envVars.put("DXVK_LOG_LEVEL", "none");
 
         File rootDir = RootFS.find(context).getRootDir();
         File dxvkConfigFile = new File(rootDir, RootFS.USER_CONFIG_PATH+"/dxvk.conf");

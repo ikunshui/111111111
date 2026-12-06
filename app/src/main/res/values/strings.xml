@@ -393,12 +393,12 @@
     <string name="era_entry_modern">Modern · DX12/Vulkan (2017+)</string>
     <string name="era_entry_custom">Custom</string>
     <string name="game_era_note_custom">Custom: no preset, everything follows the device rules and your own settings.</string>
-    <string name="game_era_note_classic">GTA Vice City / CS 1.6 / Red Alert 2. Fixed-function, single-core bound: 30 fps cap, 1 GB video memory, conservative Zink/Turnip settings. If it still hangs on loading, switch Direct3D to WineD3D or D7VK.</string>
-    <string name="game_era_note_retro">GTA San Andreas / WoW 3.3.5. Shader state cache on, first-compile stutter much lower.</string>
-    <string name="game_era_note_tens">GTA V / Skyrim / The Witcher 3. Pinned to DXVK 2.3.1 with full-core translation.</string>
+    <string name="game_era_note_classic">GTA Vice City / CS 1.6 / Red Alert 2. Fixed-function, single-core bound: DXVK 2.3.1 (D3D8 goes through D8VK, avoiding the 2.4 native d3d8 crashes), CNC DDraw for DirectDraw, 30 fps cap, 1 GB video memory. If it still fails, switch Direct3D to WineD3D.</string>
+    <string name="game_era_note_retro">GTA San Andreas / WoW 3.3.5. Keeps the default DXVK 2.4.1, caps video memory at 1 GB so it is not reclaimed while loading.</string>
+    <string name="game_era_note_tens">GTA V / Skyrim / The Witcher 3. Pinned to DXVK 2.3.1 (only on Turnip; old Vortek devices skip the pin).</string>
     <string name="game_era_note_modern">Cyberpunk 2077 / Black Myth. Switches to VKD3D; cloud streaming is still the realistic option on phones.</string>
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>
-    <string name="game_era_tip">Tip: it starts on Custom. Pick an era from the dropdown and it fills in resolution, Windows version, DirectDraw, video memory and frame rate for you — old titles like Red Alert 2 no longer have to pretend to be Windows 10.</string>
+    <string name="game_era_tip">Tip: it starts on Custom. Pick an era from the dropdown and it fills in resolution, Windows version, DirectDraw, video memory, frame rate and DXVK version for you — old titles like Red Alert 2 no longer have to pretend to be Windows 10. Presets never touch environment variables; if something breaks, just switch back to Custom.</string>
     <string name="game_era_tip_ok">Got it</string>
     <string name="game_era_note_with_summary">%1$s\nApplies: %2$s · %3$s</string>
     <string name="game_era_applied">Preset applied: %1$s · %2$s</string>

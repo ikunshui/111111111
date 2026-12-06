@@ -446,74 +446,57 @@ public final class DeviceProfileSelfTest {
 
     // ---- 游戏年代预设 ----
 
+    /**
+     * 0.4.1 起 presets 只写容器配置，不再往 rules 里塞 env：
+     * K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 在 SM7250 上让 GTA VC 直接 page fault。
+     */
     private static void runGameEraTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver) {
+        for (Rule rule : ruleSet.rules()) {
+            check("T69 ruleset has no era env rule: " + rule.id(), !rule.id().startsWith("era."));
+        }
+
         DeviceFingerprint device = fingerprint("620");
         Map<String, String> classicFacts = new LinkedHashMap<>(driver);
         classicFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.CLASSIC);
         OptimizationPlan classic = matcher.resolve(device, classicFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T70 era dx8 -> no dead frame-rate env (cap lives in dxvk.conf)",
-            !hasKey(classic, "DXVK_FRAME_RATE"));
-        check("T70b era dx8 -> GL 4.5 overrides", hasAction(classic, "MESA_GL_VERSION_OVERRIDE", "4.5")
-            && hasAction(classic, "MESA_GLSL_VERSION_OVERRIDE", "450"));
-        check("T70c era dx8 -> glthread off / esync off", hasAction(classic, "mesa_glthread", "false")
-            && hasAction(classic, "WINEESYNC", "0"));
-        check("T70d era dx8 -> box64 compat flags", hasAction(classic, "BOX64_DYNAREC_SAFEFLAGS", "1")
-            && hasAction(classic, "BOX64_DYNAREC_FASTNAN", "0"));
-        check("T70e era dx8 -> load-hang warning", warningAction(classic) != null
-            && warningAction(classic).key().equals("era_dx8"));
-        check("T70f era dx8 -> shader state cache on", hasAction(classic, "DXVK_STATE_CACHE", "1"));
+        check("T70 era never injects GL version overrides", !hasKey(classic, "MESA_GL_VERSION_OVERRIDE")
+            && !hasKey(classic, "MESA_GLSL_VERSION_OVERRIDE"));
+        check("T70b era never disables esync", !hasKey(classic, "WINEESYNC"));
+        check("T70c era never touches glthread", !hasKey(classic, "mesa_glthread"));
+        check("T70d device rules still apply with an era selected",
+            hasAction(classic, "TU_DEBUG", "noconform"));
 
-        Map<String, String> retroFacts = new LinkedHashMap<>(driver);
-        retroFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.RETRO);
-        OptimizationPlan retro = matcher.resolve(device, retroFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T71 era dx9 -> shader state cache on", hasAction(retro, "DXVK_STATE_CACHE", "1"));
-        check("T71b era dx9 -> no 30 fps cap", !hasKey(retro, "DXVK_FRAME_RATE"));
-        check("T71c era dx9 -> no dx8 warning", warningAction(retro) == null);
+        Map<String, String> customFacts = new LinkedHashMap<>(driver);
+        OptimizationPlan custom = matcher.resolve(device, customFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T74 custom keeps the same device rules", custom.actionsJoined().equals(classic.actionsJoined()));
 
-        Map<String, String> tensFacts = new LinkedHashMap<>(driver);
-        tensFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.TENS);
-        OptimizationPlan tens = matcher.resolve(device, tensFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T72 era dx11 -> state cache on, no frame cap", hasAction(tens, "DXVK_STATE_CACHE", "1")
-            && !hasKey(tens, "DXVK_FRAME_RATE"));
-
-        Map<String, String> modernFacts = new LinkedHashMap<>(driver);
-        modernFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.MODERN);
-        OptimizationPlan modern = matcher.resolve(device, modernFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T73 era dx12 -> vkd3d warning", warningAction(modern) != null
-            && warningAction(modern).key().equals("era_dx12"));
-
-        // 自定义：不放事实时 era.* 规则必须整组跳过，不能悄悄生效
-        OptimizationPlan custom = matcher.resolve(device, driver, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T74 custom keeps no era env", !hasKey(custom, "DXVK_FRAME_RATE")
-            && !hasKey(custom, "MESA_GL_VERSION_OVERRIDE") && !hasKey(custom, "DXVK_STATE_CACHE"));
-
-        // GameEraPreset 本身：容器级配置
-        check("T75 classic preset caps 30 fps in dxvk.conf",
-            "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("framerate")));
-        check("T75b classic/retro pin 1GB video memory, other eras leave it alone",
-            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty()
-            && GameEraPreset.turnipConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75c modern switches to VKD3D, others keep DXVK",
-            "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
-            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty());
-        check("T75d 2011-2016 pins DXVK 2.3.1",
-            GameEraPreset.TENS_DXVK_VERSION.equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).get("version")));
-        boolean coversFrameRate = false;
-        for (String key : GameEraPreset.controlledKeys()) if (key.equals("DXVK_STATE_CACHE")) coversFrameRate = true;
-        check("T75f controlled keys cover the env the presets write", coversFrameRate
-            && GameEraPreset.controlledKeys().length >= 8);
-        check("T76 classic runs on XP at 800x600 with cnc-ddraw + 30fps",
-            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
-            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC))
+        // 容器级配置：这些才是年代预设真正写进去的东西
+        check("T75 classic pins DXVK 2.3.1 (no native d3d8) + cnc-ddraw + 30fps + 1GB",
+            GameEraPreset.TENS_DXVK_VERSION.equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("version"))
             && "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("ddrawWrapper"))
             && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("framerate"))
             && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory")));
-        check("T76b retro sets 1024x768 + DXVK memory cap",
+        check("T75b retro only caps video memory",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).size() == 1);
+        check("T75c classic/retro pin 1GB on Turnip too",
+            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
+            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty());
+        check("T75d modern switches to VKD3D, others keep DXVK",
+            "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
+            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty());
+        check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
+            && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
+            && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
+        check("T75f presets control no env keys at all", GameEraPreset.controlledKeys().length == 0);
+
+        check("T76 classic runs on XP at 800x600",
+            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
+            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC)));
+        check("T76b retro sets 1024x768 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.RETRO))
-            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory")));
+            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO)));
         check("T76c tens uses Win7 1280x720 and pins DXVK 2.3.1",
             "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
             && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS))
@@ -521,9 +504,6 @@ public final class DeviceProfileSelfTest {
         check("T76d modern keeps Win10 and no dxvk-only config",
             "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
-            && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
-            && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
     }
 
     private static void runCpuTopologyTests(File temp) throws Exception {
