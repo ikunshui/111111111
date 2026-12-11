@@ -10,6 +10,8 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
         with:
+          # 强制拉 main：防止构建到旧提交
+          ref: main
           submodules: true
           fetch-depth: 0
 
@@ -55,6 +57,16 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Print version that will be built
+        run: |
+          echo "== app/build.gradle version =="
+          grep -n "versionCode\|versionName" app/build.gradle
+          echo "== commit =="
+          git log --oneline -1
+
+      - name: Clean previous build
+        run: ./gradlew clean --no-daemon
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug -I init.gradle --no-daemon

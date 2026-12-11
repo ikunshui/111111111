@@ -10,6 +10,8 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
         with:
+          # 强制拉 main：默认分支/缓存导致打包出旧版本时，这一行是唯一的保险
+          ref: main
           submodules: true
           fetch-depth: 0
 
@@ -29,7 +31,7 @@ jobs:
         run: |
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
-      
+
       - name: Generate clean local.properties
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
@@ -37,6 +39,16 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Print version that will be built
+        run: |
+          echo "== app/build.gradle version =="
+          grep -n "versionCode\|versionName" app/build.gradle
+          echo "== commit =="
+          git log --oneline -1
+
+      - name: Clean previous build
+        run: ./gradlew clean --no-daemon
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace --info
