@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import com.winlator.container.Container;
+import com.winlator.container.DXWrappers;
 import com.winlator.container.GraphicsDrivers;
 import com.winlator.core.DefaultVersion;
 import com.winlator.core.KeyValueSet;
@@ -11,6 +12,7 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.EraConfigText;
 import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
@@ -21,6 +23,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,16 +70,23 @@ public final class ContainerProfileHelper {
         return facts;
     }
 
+    public static void applyEra(JSONObject data, String era) {
+        applyEra(data, era, true);
+    }
+
     /**
      * 游戏年代预设落地：只处理规则表写不了的容器级配置。
      *
-     * - dxwrapper / dxwrapperConfig：VKD3D、帧率上限、DXVK 版本；
-     * - graphicsDriverConfig：Turnip 最大显存（老游戏"DXVK 卡加载"的主要开关）；
-     * - gameEra：写进容器，方便高级页/日志回溯。
+     * - screenSize / winVersion / dxwrapper：分辨率、系统版本、包装器（现代档强制 VKD3D）；
+     * - dxwrapperConfig：DirectDraw 包装器、可选帧率上限、DXVK 显存上限；
+     * - graphicsDriverConfig：Turnip 最大显存（老游戏"DXVK 卡加载"的主要开关）。
      *
-     * 原则和 apply() 一致：用户已经决定的键一律不覆盖。
+     * **预设为主**：用户选了年代就以预设值覆盖容器里的旧值，不再"只填空缺"。
+     * DXVK 版本一律不写：2.4.1 兼容性最好，降级 2.3.1 会让别的游戏花屏/闪退。
+     *
+     * @param lockFrameRate 用户是否勾了"锁 30 帧"（只有古董档有这个开关）
      */
-    public static void applyEra(JSONObject data, String era) {
+    public static void applyEra(JSONObject data, String era, boolean lockFrameRate) {
         if (data == null) return;
         String normalized = GameEraPreset.normalize(era);
         try {
@@ -84,34 +94,15 @@ public final class ContainerProfileHelper {
             if (!GameEraPreset.isPreset(normalized)) return;
 
             String eraScreenSize = GameEraPreset.screenSize(normalized);
-            if (!eraScreenSize.isEmpty() && !data.has("screenSize")) data.put("screenSize", eraScreenSize);
+            if (!eraScreenSize.isEmpty()) data.put("screenSize", eraScreenSize);
 
             String dxwrapper = GameEraPreset.dxwrapper(normalized);
-            if (!dxwrapper.isEmpty()) {
-                String current = data.optString("dxwrapper", "");
-                // DX12 必须 VKD3D（DXVK 不实现 D3D12），这一条压过页面默认值；其它年代只补空缺。
-                boolean forced = GameEraPreset.MODERN.equals(normalized) && !dxwrapper.equals(current);
-                if (current.isEmpty() || forced) data.put("dxwrapper", dxwrapper);
-            }
+            // 现代档必须 VKD3D（DXVK 不实现 D3D12）；其它年代不动用户选的包装器。
+            if (!dxwrapper.isEmpty()) data.put("dxwrapper", dxwrapper);
 
-            Map<String, String> eraConfig = GameEraPreset.dxwrapperConfig(normalized);
-            if (!eraConfig.isEmpty()) {
-                KeyValueSet config = new KeyValueSet(data.optString("dxwrapperConfig", ""));
-                String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
-                boolean turnip = drivers.length > 0 && GraphicsDrivers.TURNIP.equals(drivers[0].trim());
-                boolean changed = false;
-                for (Map.Entry<String, String> entry : eraConfig.entrySet()) {
-                    if (!config.get(entry.getKey()).isEmpty()) continue;
-                    // DXVK 2.3.1 需要 Vulkan 1.3：Vortek 在旧设备上只有 1.1，钉版本会直接起不来。
-                    if ("version".equals(entry.getKey()) && !turnip) {
-                        Log.i(TAG, "era " + normalized + ": skip DXVK pin, Vulkan driver is not Turnip");
-                        continue;
-                    }
-                    config.put(entry.getKey(), entry.getValue());
-                    changed = true;
-                }
-                if (changed) data.put("dxwrapperConfig", config.toString());
-            }
+            // 预设为主：该档拥有的键直接覆盖，历史遗留的 DXVK 2.3.1 也在这里摘掉。
+            data.put("dxwrapperConfig",
+                EraConfigText.applyPreset(data.optString("dxwrapperConfig", ""), normalized, lockFrameRate));
 
             applyTurnipConfig(data, GameEraPreset.turnipConfig(normalized));
 
@@ -136,6 +127,39 @@ public final class ContainerProfileHelper {
     }
 
     /**
+     * 切回「自定义」：把上一档预设写进去的参数清掉、恢复默认。
+     *
+     * - 分辨率回默认、gameEra 清空（Windows 版本由页面/注册表那边一起改）；
+     * - dxwrapperConfig 里该档拥有的键全部移除，历史遗留的 2.3.1 也一并清掉；
+     * - 现代档强制写过的 VKD3D 还原成 DXVK，用户自己选的 WINED3D 不碰。
+     */
+    public static void resetEra(JSONObject data, String previousEra) {
+        if (data == null) return;
+        String previous = GameEraPreset.normalize(previousEra);
+        try {
+            data.put("gameEra", "");
+            if (!GameEraPreset.isPreset(previous)) return;
+
+            data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
+
+            String currentDXWrapper = data.optString("dxwrapper", "");
+            if (GameEraPreset.MODERN.equals(previous) && DXWrappers.VKD3D.equals(currentDXWrapper)) {
+                data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
+            }
+
+            data.put("dxwrapperConfig",
+                EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));
+
+            resetTurnipConfig(data, GameEraPreset.turnipKeys(previous));
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "era reset to custom from=" + previous);
+        }
+        catch (JSONException e) {
+            Log.w(TAG, "cannot reset era preset in container data", e);
+        }
+    }
+
+    /**
      * Turnip 的配置在 graphicsDriverConfig 的第一个 KeyValueSet 里。
      * 只在 Vulkan 驱动确实是 Turnip 时写：Vortek 的配置结构不同，硬塞会污染用户配置。
      */
@@ -143,25 +167,25 @@ public final class ContainerProfileHelper {
         if (eraConfig.isEmpty()) return;
         String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
         if (drivers.length == 0 || !GraphicsDrivers.TURNIP.equals(drivers[0].trim())) return;
+        data.put("graphicsDriverConfig", mergeVulkanConfig(
+            data.optString("graphicsDriverConfig", ""), eraConfig, new String[0]));
+    }
 
-        String rawConfig = data.optString("graphicsDriverConfig", "");
-        String vulkanPart = rawConfig;
-        String openglPart = "";
-        int separator = rawConfig.indexOf('|');
-        if (separator >= 0) {
-            vulkanPart = rawConfig.substring(0, separator);
-            openglPart = rawConfig.substring(separator + 1);
-        }
-        KeyValueSet vulkanConfig = new KeyValueSet(vulkanPart);
-        boolean changed = false;
-        for (Map.Entry<String, String> entry : eraConfig.entrySet()) {
-            if (!vulkanConfig.get(entry.getKey()).isEmpty()) continue;
-            vulkanConfig.put(entry.getKey(), entry.getValue());
-            changed = true;
-        }
-        if (!changed) return;
-        data.put("graphicsDriverConfig", openglPart.isEmpty()
-            ? vulkanConfig.toString() : vulkanConfig.toString() + "|" + openglPart);
+    /** 切回自定义：把预设写过的 Turnip 键从第一段配置里摘掉。 */
+    private static void resetTurnipConfig(JSONObject data, String[] keys) throws JSONException {
+        if (keys.length == 0) return;
+        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
+        if (drivers.length == 0 || !GraphicsDrivers.TURNIP.equals(drivers[0].trim())) return;
+        data.put("graphicsDriverConfig", mergeVulkanConfig(
+            data.optString("graphicsDriverConfig", ""), Collections.emptyMap(), keys));
+    }
+
+    /**
+     * 只改 graphicsDriverConfig 的 Vulkan 段（'|' 前面那段），OpenGL 段原样保留。
+     * values 强制覆盖，removeKeys 移除。
+     */
+    private static String mergeVulkanConfig(String rawConfig, Map<String, String> values, String[] removeKeys) {
+        return EraConfigText.mergeFirstSegment(rawConfig, values, removeKeys);
     }
 
     /**

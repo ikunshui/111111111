@@ -20,6 +20,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -278,7 +279,9 @@ public class ContainerDetailFragment extends Fragment {
                 if (isEditMode()) {
                     // 编辑已有容器：预设的 env / 驱动配置先合并进"页面上正在编辑的值"，
                     // 用户点保存时和容器一起落盘，审计不额外造备份。
-                    if (!gameEra.isEmpty()) {
+                    final String previousEra = container.getGameEra();
+                    final boolean lockFrameRate = isLockFpsChecked(view);
+                    if (!gameEra.isEmpty() || com.winlator.deviceprofile.GameEraPreset.isPreset(previousEra)) {
                         // 套预设前先留一份 container.json：万一某个组合起不来，用户还能拿它对照/回滚。
                         try {
                             File configFile = container.getConfigFile();
@@ -297,12 +300,18 @@ public class ContainerDetailFragment extends Fragment {
                         eraData.put("dxwrapper", dxwrapper);
                         eraData.put("dxwrapperConfig", dxwrapperConfig);
                         eraData.put("envVars", envVars);
-                        ContainerProfileHelper.applyEra(eraData, gameEra);
-                        OptimizationPlan eraPlan = planForNewContainer(context, eraData);
-                        String eraEnv = eraData.optString("envVars", envVars);
-                        envVars = eraUserSelected
-                            ? ContainerProfileHelper.mergePlanEnv(eraEnv, eraPlan)
-                            : ContainerProfileHelper.mergePlanEnvMissing(eraEnv, eraPlan);
+                        if (gameEra.isEmpty()) {
+                            // 从预设切回自定义：只把预设强制写过的参数清掉，env 一律不动。
+                            ContainerProfileHelper.resetEra(eraData, previousEra);
+                        }
+                        else {
+                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate);
+                            OptimizationPlan eraPlan = planForNewContainer(context, eraData);
+                            String eraEnv = eraData.optString("envVars", envVars);
+                            envVars = eraUserSelected
+                                ? ContainerProfileHelper.mergePlanEnv(eraEnv, eraPlan)
+                                : ContainerProfileHelper.mergePlanEnvMissing(eraEnv, eraPlan);
+                        }
                         graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
                         dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
                         dxwrapper = eraData.optString("dxwrapper", dxwrapper);
@@ -359,8 +368,8 @@ public class ContainerDetailFragment extends Fragment {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
                     }
 
-                    // 年代预设：补包装器/帧率/显存/env，用户已填的项不动。
-                    if (!gameEra.isEmpty()) ContainerProfileHelper.applyEra(data, gameEra);
+                    // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
+                    if (!gameEra.isEmpty()) ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view));
                     createContainerWithDeviceProfile(data);
                 }
             }
@@ -572,12 +581,16 @@ public class ContainerDetailFragment extends Fragment {
         // 否则会把用户已有的分辨率/Windows 版本覆盖成预设值。
         final int initialIndex = indexOfEra(initial);
         final boolean[] initialCallbackHandled = {false};
+        // 编辑已有容器时，锁帧开关的真实状态看容器里已经写下的 30，而不是无脑勾上。
+        final boolean storedLockFps = !isEditMode() || "30".equals(
+            new KeyValueSet(isEditMode() ? container.getDXWrapperConfig() : "").get("framerate"));
         sGameEra.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View selectedView, int position, long id) {
                 if (!initialCallbackHandled[0] && position == initialIndex) {
                     initialCallbackHandled[0] = true;
                     updateEraNote(view, ERA_VALUES[position]);
+                    syncLockFpsCheckBox(view, ERA_VALUES[position], storedLockFps);
                     return;
                 }
                 initialCallbackHandled[0] = true;
@@ -622,10 +635,37 @@ public class ContainerDetailFragment extends Fragment {
     private void applyEraToDetailUi(final View view, final Spinner sWinVersion, String era, boolean prefillControls) {
         final String normalized = com.winlator.deviceprofile.GameEraPreset.normalize(era);
         updateEraNote(view, normalized);
-        if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized) || !prefillControls) return;
+        if (!prefillControls) return;
+
+        if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized)) {
+            // 切回自定义：预设强制改过的参数在这里一次性还原，用户看到的立刻回到默认。
+            setScreenSize(view, com.winlator.container.Container.DEFAULT_SCREEN_SIZE);
+            selectWinVersionWhenReady(sWinVersion,
+                com.winlator.win32.WinVersions.DEFAULT_VERSION, 20);
+            syncLockFpsCheckBox(view, normalized, false);
+            return;
+        }
+
         setScreenSize(view, com.winlator.deviceprofile.GameEraPreset.screenSize(normalized));
         selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
+        // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
+        syncLockFpsCheckBox(view, normalized, true);
         applyEraEnvToEnvTab(normalized);
+    }
+
+    /** 锁帧开关只属于古董档；默认勾上，但状态由用户决定。 */
+    private static void syncLockFpsCheckBox(View view, String era, boolean checked) {
+        CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
+        if (checkBox == null) return;
+        boolean classic = com.winlator.deviceprofile.GameEraPreset.CLASSIC.equals(
+            com.winlator.deviceprofile.GameEraPreset.normalize(era));
+        checkBox.setVisibility(classic ? View.VISIBLE : View.GONE);
+        if (classic) checkBox.setChecked(checked);
+    }
+
+    private boolean isLockFpsChecked(View view) {
+        CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
+        return checkBox != null && checkBox.getVisibility() == View.VISIBLE && checkBox.isChecked();
     }
 
     /**

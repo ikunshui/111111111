@@ -216,9 +216,16 @@ public class ContainerQuickSetupFragment extends Fragment {
         final Spinner spinner = view.findViewById(R.id.SGameEra);
         spinner.setSelection(ERA_CUSTOM_INDEX, false);
         updateEraNote(ERA_VALUES[spinner.getSelectedItemPosition()]);
+        // Spinner 挂监听后会补发一次"当前项"，那次不能当成用户切换，否则会把页面刚加载的参数重置一遍。
+        final boolean[] initialCallbackHandled = {false};
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View selectedView, int position, long id) {
+                if (!initialCallbackHandled[0]) {
+                    initialCallbackHandled[0] = true;
+                    updateEraNote(ERA_VALUES[position]);
+                    return;
+                }
                 applyEraToUi(ERA_VALUES[position]);
                 updateEraNote(ERA_VALUES[position]);
                 refreshPlanForEra(ERA_VALUES[position]);
@@ -297,10 +304,37 @@ public class ContainerQuickSetupFragment extends Fragment {
     private void applyEraToUi(String era) {
         if (view == null) return;
         String normalized = GameEraPreset.normalize(era);
-        if (!GameEraPreset.isPreset(normalized)) return;
+
+        if (!GameEraPreset.isPreset(normalized)) {
+            // 切回自定义：预设强制改过的分辨率 / Windows 版本当场还原。
+            ContainerDetailFragment.setScreenSize(view, Container.DEFAULT_SCREEN_SIZE);
+            ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
+                WinVersions.DEFAULT_VERSION);
+            syncLockFpsCheckBox(normalized, false);
+            return;
+        }
+
         ContainerDetailFragment.setScreenSize(view, GameEraPreset.screenSize(normalized));
         ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
             GameEraPreset.winVersion(normalized));
+        // 锁帧开关只在古董档出现，选了就默认勾上，用户可随时取消。
+        syncLockFpsCheckBox(normalized, true);
+    }
+
+    /** 锁帧开关只属于古董档；预设只负责默认勾上，写不写 30 由用户决定。 */
+    private void syncLockFpsCheckBox(String era, boolean checked) {
+        if (view == null) return;
+        CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
+        if (checkBox == null) return;
+        boolean classic = GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(era));
+        checkBox.setVisibility(classic ? View.VISIBLE : View.GONE);
+        if (classic) checkBox.setChecked(checked);
+    }
+
+    private boolean isLockFpsChecked() {
+        if (view == null) return false;
+        CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
+        return checkBox != null && checkBox.getVisibility() == View.VISIBLE && checkBox.isChecked();
     }
 
     /**
@@ -533,8 +567,9 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
             data.put("drives", getDrives(view));
-            // 先套年代预设（包装器/帧率/显存），再让设备规则补 env，两边看到的才是同一份结果。
-            ContainerProfileHelper.applyEra(data, selectedEra());
+            // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
+            // 再让设备规则补 env，两边看到的才是同一份结果。
+            ContainerProfileHelper.applyEra(data, selectedEra(), isLockFpsChecked());
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);
             ContainerProfileHelper.apply(context, data, resolved);

@@ -85,6 +85,15 @@
             android:textColor="?attr/colorPrimaryText"
             android:text="@string/game_era_note_custom" />
 
+        <!-- 只有古董档用得上：预设只负责默认勾上，锁不锁由用户决定 -->
+        <CheckBox
+            android:id="@+id/CBGameEraLockFps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:visibility="gone"
+            android:text="@string/game_era_lock_fps" />
+
         <!-- 一次性提示气泡：告诉用户"自定义"可以换成具体年代 -->
         <LinearLayout
             android:id="@+id/LLGameEraTip"

@@ -8,9 +8,14 @@ import java.util.Map;
 /**
  * 游戏年代预设：把"这个年代的游戏在手机上要怎么跑"翻译成容器级配置。
  *
- * 只负责规则表表达不了的部分（Direct3D 包装器 / 帧率上限 / DXVK 版本 / 最大显存），
- * 环境变量交给 assets/deviceprofile/rules.json 里 game.era 那几条规则，
- * 这样"页面上写的"和"启动时真正生效的"仍然是同一条链路。
+ * 只负责规则表表达不了的部分（Direct3D 包装器 / 帧率上限 / DirectDraw / 最大显存），
+ * 环境变量交给 assets/deviceprofile/rules.json 里的设备规则，预设本身不碰 env。
+ *
+ * 三条铁律（0.5.0 起）：
+ * 1. **不动 DXVK 版本**：DXVK 2.4.1 兼容性最好，无脑降 2.3.1 会让别的游戏花屏/闪退；
+ *    只有「现代」档会强制换 VKD3D，因为 DXVK 根本不实现 D3D12。
+ * 2. **锁帧是用户的选择**：预设只负责把勾选框默认勾上，勾不勾由用户在 UI 决定。
+ * 3. **选了预设就以预设为主**：这些键直接覆盖容器里的旧值，不再"只填空缺"。
  *
  * 数据来源：用户 OPPO K9（Snapdragon 768G）容器 2 的实测配置，其它设备可能要按年代微调，
  * 所以这里的数值都留成常量，方便按机型覆盖。
@@ -32,7 +37,7 @@ public final class GameEraPreset {
     /** 下拉框里的预设顺序，与值为空的自定义项分开维护。 */
     public static final String[] IDS = {CLASSIC, RETRO, TENS, MODERN};
 
-    /** 古董游戏默认锁 30 帧：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
+    /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
 
     /**
@@ -42,10 +47,16 @@ public final class GameEraPreset {
     public static final int COMPAT_MAX_DEVICE_MEMORY_MB = 1024;
 
     /**
-     * 十年前这一档钉住 DXVK 2.3.1：2.4 起部分老 DX11 游戏出现着色器编译卡死。
-     * 必须与 DefaultVersion.DXVK_231 一致（本类纯 Java，自检不能引用 android 依赖，所以不直接引用）。
+     * 旧版本（11.3.x）往 dxwrapperConfig 里钉过的 DXVK 版本。
+     * 现在只用于"把历史遗留的降级清掉"，不再写入：
+     * 老容器升级后一进设置页套预设，就会把这条 2.3.1 恢复成默认 2.4.1。
      */
-    public static final String TENS_DXVK_VERSION = "2.3.1";
+    public static final String LEGACY_PINNED_DXVK_VERSION = "2.3.1";
+
+    /** 预设会写入 dxwrapperConfig 的全部键（切回自定义时按这些键清理）。 */
+    private static final String[] DXVK_KEYS = {"framerate", "ddrawWrapper", "maxDeviceMemory"};
+    /** 预设会写入 Turnip graphicsDriverConfig 的键。 */
+    private static final String[] TURNIP_KEYS = {"maxDeviceMemory"};
 
     private GameEraPreset() {}
 
@@ -61,8 +72,40 @@ public final class GameEraPreset {
         return !normalize(era).equals(CUSTOM);
     }
 
+    /** 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键。 */
+    public static String[] dxwrapperKeys(String era) {
+        switch (normalize(era)) {
+            case CLASSIC:
+                return new String[]{"framerate", "ddrawWrapper", "maxDeviceMemory"};
+            case RETRO:
+                return new String[]{"maxDeviceMemory"};
+            default:
+                return new String[0];
+        }
+    }
+
+    /** 这一档拥有的 Turnip 配置键。 */
+    public static String[] turnipKeys(String era) {
+        switch (normalize(era)) {
+            case CLASSIC:
+            case RETRO:
+                return new String[]{"maxDeviceMemory"};
+            default:
+                return new String[0];
+        }
+    }
+
+    /** 清场用的全量键表：切回自定义时要把预设可能写过的键都收干净。 */
+    public static String[] allDxwrapperKeys() {
+        return DXVK_KEYS.clone();
+    }
+
+    public static String[] allTurnipKeys() {
+        return TURNIP_KEYS.clone();
+    }
+
     /**
-     * 预设要换掉的 Direct3D 包装器；空字符串表示保持容器默认（DXVK）。
+     * 预设要换掉的 Direct3D 包装器；空字符串表示保持容器当前选择。
      * 只有 DX12 时代必须换 VKD3D —— DXVK 根本不实现 D3D12。
      */
     public static String dxwrapper(String era) {
@@ -100,25 +143,30 @@ public final class GameEraPreset {
         }
     }
 
-    /** 写进 dxwrapperConfig 的键值；只填用户没填过的键。 */
     public static Map<String, String> dxwrapperConfig(String era) {
+        return dxwrapperConfig(era, true);
+    }
+
+    /**
+     * 写进 dxwrapperConfig 的键值。调用方按"预设为主"直接覆盖，不再只填空缺。
+     *
+     * @param lockFrameRate 用户是否勾了"锁 30 帧"；只有勾了才写 framerate。
+     *                      DXVK 版本一律不写（2.4.1 兼容性更好）。
+     */
+    public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
         Map<String, String> config = new LinkedHashMap<>();
         switch (normalize(era)) {
             case CLASSIC:
-                // 避开 DXVK 2.4 的原生 d3d8：2.3.1 里没有 d3d8.dll，启动时自动落到 D8VK。
-                config.put("version", TENS_DXVK_VERSION);
-                config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
                 // 红警2 走 DirectDraw，cnc-ddraw 比 Wine 自带 ddraw 稳得多。
                 config.put("ddrawWrapper", "cnc-ddraw");
                 config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
+                if (lockFrameRate) config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
                 break;
             case RETRO:
                 config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
                 break;
-            case TENS:
-                config.put("version", TENS_DXVK_VERSION);
-                break;
             default:
+                // 十年前 / 现代：DXVK 版本和帧率都不碰，交给用户和 DXVK 默认值。
                 break;
         }
         return Collections.unmodifiableMap(config);
@@ -145,11 +193,9 @@ public final class GameEraPreset {
     }
 
     /**
-     * 预设会碰到的环境变量全表。
-     *
-     * 0.4.1 起预设**不再写任何环境变量**：K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0
-     * 在 SM7250 + Adreno 620 上会让 GTA VC 直接 page fault。环境变量交给设备规则表，
-     * 预设只碰"容器配置"（分辨率 / 系统版本 / 包装器 / 显存 / 帧率 / DXVK 版本）。
+     * 预设会碰到的环境变量：**一个都没有**。
+     * 0.4.1 起 K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 在 SM7250 上会让 GTA VC page fault，
+     * 环境变量全部交给设备规则表，预设只碰容器配置。
      */
     public static String[] controlledKeys() {
         return new String[0];
@@ -159,13 +205,13 @@ public final class GameEraPreset {
     public static String summary(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "古董游戏：DXVK 2.3.1 + D8VK、30 帧、显存 1GB";
+                return "古董游戏：CNC DDraw、显存 1GB、锁帧可选（不动 DXVK 版本）";
             case RETRO:
                 return "怀旧游戏：显存 1GB";
             case TENS:
-                return "十年前：DXVK " + TENS_DXVK_VERSION;
+                return "十年前：分辨率/系统版本（DXVK 版本保持默认）";
             case MODERN:
-                return "现代游戏：VKD3D、全核翻译";
+                return "现代游戏：VKD3D";
             default:
                 return "自定义：不套预设";
         }

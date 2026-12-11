@@ -46,6 +46,15 @@
                 android:layout_marginBottom="8dp"
                 android:text="@string/game_era_note_custom" />
 
+            <!-- 只有古董档用得上：预设只负责默认勾上，锁不锁由用户决定 -->
+            <CheckBox
+                android:id="@+id/CBGameEraLockFps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:visibility="gone"
+                android:text="@string/game_era_lock_fps" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
