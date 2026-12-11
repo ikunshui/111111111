@@ -40,18 +40,19 @@ public final class GameEraPreset {
     /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
 
-    /**
-     * 老游戏"DXVK 卡加载"的显存上限。K9 上实测 1GB 完全不卡；
-     * 其它设备（8GB 内存以下、或 Adreno 6xx）可能需要降到 512。
+    /*
+     * 11.4.1 起预设不再限制显存，也不再挂 cnc-ddraw：
+     * 实机上 GTA VC 挂着 cnc-ddraw + 1024MB 显存上限直接黑屏闪退，
+     * 这几项"优化"在老的 D3D8 游戏上弊大于利，全部删除。
+     *
+     * 下面三条只用于清理旧版本写进容器的遗留值（升级后自动恢复），不再写入。
      */
-    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = 1024;
-
-    /**
-     * 旧版本（11.3.x）往 dxwrapperConfig 里钉过的 DXVK 版本。
-     * 现在只用于"把历史遗留的降级清掉"，不再写入：
-     * 老容器升级后一进设置页套预设，就会把这条 2.3.1 恢复成默认 2.4.1。
-     */
+    /** 旧版本钉过的 DXVK 版本。 */
     public static final String LEGACY_PINNED_DXVK_VERSION = "2.3.1";
+    /** 旧版本强加过的显存上限。 */
+    public static final String LEGACY_MAX_DEVICE_MEMORY_MB = "1024";
+    /** 旧版本强挂的 DirectDraw 包装器。 */
+    public static final String LEGACY_DDRAW_WRAPPER = "cnc-ddraw";
 
     /** 预设会写入 dxwrapperConfig 的全部键（切回自定义时按这些键清理）。 */
     private static final String[] DXVK_KEYS = {"framerate", "ddrawWrapper", "maxDeviceMemory"};
@@ -72,36 +73,14 @@ public final class GameEraPreset {
         return !normalize(era).equals(CUSTOM);
     }
 
-    /** 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键。 */
+    /** 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键。只剩古董档的可选锁帧。 */
     public static String[] dxwrapperKeys(String era) {
-        switch (normalize(era)) {
-            case CLASSIC:
-                return new String[]{"framerate", "ddrawWrapper", "maxDeviceMemory"};
-            case RETRO:
-                return new String[]{"maxDeviceMemory"};
-            default:
-                return new String[0];
-        }
+        return normalize(era).equals(CLASSIC) ? new String[]{"framerate"} : new String[0];
     }
 
-    /** 这一档拥有的 Turnip 配置键。 */
+    /** 这一档拥有的 Turnip 配置键：预设不再限制显存，一个都没有。 */
     public static String[] turnipKeys(String era) {
-        switch (normalize(era)) {
-            case CLASSIC:
-            case RETRO:
-                return new String[]{"maxDeviceMemory"};
-            default:
-                return new String[0];
-        }
-    }
-
-    /** 清场用的全量键表：切回自定义时要把预设可能写过的键都收干净。 */
-    public static String[] allDxwrapperKeys() {
-        return DXVK_KEYS.clone();
-    }
-
-    public static String[] allTurnipKeys() {
-        return TURNIP_KEYS.clone();
+        return new String[0];
     }
 
     /**
@@ -129,11 +108,14 @@ public final class GameEraPreset {
         }
     }
 
-    /** 这一档默认的容器分辨率；古董游戏用 800x600，老游戏不认宽屏。 */
+    /**
+     * 这一档默认的容器分辨率。
+     * 古董档返回空串：GTA VC 这类游戏用 800x600 反而会黑屏，分辨率交给用户自己选。
+     */
     public static String screenSize(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "800x600";
+                return "";
             case RETRO:
                 return "1024x768";
             case TENS:
@@ -155,19 +137,9 @@ public final class GameEraPreset {
      */
     public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
         Map<String, String> config = new LinkedHashMap<>();
-        switch (normalize(era)) {
-            case CLASSIC:
-                // 红警2 走 DirectDraw，cnc-ddraw 比 Wine 自带 ddraw 稳得多。
-                config.put("ddrawWrapper", "cnc-ddraw");
-                config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
-                if (lockFrameRate) config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
-                break;
-            case RETRO:
-                config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
-                break;
-            default:
-                // 十年前 / 现代：DXVK 版本和帧率都不碰，交给用户和 DXVK 默认值。
-                break;
+        // 只剩古董档的可选锁帧；显存、DDraw、DXVK 版本一律不碰。
+        if (normalize(era).equals(CLASSIC) && lockFrameRate) {
+            config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
         }
         return Collections.unmodifiableMap(config);
     }
@@ -175,21 +147,13 @@ public final class GameEraPreset {
     /**
      * 要写进 Turnip 驱动配置（graphicsDriverConfig 第一段）的键值。
      *
-     * - maxDeviceMemory：老游戏贴图小，显存分配激进反而容易在加载阶段被回收，压到 1GB；
+     * - 不再写任何显存上限：强制 1GB 会让老游戏分配失败；
      * - 呈现模式（presentMode）故意不动：它由 TurnipConfigDialog 统一管理，
      *   预设再写一遍会和用户手改的配置打架。
      */
     public static Map<String, String> turnipConfig(String era) {
-        Map<String, String> config = new LinkedHashMap<>();
-        switch (normalize(era)) {
-            case CLASSIC:
-            case RETRO:
-                config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
-                break;
-            default:
-                break;
-        }
-        return Collections.unmodifiableMap(config);
+        // 不再写 TU_OVERRIDE_HEAP_SIZE：强制 1GB 显存在老游戏上会导致分配失败闪退。
+        return Collections.emptyMap();
     }
 
     /**
@@ -205,9 +169,9 @@ public final class GameEraPreset {
     public static String summary(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "古董游戏：CNC DDraw、显存 1GB、锁帧可选（不动 DXVK 版本）";
+                return "古董游戏：Windows XP（可选锁 30 帧，其余不动）";
             case RETRO:
-                return "怀旧游戏：显存 1GB";
+                return "怀旧游戏：分辨率/系统版本（其余不动）";
             case TENS:
                 return "十年前：分辨率/系统版本（DXVK 版本保持默认）";
             case MODERN:

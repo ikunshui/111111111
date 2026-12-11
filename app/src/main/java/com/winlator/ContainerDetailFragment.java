@@ -229,6 +229,7 @@ public class ContainerDetailFragment extends Fragment {
             WinVersions.loadSpinner(container, sWinVersion);
         }
         setupGameEra(view, sWinVersion);
+        setupD8VKToggle(view);
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         Box64PresetManager.loadSpinner(sBox64Preset, isEditMode() ? container.getBox64Preset() : preferences.getString("box64_preset", Box64Preset.DEFAULT));
@@ -318,6 +319,8 @@ public class ContainerDetailFragment extends Fragment {
                     }
 
                     container.setGameEra(gameEra);
+                    CheckBox cbD8VK = view.findViewById(R.id.CBD8VK);
+                    if (cbD8VK != null) container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
                     container.setName(name);
                     container.setScreenSize(screenSize);
                     container.setEnvVars(envVars);
@@ -614,6 +617,18 @@ public class ContainerDetailFragment extends Fragment {
         }
     }
 
+    /** D8VK 开关：只在编辑已有容器时显示，新建容器走默认（开）。 */
+    private void setupD8VKToggle(View view) {
+        CheckBox checkBox = view.findViewById(R.id.CBD8VK);
+        if (checkBox == null) return;
+        if (!isEditMode() || container == null) {
+            checkBox.setVisibility(View.GONE);
+            return;
+        }
+        checkBox.setVisibility(View.VISIBLE);
+        checkBox.setChecked(!"0".equals(container.getExtra("d8vk", "1")));
+    }
+
     private static int indexOfEra(String era) {
         for (int i = 0; i < ERA_VALUES.length; i++) if (ERA_VALUES[i].equals(era)) return i;
         return ERA_CUSTOM_INDEX;
@@ -646,7 +661,9 @@ public class ContainerDetailFragment extends Fragment {
             return;
         }
 
-        setScreenSize(view, com.winlator.deviceprofile.GameEraPreset.screenSize(normalized));
+        // 古董档不再强设分辨率：空串表示"保持用户当前选择"。
+        String eraScreenSize = com.winlator.deviceprofile.GameEraPreset.screenSize(normalized);
+        if (!eraScreenSize.isEmpty()) setScreenSize(view, eraScreenSize);
         selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
         // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
         syncLockFpsCheckBox(view, normalized, true);
@@ -726,8 +743,10 @@ public class ContainerDetailFragment extends Fragment {
             note.setText(noteRes);
             return;
         }
+        String eraScreenSize = com.winlator.deviceprofile.GameEraPreset.screenSize(normalized);
         note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
-            com.winlator.deviceprofile.GameEraPreset.screenSize(normalized),
+            eraScreenSize.isEmpty() ? getString(R.string.game_era_keep_screen)
+                : getString(R.string.game_era_screen, eraScreenSize),
             winVersionDescription(com.winlator.deviceprofile.GameEraPreset.winVersion(normalized))));
     }
 

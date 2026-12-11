@@ -55,6 +55,15 @@
                 android:visibility="gone"
                 android:text="@string/game_era_lock_fps" />
 
+            <!-- D3D8 转译开关：D8VK 出问题时可以关掉，改用 Wine 自带 d3d8 -->
+            <CheckBox
+                android:id="@+id/CBD8VK"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:visibility="gone"
+                android:text="@string/d8vk_toggle" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

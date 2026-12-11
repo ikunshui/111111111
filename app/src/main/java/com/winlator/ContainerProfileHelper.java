@@ -104,6 +104,11 @@ public final class ContainerProfileHelper {
             data.put("dxwrapperConfig",
                 EraConfigText.applyPreset(data.optString("dxwrapperConfig", ""), normalized, lockFrameRate));
 
+            // Turnip：不再写任何显存上限，只把旧版本写的 1GB 清掉。
+            if (isTurnip(data)) {
+                data.put("graphicsDriverConfig",
+                    EraConfigText.cleanLegacyTurnip(data.optString("graphicsDriverConfig", "")));
+            }
             applyTurnipConfig(data, GameEraPreset.turnipConfig(normalized));
 
             // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
@@ -150,6 +155,10 @@ public final class ContainerProfileHelper {
             data.put("dxwrapperConfig",
                 EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));
 
+            if (isTurnip(data)) {
+                data.put("graphicsDriverConfig",
+                    EraConfigText.cleanLegacyTurnip(data.optString("graphicsDriverConfig", "")));
+            }
             resetTurnipConfig(data, GameEraPreset.turnipKeys(previous));
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                 "era reset to custom from=" + previous);
@@ -163,10 +172,14 @@ public final class ContainerProfileHelper {
      * Turnip 的配置在 graphicsDriverConfig 的第一个 KeyValueSet 里。
      * 只在 Vulkan 驱动确实是 Turnip 时写：Vortek 的配置结构不同，硬塞会污染用户配置。
      */
+    private static boolean isTurnip(JSONObject data) {
+        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
+        return drivers.length > 0 && GraphicsDrivers.TURNIP.equals(drivers[0].trim());
+    }
+
     private static void applyTurnipConfig(JSONObject data, Map<String, String> eraConfig) throws JSONException {
         if (eraConfig.isEmpty()) return;
-        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
-        if (drivers.length == 0 || !GraphicsDrivers.TURNIP.equals(drivers[0].trim())) return;
+        if (!isTurnip(data)) return;
         data.put("graphicsDriverConfig", mergeVulkanConfig(
             data.optString("graphicsDriverConfig", ""), eraConfig, new String[0]));
     }
@@ -174,8 +187,7 @@ public final class ContainerProfileHelper {
     /** 切回自定义：把预设写过的 Turnip 键从第一段配置里摘掉。 */
     private static void resetTurnipConfig(JSONObject data, String[] keys) throws JSONException {
         if (keys.length == 0) return;
-        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
-        if (drivers.length == 0 || !GraphicsDrivers.TURNIP.equals(drivers[0].trim())) return;
+        if (!isTurnip(data)) return;
         data.put("graphicsDriverConfig", mergeVulkanConfig(
             data.optString("graphicsDriverConfig", ""), Collections.emptyMap(), keys));
     }

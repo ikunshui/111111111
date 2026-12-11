@@ -66,17 +66,14 @@ public final class EraConfigText {
     }
 
     /**
-     * 预设落地：强制覆盖该档拥有的键，同时摘掉历史遗留的 DXVK 版本钉。
-     * 用户没勾锁帧时只清掉预设自己写的 30，别人的帧率上限不动。
+     * 预设落地：只写该档真正需要的键（现在只剩古董档的可选锁帧），
+     * 同时把旧版本写进去的"毒点"清掉：DXVK 2.3.1、cnc-ddraw、1024MB 显存上限。
      */
     public static String applyPreset(String raw, String era, boolean lockFrameRate) {
         String normalized = GameEraPreset.normalize(era);
         Map<String, String> values = GameEraPreset.dxwrapperConfig(normalized, lockFrameRate);
         Map<String, String> current = firstSegment(raw);
-        List<String> remove = new ArrayList<>();
-        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))) {
-            remove.add("version");
-        }
+        List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
         if (GameEraPreset.CLASSIC.equals(normalized) && !lockFrameRate
             && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
@@ -84,17 +81,39 @@ public final class EraConfigText {
         return mergeFirstSegment(raw, values, remove.toArray(new String[0]));
     }
 
-    /** 切回自定义：清掉该档拥有的键 + 历史遗留的版本钉。 */
+    /** 切回自定义：清掉该档拥有的键 + 旧版本遗留的毒点。 */
     public static String resetPreset(String raw, String era) {
         String normalized = GameEraPreset.normalize(era);
         if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
 
-        List<String> remove = new ArrayList<>();
+        Map<String, String> current = firstSegment(raw);
+        List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
         for (String key : GameEraPreset.dxwrapperKeys(normalized)) remove.add(key);
-        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(firstSegment(raw).get("version"))) {
-            remove.add("version");
-        }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), remove.toArray(new String[0]));
+    }
+
+    /**
+     * 旧版本预设写进去的值：DXVK 2.3.1、cnc-ddraw、1024MB 显存。
+     * 只在值确实等于我们写的那一个时才删，避免误伤用户自己设的其它值。
+     */
+    private static List<String> legacyKeysToRemove(Map<String, String> current) {
+        List<String> remove = new ArrayList<>();
+        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))) remove.add("version");
+        if (GameEraPreset.LEGACY_DDRAW_WRAPPER.equals(current.get("ddrawWrapper"))) remove.add("ddrawWrapper");
+        if (GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) remove.add("maxDeviceMemory");
+        return remove;
+    }
+
+    /**
+     * Turnip 配置：清掉旧版本写的 1GB 显存上限（TU_OVERRIDE_HEAP_SIZE），别的键不动。
+     * 现在预设不再写任何 Turnip 参数。
+     */
+    public static String cleanLegacyTurnip(String raw) {
+        Map<String, String> current = firstSegment(raw);
+        if (!GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+            return raw == null ? "" : raw;
+        }
+        return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), new String[]{"maxDeviceMemory"});
     }
 
     /** 取第一段的键值（'|' 之前）。 */

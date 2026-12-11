@@ -154,10 +154,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // 从桌面快捷方式直接进游戏时也要初始化日志目录，否则这次启动没有日志。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "game");
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("activity onCreate begin (before super)");
         super.onCreate(savedInstanceState);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("after super.onCreate");
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
         setContentView(R.layout.xserver_display_activity);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("layout inflated");
         ForegroundService.startSession(this);
 
         final PreloaderDialog preloaderDialog = new PreloaderDialog(this);
@@ -182,6 +185,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         if (!isGenerateWineprefix()) {
             ContainerManager containerManager = new ContainerManager(this);
             container = containerManager.getContainerById(getIntent().getIntExtra("container_id", 0));
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("container loaded: "
+                + (container == null ? "null" : ("id=" + container.getId() + " era=" + container.getGameEra()
+                + " dxwrapper=" + container.getDXWrapper() + " res=" + container.getScreenSize())));
             containerManager.activateContainer(container);
 
             boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
@@ -244,6 +250,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             this.dxwrapperConfig = DXWrappers.parseConfigs(dxwrapper, dxwrapperConfig);
         }
 
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("graphics config parsed: driver="
+            + (graphicsDriver != null && graphicsDriver.length > 0 ? graphicsDriver[0] : "?")
+            + " dxwrapper=" + dxwrapper);
         preloaderDialog.show(R.string.starting_up);
 
         inputControlsManager = new InputControlsManager(this);
@@ -280,6 +289,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         setupUI();
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("setupUI done, starting background setup");
 
         Executors.newSingleThreadExecutor().execute(() -> {
             if (!isGenerateWineprefix()) {
@@ -294,6 +304,20 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     @Override
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(LocaleHelper.setSystemLocale(newBase));
+    }
+
+    /** 兜底：onCreate 里任何未捕获异常先落盘再抛出，避免"只有 session start 没有堆栈"。 */
+    @Override
+    protected void onStart() {
+        try {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("activity onStart");
+            super.onStart();
+        }
+        catch (Throwable e) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.error(
+                com.winlator.deviceprofile.DeviceProfileFileLogger.SESSION, "onStart failed", e);
+            throw e;
+        }
     }
 
     @Override
@@ -956,12 +980,30 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return inputControlsView;
     }
 
+    /** 容器/快捷方式上的 D8VK 开关，默认开；关掉则用 Wine 自带 d3d8。 */
+    private boolean isD8VKEnabled() {
+        try {
+            if (shortcut != null) {
+                String fromShortcut = shortcut.getExtra("d8vk");
+                if (!fromShortcut.isEmpty()) return "1".equals(fromShortcut);
+            }
+            if (container != null && !container.getExtra("d8vk", "1").isEmpty()) {
+                return "1".equals(container.getExtra("d8vk", "1"));
+            }
+        }
+        catch (Throwable e) {
+            Log.w("XServerDisplayActivity", "cannot read d8vk flag", e);
+        }
+        return true;
+    }
+
     private boolean extractDXWrapperFiles() {
         logDeviceOptimizationPlan("dxwrapper");
         String cacheId = "";
+        final boolean d8vkEnabled = isD8VKEnabled();
         if (dxwrapper.equals(DXWrappers.DXVK)) {
             DXVKConfigDialog.setEnvVars(this, dxwrapperConfig[0], envVars);
-            cacheId += dxwrapper+"-"+dxwrapperConfig[0].get("version", DefaultVersion.DXVK(graphicsDriver[0]));
+            cacheId += dxwrapper+"-"+dxwrapperConfig[0].get("version", DefaultVersion.DXVK(graphicsDriver[0]))+"-d8vk="+(d8vkEnabled ? "1" : "0");
         }
         else if (dxwrapper.equals(DXWrappers.WINED3D)) {
             WineD3DConfigDialog.setEnvVars(dxwrapperConfig[0], envVars);
@@ -1005,7 +1047,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             });
 
             if (!hasD3D8DllFile[0]) {
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d8vk-"+DefaultVersion.D8VK+".tzst", windowsDir);
+                // 用户可以在容器设置里关掉 D8VK：那就恢复 Wine 自带 d3d8，
+                // 老 D3D8 游戏在 D8VK 上闪退时这是第一条建议。
+                if (d8vkEnabled) {
+                    TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/d8vk-"+DefaultVersion.D8VK+".tzst", windowsDir);
+                }
+                else {
+                    restoreBuiltinDllFiles("d3d8.dll");
+                }
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "d3d8 source: " + (d8vkEnabled ? "D8VK" : "wine builtin"));
             }
             if (!hasD3D10DllFile[0]) restoreBuiltinDllFiles("d3d10.dll", "d3d10_1.dll");
         }

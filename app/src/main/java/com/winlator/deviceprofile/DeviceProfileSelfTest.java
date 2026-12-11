@@ -470,86 +470,86 @@ public final class DeviceProfileSelfTest {
         OptimizationPlan custom = matcher.resolve(device, customFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T74 custom keeps the same device rules", custom.actionsJoined().equals(classic.actionsJoined()));
 
-        // 容器级配置：这些才是年代预设真正写进去的东西
-        // 铁律 1：任何档位都不许改 DXVK 版本（2.4.1 兼容性最好，降级会让别的游戏花屏/闪退）
-        boolean anyVersionPin = false;
+        // 容器级配置：预设只剩"Windows 版本 + 古董档可选锁帧"，别的都不许写。
+        boolean anyPoison = false;
         for (String id : GameEraPreset.IDS) {
-            if (GameEraPreset.dxwrapperConfig(id).containsKey("version")
-                || GameEraPreset.dxwrapperConfig(id, false).containsKey("version")) anyVersionPin = true;
+            for (boolean lock : new boolean[]{true, false}) {
+                Map<String, String> cfg = GameEraPreset.dxwrapperConfig(id, lock);
+                if (cfg.containsKey("version") || cfg.containsKey("ddrawWrapper")
+                    || cfg.containsKey("maxDeviceMemory")) anyPoison = true;
+                if (!GameEraPreset.turnipConfig(id).isEmpty()) anyPoison = true;
+            }
         }
-        check("T75 no preset pins a DXVK version", !anyVersionPin);
-
-        check("T75a classic forces cnc-ddraw + 1GB and no version pin",
-            "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("ddrawWrapper"))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC).size() == 3);
-        check("T75b classic locks 30 fps only when the user asks",
+        check("T75 no preset pins DXVK version / cnc-ddraw / video memory", !anyPoison);
+        check("T75a classic only writes the optional 30fps cap",
             "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
-            && !GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).containsKey("framerate"));
-        check("T75c retro only caps video memory",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).size() == 1);
-        check("T75d classic/retro pin 1GB on Turnip too",
-            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty());
-        check("T75e modern switches to VKD3D, others keep DXVK",
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).size() == 1
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).isEmpty());
+        check("T75b retro/tens/modern write no dxwrapper config",
+            GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).isEmpty()
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
+        check("T75c no preset touches Turnip config",
+            GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).isEmpty()
+            && GameEraPreset.turnipConfig(GameEraPreset.RETRO).isEmpty()
+            && GameEraPreset.turnipKeys(GameEraPreset.CLASSIC).length == 0);
+        check("T75d modern is the only wrapper change (VKD3D)",
             "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
-            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty());
-        check("T75f unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
+            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
+            && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty());
+        check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
-        check("T75g presets control no env keys at all", GameEraPreset.controlledKeys().length == 0);
+        check("T75f presets control no env keys at all", GameEraPreset.controlledKeys().length == 0);
 
-        check("T76 classic runs on XP at 800x600",
+        check("T76 classic only switches to XP, resolution stays user's",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
-            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC)));
+            && GameEraPreset.screenSize(GameEraPreset.CLASSIC).isEmpty());
         check("T76b retro sets 1024x768 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.RETRO))
             && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO)));
-        check("T76c tens uses Win7 1280x720 and touches no dxwrapper config",
+        check("T76c tens uses Win7 1280x720",
             "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
-            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).isEmpty());
-        check("T76d modern keeps Win10 and no dxvk-only config",
-            "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
+            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS)));
+        check("T76d modern keeps Win10", "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN)));
 
-        // 强制覆盖语义：容器里旧的显存 / 旧 ddraw / 历史钉过的 2.3.1 必须被预设盖掉
-        String oldConfig = "version=2.3.1,maxDeviceMemory=4096,framerate=60";
-        String forced = EraConfigText.applyPreset(oldConfig, GameEraPreset.CLASSIC, true);
-        Map<String, String> forcedMap = EraConfigText.firstSegment(forced);
-        check("T77 preset overwrites instead of only filling gaps",
-            "1024".equals(forcedMap.get("maxDeviceMemory"))
-            && "30".equals(forcedMap.get("framerate"))
-            && "cnc-ddraw".equals(forcedMap.get("ddrawWrapper")));
-        check("T77b preset drops the legacy DXVK 2.3.1 pin", forcedMap.get("version") == null);
+        // 升级清理：旧版本写进去的毒点（2.3.1 / cnc-ddraw / 1024MB）必须被摘掉
+        String poisoned = "version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,framerate=60,xxx=1";
+        Map<String, String> cleaned = EraConfigText.firstSegment(
+            EraConfigText.applyPreset(poisoned, GameEraPreset.CLASSIC, false));
+        check("T77 preset removes the old poison keys",
+            cleaned.get("version") == null && cleaned.get("ddrawWrapper") == null
+            && cleaned.get("maxDeviceMemory") == null && "1".equals(cleaned.get("xxx")));
+        check("T77b unchecked lock leaves the user's fps cap alone", "60".equals(cleaned.get("framerate")));
+        Map<String, String> locked = EraConfigText.firstSegment(
+            EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, true));
+        check("T77c checked lock writes 30", "30".equals(locked.get("framerate")));
+        Map<String, String> userCap = EraConfigText.firstSegment(
+            EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, false));
+        check("T77d unchecked lock keeps the user's own cap", "60".equals(userCap.get("framerate")));
 
-        // 用户没勾锁帧：预设写过的 30 被清掉，用户自己的 60 不能动
-        String noLock = EraConfigText.applyPreset("framerate=30", GameEraPreset.CLASSIC, false);
-        check("T77c unchecked lock removes our 30", EraConfigText.firstSegment(noLock).get("framerate") == null);
-        String userLock = EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, false);
-        check("T77d unchecked lock keeps the user's own cap",
-            "60".equals(EraConfigText.firstSegment(userLock).get("framerate")));
-
-        // 段结构：只改 Direct3D 段，VKD3D 段原样保留
-        String segmented = EraConfigText.applyPreset("maxDeviceMemory=4096|version=1.1.0", GameEraPreset.CLASSIC, true);
+        String segmented = EraConfigText.applyPreset("maxDeviceMemory=1024|version=1.1.0",
+            GameEraPreset.CLASSIC, true);
         check("T77e only the first segment is rewritten",
-            "1024".equals(EraConfigText.firstSegment(segmented).get("maxDeviceMemory"))
+            EraConfigText.firstSegment(segmented).get("maxDeviceMemory") == null
             && segmented.endsWith("|version=1.1.0"));
 
-        // 切回自定义：预设写过的键必须清干净，用户自己的键和后面的段保留
-        String reset = EraConfigText.resetPreset("maxDeviceMemory=1024,framerate=30,ddrawWrapper=cnc-ddraw,xxx=1|vkd3d=1",
+        // 切回自定义：把预设写过的键和毒点一起清掉，用户自己的键保留
+        String reset = EraConfigText.resetPreset(
+            "framerate=30,version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,xxx=1|vkd3d=1",
             GameEraPreset.CLASSIC);
         Map<String, String> resetMap = EraConfigText.firstSegment(reset);
-        check("T78 back to custom clears the preset keys",
-            resetMap.get("maxDeviceMemory") == null
-            && resetMap.get("framerate") == null
-            && resetMap.get("ddrawWrapper") == null
-            && "1".equals(resetMap.get("xxx"))
-            && reset.endsWith("|vkd3d=1"));
+        check("T78 back to custom clears preset keys",
+            resetMap.get("framerate") == null && resetMap.get("version") == null
+            && resetMap.get("ddrawWrapper") == null && resetMap.get("maxDeviceMemory") == null
+            && "1".equals(resetMap.get("xxx")) && reset.endsWith("|vkd3d=1"));
         check("T78b reset on an unknown era changes nothing",
             "maxDeviceMemory=1024".equals(EraConfigText.resetPreset("maxDeviceMemory=1024", "")));
+        check("T78c legacy Turnip 1GB cap is removed",
+            EraConfigText.firstSegment(EraConfigText.cleanLegacyTurnip("maxDeviceMemory=1024,xxx=1|gl=1"))
+                .get("maxDeviceMemory") == null);
+        check("T78d custom Turnip value is untouched",
+            "512".equals(EraConfigText.firstSegment(EraConfigText.cleanLegacyTurnip("maxDeviceMemory=512")).get("maxDeviceMemory")));
     }
 
     private static void runCpuTopologyTests(File temp) throws Exception {

@@ -293,8 +293,11 @@ public class ContainerQuickSetupFragment extends Fragment {
             note.setText(noteRes);
             return;
         }
+        String eraScreenSize = GameEraPreset.screenSize(normalized);
         note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
-            GameEraPreset.screenSize(normalized), ContainerDetailFragment.winVersionDescription(GameEraPreset.winVersion(normalized))));
+            eraScreenSize.isEmpty() ? getString(R.string.game_era_keep_screen)
+                : getString(R.string.game_era_screen, eraScreenSize),
+            ContainerDetailFragment.winVersionDescription(GameEraPreset.winVersion(normalized))));
     }
 
     /**
@@ -314,7 +317,9 @@ public class ContainerQuickSetupFragment extends Fragment {
             return;
         }
 
-        ContainerDetailFragment.setScreenSize(view, GameEraPreset.screenSize(normalized));
+        // 古董档不再强设分辨率：空串表示保持用户当前选择。
+        String eraScreenSize = GameEraPreset.screenSize(normalized);
+        if (!eraScreenSize.isEmpty()) ContainerDetailFragment.setScreenSize(view, eraScreenSize);
         ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
             GameEraPreset.winVersion(normalized));
         // 锁帧开关只在古董档出现，选了就默认勾上，用户可随时取消。

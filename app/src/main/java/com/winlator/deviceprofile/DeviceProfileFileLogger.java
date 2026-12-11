@@ -191,11 +191,12 @@ public final class DeviceProfileFileLogger {
         try {
             final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
-                try {
-                    error(STATE, "uncaught exception on thread " + (thread == null ? "?" : thread.getName()), throwable);
-                }
-                catch (Throwable ignored) {
-                }
+                String where = "uncaught exception on thread " + (thread == null ? "?" : thread.getName());
+                // 同时写 SESSION 和 STATE：用户看的是 session 文件，
+                // 以前只写 STATE，结果"闪退时日志里只有 session start"。
+                try { error(SESSION, "FATAL " + where, throwable); } catch (Throwable ignored) {}
+                try { error(STATE, where, throwable); } catch (Throwable ignored) {}
+                try { android.util.Log.e("WinlatorFatal", where, throwable); } catch (Throwable ignored) {}
                 if (previous != null) previous.uncaughtException(thread, throwable);
             });
         }
@@ -270,6 +271,15 @@ public final class DeviceProfileFileLogger {
 
     public static void info(String tag, String content) {
         write(tag, "INFO", content);
+    }
+
+    /**
+     * 启动阶段的分步标记：崩在哪一步，日志最后一行就是哪一步。
+     * 写 SESSION（用户看的那个文件）+ logcat。
+     */
+    public static void step(String content) {
+        info(SESSION, "step| " + content);
+        try { android.util.Log.i("WinlatorStep", content == null ? "" : content); } catch (Throwable ignored) {}
     }
 
     public static void warn(String tag, String content) {
