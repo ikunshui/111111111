@@ -172,6 +172,12 @@ public final class DeviceProfileFileLogger {
      * 这样"wine 为什么退出"永远能看到尾巴，而不是只有开头。
      */
     private static final int GUEST_TAIL_LINES = 120;
+    /** guest 行异步队列：最多攒这么多行，超了直接丢（宁可丢日志也不能卡游戏）。 */
+    private static final int GUEST_PENDING_MAX = 512;
+    private static final String[][] guestQueue = new String[GUEST_PENDING_MAX][];
+    private static int guestQueueHead;
+    private static int guestQueueTail;
+    private static int guestPending;
     private static final String[] guestTail = new String[GUEST_TAIL_LINES];
     private static int guestTailCount = 0;
     private static int guestTotalLines = 0;
@@ -182,17 +188,49 @@ public final class DeviceProfileFileLogger {
         if (text.isEmpty()) return;
         if (text.length() > 512) text = text.substring(0, 512) + "…";
 
+        boolean toSession;
         synchronized (LOCK) {
             guestTotalLines++;
             guestTail[guestTailCount % GUEST_TAIL_LINES] = text;
             guestTailCount++;
-            if (containerLineCount < CONTAINER_LINE_LIMIT) containerLineCount++;
-        }
+            toSession = containerLineCount < CONTAINER_LINE_LIMIT;
+            if (toSession) containerLineCount++;
 
-        // 全量进 GUEST 文件（自己的文件、自己的滚动上限），SESSION 只留开头 400 行防爆。
-        writeNoSync(GUEST, "INFO", text);
-        if (containerLineCount <= CONTAINER_LINE_LIMIT) {
-            write(SESSION, "INFO", "guest| " + text);
+            // 【只入内存，不落盘】
+            // 这段代码跑在"读游戏 stderr"的线程上。原来是每行同步 open/flush/close
+            // 两个文件（/sdcard 是 FUSE，一次几毫秒），box64 开着 trace 时每秒几十行，
+            // 读取线程被拖慢后 stderr 管道写满，游戏自己就会卡在 write() 上掉帧。
+            if (guestPending < GUEST_PENDING_MAX) {
+                guestQueue[guestQueueTail] = toSession ? new String[]{text, "1"} : new String[]{text, "0"};
+                guestQueueTail = (guestQueueTail + 1) % GUEST_PENDING_MAX;
+                guestPending++;
+            }
+            if (hotFlusherStarted) return;
+            hotFlusherStarted = true;
+        }
+        startHotFlusher();
+    }
+
+    /** 由后台线程调用：把攒下的 guest 行批量落盘。 */
+    private static void flushGuestQueue() {
+        int count;
+        String[][] batch;
+        synchronized (LOCK) {
+            count = guestPending;
+            if (count == 0) return;
+            batch = new String[count][];
+            for (int i = 0; i < count; i++) {
+                batch[i] = guestQueue[guestQueueHead];
+                guestQueue[guestQueueHead] = null;
+                guestQueueHead = (guestQueueHead + 1) % GUEST_PENDING_MAX;
+            }
+            guestPending = 0;
+        }
+        for (int i = 0; i < count; i++) {
+            String[] item = batch[i];
+            if (item == null) continue;
+            writeNoSync(GUEST, "INFO", item[0]);
+            if ("1".equals(item[1])) write(SESSION, "INFO", "guest| " + item[0]);
         }
     }
 
@@ -309,6 +347,11 @@ public final class DeviceProfileFileLogger {
                         }
                         catch (Throwable ignored) {
                         }
+                        try {
+                            flushGuestQueue();
+                        }
+                        catch (Throwable ignored) {
+                        }
                     }
                 }
             }, "dp-hotlog-flush");
@@ -359,6 +402,11 @@ public final class DeviceProfileFileLogger {
      * 免得最后不到一秒的记录留在内存里丢掉。
      */
     public static void flushHotPath() {
+        try {
+            flushGuestQueue();
+        }
+        catch (Throwable ignored) {
+        }
         try {
             flushHotRing();
         }

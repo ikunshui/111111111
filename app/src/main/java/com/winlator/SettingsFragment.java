@@ -186,6 +186,11 @@ public class SettingsFragment extends Fragment {
         final CheckBox cbSaveLogsToFile = view.findViewById(R.id.CBSaveLogsToFile);
         cbSaveLogsToFile.setChecked(preferences.getBoolean("save_logs_to_file", false));
 
+        // 设备规则会往 box64 rc 里注入保守参数，而 rc 的优先级高于环境变量，
+        // 结果就是容器里选的「性能」预设被完全盖掉。这个开关让用户保留自己的选择。
+        final CheckBox cbIgnoreDeviceBox64Rules = view.findViewById(R.id.CBIgnoreDeviceBox64Rules);
+        cbIgnoreDeviceBox64Rules.setChecked(preferences.getBoolean("box64_ignore_device_rules", false));
+
         final EditText etLogFile = view.findViewById(R.id.ETLogFile);
         final String defaultLogPath = LogView.getLogFile().getPath();
         etLogFile.setText(preferences.getString("log_file", defaultLogPath));
@@ -235,6 +240,7 @@ public class SettingsFragment extends Fragment {
             editor.putBoolean("enable_wine_debug", cbEnableWineDebug.isChecked());
             editor.putInt("box64_logs", sBox64Logs.getSelectedItemPosition());
             editor.putBoolean("save_logs_to_file", cbSaveLogsToFile.isChecked());
+            editor.putBoolean("box64_ignore_device_rules", cbIgnoreDeviceBox64Rules.isChecked());
             editor.putBoolean("open_android_browser_from_wine", cbOpenAndroidBrowserFromWine.isChecked());
             editor.putBoolean("use_android_clipboard_on_wine", cbUseAndroidClipboardOnWine.isChecked());
             editor.putBoolean("enable_background_protection", cbEnableBackgroundProtection.isChecked());

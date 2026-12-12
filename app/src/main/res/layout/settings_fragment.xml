@@ -445,6 +445,13 @@
                         android:text="@string/save_logs_to_file"
                         android:layout_marginTop="8dp" />
 
+                    <CheckBox
+                        android:id="@+id/CBIgnoreDeviceBox64Rules"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:text="@string/ignore_device_box64_rules"
+                        android:layout_marginTop="8dp" />
+
                     <EditText
                         android:id="@+id/ETLogFile"
                         style="@style/EditText"

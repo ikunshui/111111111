@@ -152,6 +152,18 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
      */
     private void appendRuleBox64Overrides(Context context, File rcFile) {
         try {
+            // 用户显式要求"保留我的预设"时，这里整段跳过。
+            // 原因：box64 的 rc 优先级高于环境变量，规则一旦把 BIGBLOCK/STRONGMEM/X87DOUBLE
+            // 写进 [*]，容器里选的「性能」预设就完全失效（实测 BIGBLOCK 3->1、X87DOUBLE 0->1）。
+            android.content.SharedPreferences prefs =
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+            if (prefs.getBoolean("box64_ignore_device_rules", false)) {
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "box64rc: user prefers own preset, device overrides skipped: path="+rcFile.getPath()
+                        +" preset="+box64Preset);
+                return;
+            }
+
             // runtimeFacts 传 null：图形驱动由 DeviceProfileService.setLaunchFacts 登记的会话事实补齐，
             // 避免这里与启动路径用两套事实算出两套动作。
             // 这里不再看崩溃判定：闪退只弹窗，rc 永远写规则表算出来的那一份。
