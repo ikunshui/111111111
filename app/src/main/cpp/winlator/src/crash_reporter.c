@@ -83,6 +83,22 @@ static void crashHandler(int signo, siginfo_t* info, void* context) {
     }
     writeStr(fd, "\n");
 
+    // 把内存映射也写下来：pc 落在哪个 .so、偏移多少，一眼就能看出来
+    // （libc 的 abort / libart 的 JniAbort / libwinlator 自己的代码，处理方式完全不同）。
+    writeStr(fd, "----- maps -----\n");
+    int mapsFd = open("/proc/self/maps", O_RDONLY);
+    if (mapsFd >= 0) {
+        char chunk[1024];
+        ssize_t n;
+        int total = 0;
+        while ((n = read(mapsFd, chunk, sizeof(chunk))) > 0 && total < 262144) {
+            write(fd, chunk, (size_t)n);
+            total += (int)n;
+        }
+        close(mapsFd);
+    }
+    writeStr(fd, "----- maps end -----\n");
+
     signal(signo, SIG_DFL);
     raise(signo);
     _exit(128 + signo);
