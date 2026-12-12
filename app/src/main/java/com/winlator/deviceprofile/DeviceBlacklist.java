@@ -94,15 +94,6 @@ public final class DeviceBlacklist {
         values.put("graphicsDriver", graphicsDriver == null ? "" : graphicsDriver);
         values.put("d8vk", d8vk == null ? "1" : d8vk);
 
-        // 让规则能判断"Vulkan 实际会不会加载"：Vulkan=none 时启动阶段会把 dxwrapper
-        // 强制改回 wined3d，D8VK 压根不会跑，这时再拦"Mali 开 D8VK 会崩"就是误报。
-        try {
-            facts.put("vulkan", GraphicsDrivers.parseIdentifiers(graphicsDriver)[0]);
-        }
-        catch (Throwable e) {
-            Log.w(TAG, "cannot parse graphics driver for blacklist", e);
-        }
-
         List<Entry> entries = entries(context);
         if (entries.isEmpty()) return Collections.emptyList();
 

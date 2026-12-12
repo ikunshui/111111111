@@ -1,282 +1,269 @@
 {
- "schemaVersion": 1,
- "listId": "winlator-device-blacklist",
- "listVersion": "1.2.0",
- "note": "设备不兼容黑名单：命中即在新建/修改容器保存前拦截，并给出可一键执行的修改建议。when 与 rules.json 的条件树同构（all/any/none + eq/neq/in/none_of/contains/gte/lte），facts 取自设备指纹。分界线：Turnip 只支持 Adreno 6xx/7xx/8xx；非 Adreno（Mali / PowerVR / Xclipse）一律只能用 Vortek。Vulkan 建 instance 就崩的机型（Mali-G51 这一档实测）直接建议 Vulkan=none，只走 OpenGL。",
- "entries": [
-  {
-   "id": "gpu.mali.g51.vulkan.vortek",
-   "enabled": true,
-   "when": {
-    "all": [
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "mali-g51"
-     }
-    ]
-   },
-   "field": "graphicsDriver",
-   "slot": "vulkan",
-   "forbidden": [
-    "vortek",
-    "turnip"
-   ],
-   "suggest": "none,gladio",
-   "title": "这台机器的 Vulkan 驱动一建 instance 就崩",
-   "detail": "Mali-G51（麒麟 710/710A/659 这一档）上 Vortek/Turnip 都要先建 VkInstance，实机表现为 wine 打到 esync 之后整个进程消失、日志没有堆栈。把 Vulkan 设成 None（只开 OpenGL），D3D 会退回 wined3d over OpenGL，先保证桌面能起来；如果之后要用 DXVK 再单独排查。"
-  },
-  {
-   "id": "gpu.nonadreno.graphicsDriver.vulkan.turnip",
-   "enabled": true,
-   "when": {
-    "any": [
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "mali"
-     },
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "powervr"
-     },
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "xclipse"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "kirin"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "hi6"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "hi3"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "mt6"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "exynos"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "s5e"
-     },
-     {
-      "field": "soc.model",
-      "op": "in",
-      "value": [
-       "t310",
-       "t606",
-       "t610",
-       "t612",
-       "t616",
-       "t618",
-       "t700",
-       "t720",
-       "t760",
-       "t820",
-       "t9100",
-       "sc9863a",
-       "sc9832e",
-       "sc9863"
-      ]
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "sc98"
-     }
-    ]
-   },
-   "field": "graphicsDriver",
-   "slot": "vulkan",
-   "forbidden": [
-    "turnip"
-   ],
-   "suggest": "vortek,virgl",
-   "title": "Mali / PowerVR / Xclipse 不能用 Turnip",
-   "detail": "Turnip 是 Adreno 专用驱动（上游只维护 6xx/7xx/8xx）。华为麒麟、联发科、展锐、三星 Exynos 的 GPU 选 Turnip，XServer 初始化就把进程带走，日志里连 Java 堆栈都没有。Vulkan 请选 Vortek。"
-  },
-  {
-   "id": "gpu.oldadreno.graphicsDriver.vulkan.turnip",
-   "enabled": true,
-   "when": {
-    "all": [
-     {
-      "field": "gpu.adrenoModel",
-      "op": "gte",
-      "value": 1
-     },
-     {
-      "field": "gpu.adrenoModel",
-      "op": "lte",
-      "value": 599
-     }
-    ]
-   },
-   "field": "graphicsDriver",
-   "slot": "vulkan",
-   "forbidden": [
-    "turnip"
-   ],
-   "suggest": "vortek,virgl",
-   "title": "Adreno 5xx 及更老机型不支持 Turnip",
-   "detail": "Turnip 只维护 Adreno 6xx/7xx/8xx，5xx 及以下（如 Adreno 505/506/508/509/512/530/540）不在支持矩阵里，强行选 Turnip 通常黑屏或启动即崩。Vulkan 请用 Vortek。"
-  },
-  {
-   "id": "gpu.mali.opengl.zink",
-   "enabled": true,
-   "when": {
-    "any": [
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "mali"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "kirin"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "hi6"
-     },
-     {
-      "field": "soc.model",
-      "op": "contains",
-      "value": "hi3"
-     },
-     {
-      "field": "soc.model",
-      "op": "in",
-      "value": [
-       "t310",
-       "t606",
-       "t610",
-       "t612",
-       "t616",
-       "t618",
-       "t700",
-       "t720",
-       "t760",
-       "t820",
-       "t9100",
-       "sc9832e"
-      ]
-     }
-    ]
-   },
-   "field": "graphicsDriver",
-   "slot": "opengl",
-   "forbidden": [
-    "zink"
-   ],
-   "suggest": "vortek,virgl",
-   "title": "Mali 用 Zink 会直接崩",
-   "detail": "Zink 是 OpenGL over Vulkan，Mali 的 Vulkan 只能走 Vortek 包装，进游戏几秒内整进程消失。OpenGL 请选 VirGL 或 Gladio。"
-  },
-  {
-   "id": "gpu.mali.d8vk",
-   "enabled": true,
-   "when": {
-    "all": [
-     {
-      "none": [
-       {
-        "field": "vulkan",
-        "op": "eq",
-        "value": "none"
-       }
-      ]
-     },
-     {
-      "any": [
-       {
-        "field": "gl.renderer",
-        "op": "contains",
-        "value": "mali"
-       },
-       {
-        "field": "soc.model",
-        "op": "contains",
-        "value": "kirin"
-       },
-       {
-        "field": "soc.model",
-        "op": "contains",
-        "value": "hi6"
-       },
-       {
-        "field": "soc.model",
-        "op": "contains",
-        "value": "hi3"
-       },
-       {
-        "field": "soc.model",
-        "op": "in",
-        "value": [
-         "t310",
-         "t606",
-         "t610",
-         "t612",
-         "t616",
-         "t618",
-         "t700",
-         "t720",
-         "t760",
-         "t820",
-         "t9100"
+  "schemaVersion": 1,
+  "listId": "winlator-device-blacklist",
+  "listVersion": "1.2.0",
+  "note": "设备不兼容黑名单：命中即在新建/修改容器保存前拦截，并给出可一键执行的修改建议。when 与 rules.json 的条件树同构（all/any/none + eq/neq/in/none_of/contains/gte/lte），facts 取自设备指纹。分界线：Turnip 只支持 Adreno 6xx/7xx/8xx；非 Adreno（Mali / PowerVR / Xclipse）一律只能用 Vortek。Vulkan 建 instance 就崩的机型（Mali-G51 这一档实测）直接建议 Vulkan=none，只走 OpenGL。",
+  "entries": [
+    {
+      "id": "gpu.mali.g51.vulkan.vortek",
+      "enabled": true,
+      "when": {
+        "all": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali-g51"
+          }
         ]
-       }
-      ]
-     }
-    ]
-   },
-   "field": "d8vk",
-   "forbidden": [
-    "1"
-   ],
-   "suggest": "0",
-   "title": "Mali 上开 D8VK：只要 Vulkan 没关就大概率黑屏/闪退",
-   "detail": "D8VK 把 D3D8 转到 Vulkan，Mali 上最终落到 Vortek（Mali 的 Vulkan 扩展缺失较多）。注意：Vulkan 设为 None 时启动阶段会把 dxwrapper 强制改回 wined3d，D8VK 根本不会加载，所以那种情况下不会再拦你。"
-  },
-  {
-   "id": "gpu.mali.opengl.virgl",
-   "enabled": false,
-   "when": {
-    "any": [
-     {
-      "field": "gl.renderer",
-      "op": "contains",
-      "value": "mali"
-     }
-    ]
-   },
-   "field": "graphicsDriver",
-   "slot": "opengl",
-   "forbidden": [
-    "virgl"
-   ],
-   "suggest": "vortek,gladio",
-   "title": "Mali 用 VirGL 起不来（待复验）",
-   "detail": "麒麟 710A / Mali-G51 上 VirGL 尚未单独验证：此前两轮崩溃的共同项其实是 D8VK（已由运行时对 Mali 关闭）。这条默认停用，留作开关：若新包在 virgl 下仍崩，把 enabled 改回 true 即可拦截并改走 Gladio。"
-  }
- ]
+      },
+      "field": "graphicsDriver",
+      "slot": "vulkan",
+      "forbidden": [
+        "vortek",
+        "turnip"
+      ],
+      "suggest": "none,gladio",
+      "title": "这台机器的 Vulkan 驱动一建 instance 就崩",
+      "detail": "Mali-G51（麒麟 710/710A/659 这一档）上 Vortek/Turnip 都要先建 VkInstance，实机表现为 wine 打到 esync 之后整个进程消失、日志没有堆栈。把 Vulkan 设成 None（只开 OpenGL），D3D 会退回 wined3d over OpenGL，先保证桌面能起来；如果之后要用 DXVK 再单独排查。"
+    },
+    {
+      "id": "gpu.nonadreno.graphicsDriver.vulkan.turnip",
+      "enabled": true,
+      "when": {
+        "any": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali"
+          },
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "powervr"
+          },
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "xclipse"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi3"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "mt6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "exynos"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "s5e"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "t310",
+              "t606",
+              "t610",
+              "t612",
+              "t616",
+              "t618",
+              "t700",
+              "t720",
+              "t760",
+              "t820",
+              "t9100",
+              "sc9863a",
+              "sc9832e",
+              "sc9863"
+            ]
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "sc98"
+          }
+        ]
+      },
+      "field": "graphicsDriver",
+      "slot": "vulkan",
+      "forbidden": [
+        "turnip"
+      ],
+      "suggest": "vortek,virgl",
+      "title": "Mali / PowerVR / Xclipse 不能用 Turnip",
+      "detail": "Turnip 是 Adreno 专用驱动（上游只维护 6xx/7xx/8xx）。华为麒麟、联发科、展锐、三星 Exynos 的 GPU 选 Turnip，XServer 初始化就把进程带走，日志里连 Java 堆栈都没有。Vulkan 请选 Vortek。"
+    },
+    {
+      "id": "gpu.oldadreno.graphicsDriver.vulkan.turnip",
+      "enabled": true,
+      "when": {
+        "all": [
+          {
+            "field": "gpu.adrenoModel",
+            "op": "gte",
+            "value": 1
+          },
+          {
+            "field": "gpu.adrenoModel",
+            "op": "lte",
+            "value": 599
+          }
+        ]
+      },
+      "field": "graphicsDriver",
+      "slot": "vulkan",
+      "forbidden": [
+        "turnip"
+      ],
+      "suggest": "vortek,virgl",
+      "title": "Adreno 5xx 及更老机型不支持 Turnip",
+      "detail": "Turnip 只维护 Adreno 6xx/7xx/8xx，5xx 及以下（如 Adreno 505/506/508/509/512/530/540）不在支持矩阵里，强行选 Turnip 通常黑屏或启动即崩。Vulkan 请用 Vortek。"
+    },
+    {
+      "id": "gpu.mali.opengl.zink",
+      "enabled": true,
+      "when": {
+        "any": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi3"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "t310",
+              "t606",
+              "t610",
+              "t612",
+              "t616",
+              "t618",
+              "t700",
+              "t720",
+              "t760",
+              "t820",
+              "t9100",
+              "sc9832e"
+            ]
+          }
+        ]
+      },
+      "field": "graphicsDriver",
+      "slot": "opengl",
+      "forbidden": [
+        "zink"
+      ],
+      "suggest": "vortek,virgl",
+      "title": "Mali 用 Zink 会直接崩",
+      "detail": "Zink 是 OpenGL over Vulkan，Mali 的 Vulkan 只能走 Vortek 包装，进游戏几秒内整进程消失。OpenGL 请选 VirGL 或 Gladio。"
+    },
+    {
+      "id": "gpu.mali.d8vk",
+      "enabled": true,
+      "when": {
+        "any": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "hi3"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "t310",
+              "t606",
+              "t610",
+              "t612",
+              "t616",
+              "t618",
+              "t700",
+              "t720",
+              "t760",
+              "t820",
+              "t9100"
+            ]
+          }
+        ]
+      },
+      "field": "d8vk",
+      "forbidden": [
+        "1"
+      ],
+      "suggest": "0",
+      "title": "Mali 开 D8VK 会直接崩",
+      "detail": "D8VK 把 D3D8 转到 Vulkan，最终落到 Vortek，Mali 上出不了图。关掉 D8VK，改用 Wine 自带 d3d8（wined3d over OpenGL）。"
+    },
+    {
+      "id": "gpu.mali.opengl.virgl",
+      "enabled": false,
+      "when": {
+        "any": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali"
+          }
+        ]
+      },
+      "field": "graphicsDriver",
+      "slot": "opengl",
+      "forbidden": [
+        "virgl"
+      ],
+      "suggest": "vortek,gladio",
+      "title": "Mali 用 VirGL 起不来（待复验）",
+      "detail": "麒麟 710A / Mali-G51 上 VirGL 尚未单独验证：此前两轮崩溃的共同项其实是 D8VK（已由运行时对 Mali 关闭）。这条默认停用，留作开关：若新包在 virgl 下仍崩，把 enabled 改回 true 即可拦截并改走 Gladio。"
+    }
+  ]
 }
