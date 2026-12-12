@@ -161,6 +161,15 @@ public class Win32AppWorkarounds implements OnPreExecListener {
                 return (WinComponentsWorkaround) (wincomponents) -> wincomponents.put("directshow", "1");
             case "discipl2.exe":
                 return (DXWrapperWorkaround) () -> DXWrappers.WINED3D;
+            // GTA 罪恶都市：开场动画走 MPEG，很多驱动上只有声音没画面（黑屏卡住）。
+            // 把 movies 里的视频改名，游戏找不到会直接跳过，不影响游戏本体。
+            case "gta-vc.exe":
+            case "gta_vc.exe":
+            case "gtavc.exe":
+                return (PreExecWorkaround) (path) -> {
+                    skipIntroMovies(getExecutableDir(path));
+                    return false;
+                };
             case "cnc3.exe":
                 return (PreExecWorkaround) (path) -> {
                     File executableDir = getExecutableDir(path);
@@ -187,6 +196,31 @@ public class Win32AppWorkarounds implements OnPreExecListener {
                 };
             default:
                 return null;
+        }
+    }
+
+    /**
+     * 跳过开场视频：把 movies 目录里的 .mpg/.bik 改名成 *.skip。
+     * 只改名，不删文件；游戏读不到视频就会直接进菜单/游戏。
+     */
+    private void skipIntroMovies(File executableDir) {
+        int renamed = 0;
+        for (String dirName : new String[]{"movies", "Movies"}) {
+            File dir = new File(executableDir, dirName);
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File file : files) {
+                String name = file.getName().toLowerCase(Locale.ENGLISH);
+                if (!(name.endsWith(".mpg") || name.endsWith(".mpeg") || name.endsWith(".bik"))) continue;
+                File target = new File(file.getParentFile(), file.getName()+".skip");
+                if (target.exists()) continue;
+                if (file.renameTo(target)) renamed++;
+            }
+        }
+        if (renamed > 0) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.info(
+                com.winlator.deviceprofile.DeviceProfileFileLogger.LAUNCH,
+                "intro movies skipped: " + renamed + " file(s) in " + executableDir);
         }
     }
 

@@ -481,30 +481,30 @@ public final class DeviceProfileSelfTest {
             }
         }
         check("T75 no preset pins DXVK version / cnc-ddraw / video memory", !anyPoison);
-        check("T75a classic only writes the optional 30fps cap",
-            "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).size() == 1
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).isEmpty());
+        check("T75a classic caps video memory (and optional 30fps)",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("maxDeviceMemory"))
+            && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).size() == 1);
         check("T75b retro/tens/modern write no dxwrapper config",
             GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).isEmpty()
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).isEmpty()
             && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75c no preset touches Turnip config",
-            GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).isEmpty()
+        check("T75c classic caps Turnip heap too, other eras do not",
+            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
             && GameEraPreset.turnipConfig(GameEraPreset.RETRO).isEmpty()
-            && GameEraPreset.turnipKeys(GameEraPreset.CLASSIC).length == 0);
-        check("T75d modern is the only wrapper change (VKD3D)",
-            "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
-            && GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
+            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty());
+        check("T75d only modern changes the wrapper (VKD3D)",
+            GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
+            && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
             && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty());
         check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
         check("T75f presets control no env keys at all", GameEraPreset.controlledKeys().length == 0);
 
-        check("T76 classic only switches to XP, resolution stays user's",
+        check("T76 classic locks 800x600 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
-            && GameEraPreset.screenSize(GameEraPreset.CLASSIC).isEmpty());
+            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC)));
         check("T76b retro sets 1024x768 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.RETRO))
             && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO)));
@@ -545,11 +545,31 @@ public final class DeviceProfileSelfTest {
             && "1".equals(resetMap.get("xxx")) && reset.endsWith("|vkd3d=1"));
         check("T78b reset on an unknown era changes nothing",
             "maxDeviceMemory=1024".equals(EraConfigText.resetPreset("maxDeviceMemory=1024", "")));
-        check("T78c legacy Turnip 1GB cap is removed",
-            EraConfigText.firstSegment(EraConfigText.cleanLegacyTurnip("maxDeviceMemory=1024,xxx=1|gl=1"))
-                .get("maxDeviceMemory") == null);
-        check("T78d custom Turnip value is untouched",
-            "512".equals(EraConfigText.firstSegment(EraConfigText.cleanLegacyTurnip("maxDeviceMemory=512")).get("maxDeviceMemory")));
+        check("T79 presets write no env vars at all",
+            GameEraPreset.envVars(GameEraPreset.CLASSIC).isEmpty()
+            && GameEraPreset.envVars(GameEraPreset.RETRO).isEmpty()
+            && GameEraPreset.controlledKeys().length == 0);
+
+        // 显存"以用户为准"：空的补 1024，用户设过的必须原样保留
+        String filled = EraConfigText.applyPreset("", GameEraPreset.CLASSIC, true);
+        check("T79b empty container gets the 1GB cap",
+            "1024".equals(EraConfigText.firstSegment(filled).get("maxDeviceMemory")));
+        String kept512 = EraConfigText.applyPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC, true);
+        check("T79c user's own 512 is not overwritten",
+            "512".equals(EraConfigText.firstSegment(kept512).get("maxDeviceMemory")));
+        String zero = EraConfigText.applyPreset("maxDeviceMemory=0", GameEraPreset.CLASSIC, true);
+        check("T79d zero means default, so 1024 is written",
+            "1024".equals(EraConfigText.firstSegment(zero).get("maxDeviceMemory")));
+        String turnipFilled = EraConfigText.applyTurnipPreset("presentMode=mailbox|gl=1", GameEraPreset.CLASSIC);
+        check("T79e turnip heap filled, opengl part kept",
+            "1024".equals(EraConfigText.firstSegment(turnipFilled).get("maxDeviceMemory"))
+            && turnipFilled.endsWith("|gl=1"));
+        String turnipKept = EraConfigText.applyTurnipPreset("maxDeviceMemory=2048", GameEraPreset.CLASSIC);
+        check("T79f user's turnip heap is kept",
+            "2048".equals(EraConfigText.firstSegment(turnipKept).get("maxDeviceMemory")));
+
+        check("T78d reset keeps a user-set Turnip heap",
+            "512".equals(EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC)).get("maxDeviceMemory")));
     }
 
     private static void runCpuTopologyTests(File temp) throws Exception {

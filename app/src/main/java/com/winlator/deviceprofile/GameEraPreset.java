@@ -40,8 +40,19 @@ public final class GameEraPreset {
     /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
 
+    /**
+     * 老游戏显存上限：RenderWare 按显存值申请表面，报多了会创建失败（黑屏只有声音）。
+     * 1GB 是实机验证过的值；用户自己设过显存则一律以用户为准。
+     */
+    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = 1024;
+
+    /** 只有这两种键是"用户没设过才写"：显存上限以用户为准。 */
+    public static boolean isFillOnlyKey(String key) {
+        return "maxDeviceMemory".equals(key);
+    }
+
     /*
-     * 11.4.1 起预设不再限制显存，也不再挂 cnc-ddraw：
+     * 11.4.1 起预设不再挂 cnc-ddraw：
      * 实机上 GTA VC 挂着 cnc-ddraw + 1024MB 显存上限直接黑屏闪退，
      * 这几项"优化"在老的 D3D8 游戏上弊大于利，全部删除。
      *
@@ -88,6 +99,8 @@ public final class GameEraPreset {
      * 只有 DX12 时代必须换 VKD3D —— DXVK 根本不实现 D3D12。
      */
     public static String dxwrapper(String era) {
+        // 只有现代档必须换 VKD3D（DXVK 不实现 D3D12）；
+        // 古董档保持容器当前的 DXVK，不再强制 WineD3D。
         return normalize(era).equals(MODERN) ? "vkd3d" : "";
     }
 
@@ -110,12 +123,12 @@ public final class GameEraPreset {
 
     /**
      * 这一档默认的容器分辨率。
-     * 古董档返回空串：GTA VC 这类游戏用 800x600 反而会黑屏，分辨率交给用户自己选。
+     * 古董档锁 800x600：老游戏在高分辨率下纹理/显存分配容易出问题。
      */
     public static String screenSize(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "";
+                return "800x600";
             case RETRO:
                 return "1024x768";
             case TENS:
@@ -137,9 +150,11 @@ public final class GameEraPreset {
      */
     public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
         Map<String, String> config = new LinkedHashMap<>();
-        // 只剩古董档的可选锁帧；显存、DDraw、DXVK 版本一律不碰。
-        if (normalize(era).equals(CLASSIC) && lockFrameRate) {
-            config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
+        String normalized = normalize(era);
+        if (CLASSIC.equals(normalized)) {
+            // RenderWare 会把显存上限当成可用显存来算表面：不压到 1GB 就会申请失败、黑屏。
+            config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
+            if (lockFrameRate) config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
         }
         return Collections.unmodifiableMap(config);
     }
@@ -152,7 +167,22 @@ public final class GameEraPreset {
      *   预设再写一遍会和用户手改的配置打架。
      */
     public static Map<String, String> turnipConfig(String era) {
-        // 不再写 TU_OVERRIDE_HEAP_SIZE：强制 1GB 显存在老游戏上会导致分配失败闪退。
+        Map<String, String> config = new LinkedHashMap<>();
+        // Turnip 侧的同一个开关：TU_OVERRIDE_HEAP_SIZE，必须和 DXVK 的 dxgi.maxDeviceMemory 一致。
+        if (normalize(era).equals(CLASSIC)) {
+            config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
+        }
+        return Collections.unmodifiableMap(config);
+    }
+
+    /**
+     * 预设写的环境变量：0.6.1 起又回到"一个都不写"。
+     *
+     * 实机定论：黑屏不是 DXVK 死锁，而是 RenderWare 这类老引擎在启动时
+     * 按错误的显存值申请超大表面，创建失败后只有声音没有画面。
+     * 解法是限制显存上限（见 dxwrapperConfig / turnipConfig），跟环境变量无关。
+     */
+    public static Map<String, String> envVars(String era) {
         return Collections.emptyMap();
     }
 
@@ -169,7 +199,7 @@ public final class GameEraPreset {
     public static String summary(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "古董游戏：Windows XP（可选锁 30 帧，其余不动）";
+                return "古董游戏：显存 1GB、800x600、XP、可选锁 30 帧";
             case RETRO:
                 return "怀旧游戏：分辨率/系统版本（其余不动）";
             case TENS:

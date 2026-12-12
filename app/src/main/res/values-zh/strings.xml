@@ -244,12 +244,12 @@
     <string name="era_entry_modern">现代游戏 · DX12/Vulkan（2017 至今）</string>
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
-    <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。只改 Windows 版本为 XP，其余（分辨率、包装器、显存、DXVK 版本）全部保持你当前设置；是否锁 30 帧由下面的勾选框决定。预设不再挂任何第三方包装器。</string>
+    <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。老引擎会把显存上限当成可用显存，所以强制写入 1GB：DXVK 的 dxgi.maxDeviceMemory + Turnip 的 TU_OVERRIDE_HEAP_SIZE（你手动设过显存就按你的，不覆盖）；同时锁定 800x600、Windows XP。DXVK 版本保持你当前的设置，锁不锁 30 帧由下面的勾选框决定。</string>
     <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。强制改成 1024x768 / Windows XP，显存压到 1GB 减少加载期被系统回收；DXVK 版本不动。</string>
     <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。强制改成 1280x720 / Windows 7，其余参数（含 DXVK 版本）保持你自己的设置。</string>
     <string name="game_era_note_modern">赛博朋克 2077 / 黑神话。强制换 VKD3D，改成 1280x720 / Windows 10；手机上还是建议云游戏。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
-    <string name="game_era_tip">提示：默认是「自定义」。点开下拉选一个年代，会直接覆盖当前容器的分辨率、Windows 版本、DirectDraw、显存等核心参数——红警2、CS 1.6 这类老游戏不用再迁就 Win10；锁不锁 30 帧由你勾选。预设不改任何环境变量，也不动 DXVK 版本，切回「自定义」会自动把这些参数还原。</string>
+    <string name="game_era_tip">提示：默认是「自定义」。选「古董游戏」会把显存压到 1GB（DXVK 与 Turnip 各写一处）、分辨率 800x600、系统 XP——老 3D 引擎（RenderWare 等）显存识别不准，报大了就黑屏只有声音。你手动改过显存则以你的为准。切回「自定义」会还原这些参数。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：%2$s · %3$s</string>
     <string name="d8vk_toggle">D3D8 走 D8VK 转译（关闭则用 Wine 自带 d3d8，闪退时先关这个）</string>

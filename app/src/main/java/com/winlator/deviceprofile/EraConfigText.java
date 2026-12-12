@@ -71,14 +71,30 @@ public final class EraConfigText {
      */
     public static String applyPreset(String raw, String era, boolean lockFrameRate) {
         String normalized = GameEraPreset.normalize(era);
-        Map<String, String> values = GameEraPreset.dxwrapperConfig(normalized, lockFrameRate);
         Map<String, String> current = firstSegment(raw);
+        Map<String, String> values = fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate), current);
         List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
         if (GameEraPreset.CLASSIC.equals(normalized) && !lockFrameRate
             && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
         }
         return mergeFirstSegment(raw, values, remove.toArray(new String[0]));
+    }
+
+    /**
+     * 显存这类键"以用户为准"：
+     * 用户已经填过非空、非 0 的值就原样保留，只给空白/默认的容器注入预设值。
+     */
+    private static Map<String, String> fillOnly(Map<String, String> preset, Map<String, String> current) {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : preset.entrySet()) {
+            if (GameEraPreset.isFillOnlyKey(entry.getKey())) {
+                String existing = current.get(entry.getKey());
+                if (existing != null && !existing.isEmpty() && !existing.equals("0")) continue;
+            }
+            result.put(entry.getKey(), entry.getValue());
+        }
+        return result;
     }
 
     /** 切回自定义：清掉该档拥有的键 + 旧版本遗留的毒点。 */
@@ -89,6 +105,10 @@ public final class EraConfigText {
         Map<String, String> current = firstSegment(raw);
         List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
         for (String key : GameEraPreset.dxwrapperKeys(normalized)) remove.add(key);
+        // 显存是我们注入的 1024 就撤掉，用户自己设的别动。
+        if (GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+            remove.add("maxDeviceMemory");
+        }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), remove.toArray(new String[0]));
     }
 
@@ -100,20 +120,69 @@ public final class EraConfigText {
         List<String> remove = new ArrayList<>();
         if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))) remove.add("version");
         if (GameEraPreset.LEGACY_DDRAW_WRAPPER.equals(current.get("ddrawWrapper"))) remove.add("ddrawWrapper");
-        if (GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) remove.add("maxDeviceMemory");
         return remove;
     }
 
     /**
-     * Turnip 配置：清掉旧版本写的 1GB 显存上限（TU_OVERRIDE_HEAP_SIZE），别的键不动。
-     * 现在预设不再写任何 Turnip 参数。
+     * Turnip 侧显存上限（TU_OVERRIDE_HEAP_SIZE）：用户没设过才写 1024，设过就保留。
      */
-    public static String cleanLegacyTurnip(String raw) {
+    public static String applyTurnipPreset(String raw, String era) {
+        Map<String, String> current = firstSegment(raw);
+        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(GameEraPreset.normalize(era)), current);
+        if (values.isEmpty()) return raw == null ? "" : raw;
+        return mergeFirstSegment(raw, values, new String[0]);
+    }
+
+    /** 切回自定义：只撤回我们自己写的 1024，用户自己设的显存上限保留。 */
+    public static String resetTurnipPreset(String raw, String era) {
+        if (!GameEraPreset.isPreset(GameEraPreset.normalize(era))) return raw == null ? "" : raw;
         Map<String, String> current = firstSegment(raw);
         if (!GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
             return raw == null ? "" : raw;
         }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), new String[]{"maxDeviceMemory"});
+    }
+
+    // ---- 环境变量串（"K=V K=V"，按空白分隔） ----
+
+    /** 把预设的 env 强制写进去（同名键覆盖），已有的其它键原样保留。 */
+    public static String applyEnv(String rawEnv, String era) {
+        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era));
+        if (values.isEmpty()) return rawEnv == null ? "" : rawEnv;
+        Map<String, String> env = parseEnv(rawEnv);
+        env.putAll(values);
+        return joinEnv(env);
+    }
+
+    /** 切回自定义：把预设写过、且值仍是预设值的 env 摘掉，用户改过的值保留。 */
+    public static String resetEnv(String rawEnv, String era) {
+        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era));
+        if (values.isEmpty()) return rawEnv == null ? "" : rawEnv;
+        Map<String, String> env = parseEnv(rawEnv);
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            if (entry.getValue().equals(env.get(entry.getKey()))) env.remove(entry.getKey());
+        }
+        return joinEnv(env);
+    }
+
+    public static Map<String, String> parseEnv(String rawEnv) {
+        Map<String, String> env = new LinkedHashMap<>();
+        if (rawEnv == null) return env;
+        for (String item : rawEnv.trim().split("\\s+")) {
+            int separator = item.indexOf('=');
+            if (separator <= 0) continue;
+            env.put(item.substring(0, separator), item.substring(separator + 1));
+        }
+        return env;
+    }
+
+    public static String joinEnv(Map<String, String> env) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : env.entrySet()) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(entry.getKey()).append('=').append(entry.getValue());
+        }
+        return sb.toString();
     }
 
     /** 取第一段的键值（'|' 之前）。 */
