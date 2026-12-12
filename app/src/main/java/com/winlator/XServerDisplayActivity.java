@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -145,6 +146,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     public int frameRatingWindowId = -1;
+    /** 上一次收到该窗口内容更新的时间，用来判断 HUD 宿主是不是已经不出帧了。 */
+    private long lastFrameRatingUpdate = 0;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
 
@@ -245,21 +248,28 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (intent.hasExtra("exec_path")) win32AppWorkarounds.applyStartupWorkarounds(FileUtils.getName(intent.getStringExtra("exec_path")));
             }
 
-            // 年代预设：古董档必须用 Zink（而不是 Gladio/默认 OpenGL）跑老游戏的 D3D8；
-            // Vulkan 驱动保持不变（Turnip 的显存上限等配置照旧生效）。
+            // 年代预设：古董档本来想用 Zink 跑老游戏的 D3D8，但 Mali 上 Zink 必崩（Vortek 包装的
+            // Vulkan 一进游戏整进程消失），所以降级成 VirGL。
+            // 关键：这里只改"还是 Zink"的情况。用户在容器里明确改成了 Gladio/VirGL 时，
+            // 说明他自己试过并选了这条路，不能再被年代预设悄悄改回去——否则界面上写着 Gladio，
+            // 实际跑的是 VirGL，测多少轮都看不到变化（2026-12-12 实机踩到）。
             if (GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(container.getGameEra()))) {
                 String eraOpenGL = GameEraPreset.openGLDriver(GameEraPreset.CLASSIC);
-                // 但 Mali 不能跑 Zink：Zink 是 OpenGL over Vulkan，Mali 的 Vulkan 只能走 Vortek 包装，
-                // 实机（麒麟 710A / Mali-G51）一进游戏就整进程消失、没有任何 Java 堆栈。
-                // Mali 上强制降级成 VirGL，这也是新建容器时规则表给的值。
-                if (GraphicsDrivers.ZINK.equals(eraOpenGL)
-                    && com.winlator.core.GPUHelper.isMali(this)) {
-                    eraOpenGL = GraphicsDrivers.VIRGL;
-                    DeviceProfileFileLogger.step("classic era: Mali cannot run zink, OpenGL driver forced to virgl");
+                String currentOpenGL = GraphicsDrivers.parseIdentifiers(graphicsDriver)[1];
+                if (GraphicsDrivers.ZINK.equals(currentOpenGL)) {
+                    if (GraphicsDrivers.ZINK.equals(eraOpenGL)
+                        && com.winlator.core.GPUHelper.isMali(this)) {
+                        eraOpenGL = GraphicsDrivers.VIRGL;
+                        DeviceProfileFileLogger.step("classic era: Mali cannot run zink, OpenGL driver forced to virgl");
+                    }
+                    graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
+                    DeviceProfileFileLogger.step("classic era: OpenGL driver forced to "
+                        + eraOpenGL + " (from era)");
                 }
-                graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
-                DeviceProfileFileLogger.step("classic era: OpenGL driver forced to "
-                    + eraOpenGL + " (from era)");
+                else {
+                    DeviceProfileFileLogger.step("classic era: keep user OpenGL driver "
+                        + currentOpenGL + ", era override skipped");
+                }
             }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
@@ -288,7 +298,19 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
-                if (window.id == frameRatingWindowId) frameRating.update();
+                if (frameRating == null) return;
+                // 游戏切全屏/换分辨率时会新建窗口，旧窗口 unmap 后原来那套"只认一个 id"的
+                // 逻辑就再也接不回来，HUD 在菜单里闪一下就永远消失（实机现象）。
+                // 只在当前宿主流超过 1.5 秒没有新帧时才换宿主，避免两个窗口轮流抢、帧数一直被清零。
+                boolean stale = frameRatingWindowId == -1
+                    || SystemClock.elapsedRealtime() - lastFrameRatingUpdate > 1500;
+                if (window.id != frameRatingWindowId && stale && isFrameRatingCandidate(window)) {
+                    attachFrameRating(window);
+                }
+                if (window.id == frameRatingWindowId) {
+                    lastFrameRatingUpdate = SystemClock.elapsedRealtime();
+                    frameRating.update();
+                }
             }
 
             @Override
@@ -1377,34 +1399,54 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         SettingsFragment.resetPreferenceVersions(this);
     }
 
+    /**
+     * 判断一个窗口能不能当 HUD 的宿主：尺寸达标、已映射、自己或第一个子窗口带渲染面。
+     * 全屏切换后 Wine 会把渲染面挪到新窗口（甚至挪到子窗口上），所以不能只认最初那个 id。
+     */
+    private boolean isFrameRatingCandidate(Window window) {
+        if (window == null) return false;
+        if (!window.attributes.isMapped()) return false;
+        if (window.getWidth() < ScreenInfo.MIN_WIDTH || window.getHeight() < ScreenInfo.MIN_HEIGHT) return false;
+        if (window.isSurface()) return true;
+        Window child = window.getChildAt(0);
+        return child != null && child.isSurface();
+    }
+
+    private void attachFrameRating(Window window) {
+        Window child = window.getChildAt(0);
+        Window target = window.isSurface() ? window : child;
+        if (target == null || target.id == frameRatingWindowId) return;
+        if (frameRating.getMode() == FrameRating.Mode.FULL) {
+            Property gpuInfo = target.getProperty(Atom._NET_WM_GPU_INFO);
+            frameRating.setGPUInfo(gpuInfo != null ? new String(gpuInfo.data.array()) : "N/A");
+        }
+        frameRatingWindowId = target.id;
+        lastFrameRatingUpdate = SystemClock.elapsedRealtime();
+        frameRating.reset();
+        runOnUiThread(() -> {
+            if (frameRating.getVisibility() != View.VISIBLE) frameRating.setVisibility(View.VISIBLE);
+        });
+    }
+
+    /**
+     * 松开宿主时不要立刻隐藏：全屏切换是"unmap 旧窗口 → map 新窗口"，
+     * 立刻 GONE 就会看到 HUD 闪一下然后一直不见。给 1.5 秒缓冲，期间有窗口接管就取消隐藏。
+     */
+    private void detachFrameRating(final int windowId) {
+        if (frameRating == null || frameRatingWindowId == -1 || windowId != frameRatingWindowId) return;
+        frameRatingWindowId = -1;
+        frameRating.postDelayed(() -> {
+            if (frameRatingWindowId == -1) frameRating.setVisibility(View.GONE);
+        }, 1500);
+    }
+
     public void changeFrameRatingVisibility(Window window, boolean visible) {
         if (frameRating == null) return;
         if (visible) {
             if (window.id == frameRatingWindowId) return;
-            Window child = window.getChildAt(0);
-            boolean viewable = window.attributes.isMapped() && window.getWidth() >= ScreenInfo.MIN_WIDTH && window.getHeight() >= ScreenInfo.MIN_HEIGHT;
-            Window frameRatingWindow = null;
-            if (viewable && (window.isSurface() || (child != null && child.isSurface()))) {
-                frameRatingWindow = window.isSurface() ? window : child;
-            }
-            else if (window.isSurface() && !window.isApplicationWindow()) {
-                Window parent = window.getParent();
-                if (parent != null && parent.isApplicationWindow() && !parent.isSurface()) frameRatingWindow = window;
-            }
-
-            if (frameRatingWindow != null) {
-                if (frameRating.getMode() == FrameRating.Mode.FULL) {
-                    Property gpuInfo = frameRatingWindow.getProperty(Atom._NET_WM_GPU_INFO);
-                    frameRating.setGPUInfo(gpuInfo != null ? new String(gpuInfo.data.array()) : "N/A");
-                }
-                frameRatingWindowId = frameRatingWindow.id;
-                frameRating.reset();
-            }
+            if (isFrameRatingCandidate(window)) attachFrameRating(window);
         }
-        else if (window.id == frameRatingWindowId) {
-            frameRatingWindowId = -1;
-            runOnUiThread(() -> frameRating.setVisibility(View.GONE));
-        }
+        else detachFrameRating(window.id);
     }
 
     public boolean verifyUserRegistry() {
