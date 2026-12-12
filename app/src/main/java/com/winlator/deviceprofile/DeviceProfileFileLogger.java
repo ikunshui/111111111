@@ -181,6 +181,67 @@ public final class DeviceProfileFileLogger {
         write(SESSION, "INFO", "guest| " + text);
     }
 
+    /** X 请求追踪：wine 启动期会连发几十条请求，进程被原生代码带走时只看得到最后一条。 */
+    private static final int X_REQUEST_LIMIT = 80;
+    private static int xRequestCount;
+
+    public static void xRequest(int opcode, int requestLength) {
+        synchronized (LOCK) {
+            if (xRequestCount >= X_REQUEST_LIMIT) return;
+            xRequestCount++;
+            if (xRequestCount == X_REQUEST_LIMIT) {
+                write(SESSION, "WARN", "x request trace truncated at " + X_REQUEST_LIMIT + " requests");
+                return;
+            }
+        }
+        write(SESSION, "INFO", "xreq| opcode=" + opcode + " " + xOpcodeName(opcode) + " len=" + requestLength);
+    }
+
+    /** 只列启动链路里会出现的 opcode，其余显示数字即可。 */
+    private static String xOpcodeName(int opcode) {
+        switch (opcode) {
+            case 1: return "CreateWindow";
+            case 2: return "ChangeWindowAttributes";
+            case 3: return "GetWindowAttributes";
+            case 8: return "MapWindow";
+            case 10: return "UnmapWindow";
+            case 12: return "ConfigureWindow";
+            case 16: return "InternAtom";
+            case 18: return "ChangeProperty";
+            case 20: return "GetProperty";
+            case 43: return "GetInputFocus";
+            case 45: return "OpenFont";
+            case 53: return "CreatePixmap";
+            case 54: return "FreePixmap";
+            case 55: return "CreateGC";
+            case 56: return "ChangeGC";
+            case 60: return "FreeGC";
+            case 61: return "ClearArea";
+            case 62: return "CopyArea";
+            case 64: return "PolyPoint";
+            case 70: return "PolyFillRectangle";
+            case 71: return "PolyFillArc";
+            case 72: return "PutImage";
+            case 73: return "GetImage";
+            case 74: return "PolyText8";
+            case 76: return "ImageText8";
+            case 77: return "CreateColormap";
+            case 78: return "FreeColormap";
+            case 84: return "AllocColor";
+            case 85: return "AllocNamedColor";
+            case 91: return "QueryColors";
+            case 98: return "QueryExtension";
+            case 99: return "ListExtensions";
+            case 101: return "GetKeyboardMapping";
+            case 103: return "GetPointerMapping";
+            case 109: return "QueryPointer";
+            case 116: return "SetSelectionOwner";
+            case 132: return "QueryShape?";
+            case 133: return "SHM?";
+            default: return (opcode < 0 ? "extension(" + (opcode & 0xFF) + ")" : "op" + opcode);
+        }
+    }
+
     /**
      * 全局崩溃兜底：把未捕获异常连同堆栈写进 STATE 文件。
      * 别人把软件推出去之后，这是唯一不依赖 adb 也能拿到崩溃现场的办法。

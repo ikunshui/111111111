@@ -52,9 +52,18 @@ public class XEnvironment implements Iterable<EnvironmentComponent> {
         return tmpDir;
     }
 
+    /**
+     * 逐个启动组件并留痕：闪退时"最后一条 component.start"就是元凶，
+     * 比事后猜驱动快得多（进程被原生代码带走时没有任何异常可抓）。
+     */
     public void startEnvironmentComponents() {
         FileUtils.clear(getTmpDir());
-        for (EnvironmentComponent environmentComponent : this) environmentComponent.start();
+        for (EnvironmentComponent environmentComponent : this) {
+            String name = environmentComponent.getClass().getSimpleName();
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("component.start begin: " + name);
+            environmentComponent.start();
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("component.start done: " + name);
+        }
     }
 
     public void stopEnvironmentComponents() {

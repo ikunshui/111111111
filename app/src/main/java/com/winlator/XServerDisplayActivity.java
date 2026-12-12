@@ -405,6 +405,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onDestroy() {
         // 正常退出登记：写 EXITED 并清零闪退连击，下次启动不再误判。
         // 旋转屏幕等配置变更同样会走 onDestroy，此时游戏还在跑，不能算退出。
+        DeviceProfileFileLogger.step("activity onDestroy changingConfig=" + isChangingConfigurations());
         if (!isChangingConfigurations()) {
             try {
                 DeviceProfileService.endRun(this, launchScope());
@@ -500,6 +501,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void exit() {
+        DeviceProfileFileLogger.step("exit() called: stopping environment and restarting app");
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
 
@@ -655,6 +657,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             + " vortekComponent=" + graphicsDriver[0].equals(GraphicsDrivers.VORTEK));
         environment.startEnvironmentComponents();
         DeviceProfileFileLogger.step("environment components started, waiting for guest window");
+        startLaunchWatchdog();
 
         winHandler.start();
         envVars.clear();
@@ -664,6 +667,52 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         audioDriver = null;
         audioDriverConfig = null;
         wincomponents = null;
+    }
+
+    /**
+     * 启动后 60 秒的存活心跳 + 内存探针。
+     *
+     * 这台机器上的闪退没有任何 Java 异常、也没有 guest 退出记录（进程是被原生代码带走的），
+     * 那么"最后一条心跳 + 那一刻的可用内存"就是唯一能区分"驱动崩"还是"被系统 OOM 杀"的证据。
+     * 只在启动期跑，一小时也写不了几 KB。
+     */
+    private void startLaunchWatchdog() {
+        final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final java.util.concurrent.atomic.AtomicInteger mainTick = new java.util.concurrent.atomic.AtomicInteger(0);
+        new Thread(() -> {
+            // 主线程一旦卡死（ANR 被杀）日志里也是"什么都没有"，这里每秒投一个空任务验证它活着。
+            for (int i = 1; i <= 60; i++) {
+                final int tick = i;
+                mainHandler.post(() -> mainTick.set(tick));
+                try {
+                    Thread.sleep(1000L);
+                }
+                catch (InterruptedException e) {
+                    return;
+                }
+                try {
+                    long availMb = 0;
+                    java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.FileReader("/proc/meminfo"));
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (line.startsWith("MemAvailable:")) {
+                            availMb = Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024L;
+                            break;
+                        }
+                    }
+                    reader.close();
+                    long nativeMb = android.os.Debug.getNativeHeapAllocatedSize() / (1024L * 1024L);
+                    long javaMb = Runtime.getRuntime().totalMemory() / (1024L * 1024L);
+                    int blockedFor = i - mainTick.get();
+                    DeviceProfileFileLogger.step("alive " + i + "s availMb=" + availMb
+                        + " javaHeapMb=" + javaMb + " nativeMb=" + nativeMb
+                        + (blockedFor > 2 ? " MAIN_THREAD_BLOCKED=" + blockedFor + "s" : ""));
+                }
+                catch (Throwable ignored) {
+                }
+            }
+        }, "launch-watchdog").start();
     }
 
     private void setupUI() {

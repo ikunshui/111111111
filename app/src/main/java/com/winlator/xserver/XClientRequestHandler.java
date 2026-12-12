@@ -158,6 +158,10 @@ public class XClientRequestHandler implements RequestHandler {
         client.setRequestData(requestData);
         client.setRequestLength(requestLength);
 
+        // 闪退现场追踪：wine 起来后会连续发几十个 X 请求，进程被原生代码带走时
+        // 日志里最后一条 opcode 就是案发时间点（只能靠这个，没有 logcat）。
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xRequest(opcode, requestLength);
+
         try {
             if (opcode < 0) {
                 Extension extension = client.xServer.getExtension(opcode);

@@ -79,6 +79,12 @@ public abstract class AppUtils {
         }
 
         context.startActivity(mainIntent);
+        try {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step(
+                "restartApplication -> Runtime.exit(0)");
+        }
+        catch (Throwable ignored) {
+        }
         Runtime.getRuntime().exit(0);
     }
 

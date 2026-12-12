@@ -105,8 +105,17 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
         viewportNeedsUpdate = true;
     }
 
+    /** 前几帧留痕：渲染线程的原生崩溃（EGL/GLES 驱动）没有任何 Java 异常可抓。 */
+    private int drawFrameLogCount;
+    private boolean drawFrameLogOpen;
+
     @Override
     public void onDrawFrame(GL10 gl) {
+        if (drawFrameLogCount < 5) {
+            drawFrameLogCount++;
+            drawFrameLogOpen = true;
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("renderer frame " + drawFrameLogCount + " begin");
+        }
         if (toggleFullscreen) {
             fullscreen = !fullscreen;
             toggleFullscreen = false;
@@ -117,6 +126,10 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
             effectComposer.render();
         }
         else drawFrame();
+        if (drawFrameLogOpen) {
+            drawFrameLogOpen = false;
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("renderer frame " + drawFrameLogCount + " done");
+        }
     }
 
     protected void drawFrame() {

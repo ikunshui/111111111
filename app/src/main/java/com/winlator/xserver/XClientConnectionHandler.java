@@ -16,10 +16,13 @@ public class XClientConnectionHandler implements ConnectionHandler {
     }
 
     @Override
-    public void handleNewConnection(ConnectedClient client) {}
+    public void handleNewConnection(ConnectedClient client) {
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("x client connected fd=" + client.fd);
+    }
 
     @Override
     public void handleConnectionShutdown(ConnectedClient client) {
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("x client disconnected fd=" + client.fd);
         ((XClient)client).freeResources();
     }
 }
