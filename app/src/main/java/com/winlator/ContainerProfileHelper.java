@@ -39,6 +39,8 @@ import java.util.Map;
 public final class ContainerProfileHelper {
 
     private static final String TAG = "DeviceProfile";
+    /** 容器 JSON 里图形驱动的键，值是 "vulkan,opengl" 两段式。 */
+    private static final String GRAPHICS_DRIVER_KEY = "graphicsDriver";
 
     private ContainerProfileHelper() {}
 
@@ -278,7 +280,14 @@ public final class ContainerProfileHelper {
                         break;
                     }
                     case CONTAINER_DEFAULT: {
-                        if (action.key().isEmpty() || action.value().isEmpty() || data.has(action.key())) break;
+                        if (action.key().isEmpty() || action.value().isEmpty()) break;
+                        // graphicsDriver 是唯一允许覆盖"页面已选值"的键：两个新建页面都会在
+                        // apply 之前先塞一个默认驱动，"只填空缺"会让 Mali 自动切 VirGL 永远不生效。
+                        if (GRAPHICS_DRIVER_KEY.equals(action.key())) {
+                            applyGraphicsDriverOverride(data, action.value());
+                            break;
+                        }
+                        if (data.has(action.key())) break;
                         if ("box64Preset".equals(action.key())
                             && !com.winlator.box64.Box64PresetManager.hasPreset(context, action.value())) {
                             Log.w(TAG, "unknown box64 preset: " + action.value() + ", skipped");
@@ -302,6 +311,72 @@ public final class ContainerProfileHelper {
         return verified;
     }
 
+    /**
+     * Mali 自动切 VirGL 的唯一落地点。
+     *
+     * graphicsDriver 是 "vulkan,opengl" 两段（GraphicsDrivers.parseIdentifiers），
+     * 所以这里只替换 OpenGL 段、保留 Vulkan 段 —— Mali 没有可用的 Turnip，
+     * Vulkan 段继续保持 Vortek 包装，不要连带把用户已经能用的 Vulkan 配置改掉。
+     *
+     * 保守策略（宁可不动，也不要把能亮的机器改成黑屏）：
+     * 1. 目标 OpenGL 驱动已经是当前值 —— 不动；
+     * 2. OpenGL 段不是默认 Gladio（用户显式选了 Zink 等）—— 不动；
+     * 3. 用户在 OpenGL 驱动的配置对话框里改过参数（第二段非空）—— 不动。
+     */
+    private static void applyGraphicsDriverOverride(JSONObject data, String wanted) {
+        try {
+            String[] wantedIds = GraphicsDrivers.parseIdentifiers(wanted);
+            String wantedOpenGL = wantedIds.length > 1 ? wantedIds[1] : "";
+            if (!GraphicsDrivers.isOpenGLDriver(wantedOpenGL)) {
+                Log.w(TAG, "graphics driver rule rejected, not an OpenGL driver: " + wanted);
+                return;
+            }
+
+            String current = data.optString(GRAPHICS_DRIVER_KEY, "");
+            String[] currentIds = GraphicsDrivers.parseIdentifiers(current);
+            String currentOpenGL = currentIds.length > 1 ? currentIds[1] : "";
+
+            if (wantedOpenGL.equals(currentOpenGL)) return;
+
+            if (!GraphicsDrivers.GLADIO.equals(currentOpenGL)) {
+                Log.i(TAG, "graphics driver kept: user picked " + currentOpenGL
+                    + ", rule wanted " + wantedOpenGL);
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "graphics driver kept: current=" + currentOpenGL + " rule=" + wantedOpenGL);
+                return;
+            }
+
+            KeyValueSet[] configs = GraphicsDrivers.parseConfigs(
+                current, data.optString("graphicsDriverConfig", ""));
+            if (configs.length > 1 && !configs[1].isEmpty()) {
+                Log.i(TAG, "graphics driver kept: OpenGL driver has user config");
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "graphics driver kept: OpenGL config not empty, rule=" + wantedOpenGL);
+                return;
+            }
+
+            String next = currentIds[0] + "," + wantedOpenGL;
+            data.put(GRAPHICS_DRIVER_KEY, next);
+
+            // graphicsDriverConfig 是 "vulkan段|opengl段"。旧值常常没有分隔符
+            // （年代预设写的 Turnip 显存上限就是这种单段：Turnip 属于 Vulkan 段）。
+            // 切换后值是复合串 "vortek,virgl"，而 parseConfigs 只认单段驱动标识，
+            // 会两段都判不出、把配置整段丢掉。这里补成 "原配置|"，把它钉在 Vulkan 段上。
+            String rawConfig = data.optString("graphicsDriverConfig", "");
+            if (!rawConfig.isEmpty() && rawConfig.indexOf('|') == -1) {
+                data.put("graphicsDriverConfig", rawConfig + "|");
+            }
+
+            Log.i(TAG, "graphics driver switched: " + current + " -> " + next);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "graphics driver switched: " + current + " -> " + next
+                    + " (Mali: Turnip/Vortek 不出图，OpenGL 段改走 VirGL)");
+        }
+        catch (Exception e) {
+            Log.w(TAG, "cannot switch graphics driver to " + wanted, e);
+        }
+    }
+
     /** 给预览弹窗/页面用的可读文本。 */
     public static String previewText(OptimizationPlan plan) {
         StringBuilder message = new StringBuilder();
@@ -311,6 +386,9 @@ public final class ContainerProfileHelper {
         }
         for (Action action : plan.actions()) {
             if (action.isWarning()) message.append("⚠ ").append(action.value()).append('\n');
+            else if (action.kind() == Action.Kind.CONTAINER_DEFAULT && GRAPHICS_DRIVER_KEY.equals(action.key()))
+                message.append("将切换图形驱动: ").append(action.value())
+                    .append("（检测到 Mali，OpenGL 段自动改走 VirGL）\n");
             else message.append("将应用: ").append(action).append('\n');
         }
         for (String skipped : plan.skipped()) message.append("跳过: ").append(skipped).append('\n');

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "rulesetId": "winlator-device-rules",
-  "rulesetVersion": "0.4.1",
+  "rulesetVersion": "0.4.2",
   "source": "repo",
   "minConfidence": "MEDIUM",
   "existingContainerPolicy": "dry-run-only",
@@ -13,7 +13,7 @@
     "box64.override: supported via the rc [*] section generated at launch (never via env); merged into an existing [*] section and read back for verification",
     "turnip.deck_emu: value unverifiable, rule disabled until measured on device",
     "wincomponents/rootfs_patches/container_pattern/wine-install: no dry-run gate",
-    "mali.force_vortek: 第二步实现（需要 CONTAINER_DEFAULT 放开 graphicsDriver 并接入 UI），本版不写入规则表以免整表校验失败",
+    "mali.force_virgl: 已支持 —— CONTAINER_DEFAULT graphicsDriver 白名单已放开（只允许 vulkan,opengl 两段合法组合）；规则 gpu.mali.force_virgl 写 vortek,virgl，执行侧只替换 OpenGL 段、保留 Vulkan 段，且只覆盖仍是默认 gladio 的槽位",
     "game.era env rules: removed in 0.4.1 — the K9 env (MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 …) crashed GTA VC on SM7250; era presets are config-only now"
   ],
   "rules": [
@@ -62,7 +62,7 @@
       "confidence_required": "MEDIUM",
       "exclusive_group": "tier",
       "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第三梯队（骁龙6系及以下 / 麒麟 / 展锐 T3/T6/T7/SC98 / Exynos 5~6 系，含 s5e54xx、s5e38xx 硬件编号）：BIGBLOCK=1、FORWARD=128，已在地板上",
+      "reason": "第三梯队（骁龙6系及以下 / 展锐 T3/T6/T7 低端具体型号与 SC98 / Exynos 5~6 系，含 s5e54xx、s5e38xx 硬件编号）：BIGBLOCK=1、FORWARD=128，已在地板上。麒麟不在此处按 contains 粗匹配，改由 tier3.kirin.lowend 精确命中，避免麒麟 9000 被误降到地板",
       "condition": {
         "any": [
           {
@@ -77,23 +77,33 @@
           },
           {
             "field": "soc.model",
-            "op": "contains",
-            "value": "Kirin"
+            "op": "in",
+            "value": [
+              "T310",
+              "T606",
+              "T610",
+              "T612",
+              "T616",
+              "T618",
+              "T700",
+              "T720",
+              "T760"
+            ]
           },
           {
             "field": "soc.model",
             "op": "contains",
-            "value": "T3"
+            "value": " t3"
           },
           {
             "field": "soc.model",
             "op": "contains",
-            "value": "T6"
+            "value": " t6"
           },
           {
             "field": "soc.model",
             "op": "contains",
-            "value": "T7"
+            "value": " t7"
           },
           {
             "field": "soc.model",
@@ -162,6 +172,317 @@
           "key": "BOX64_DYNAREC_X87DOUBLE",
           "value": "1",
           "fallback_value": "1"
+        }
+      ]
+    },
+    {
+      "id": "tier3.kirin.lowend",
+      "priority": 95,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "exclusive_group": "tier",
+      "source": "Kirin 710/710A/720 = 4x A73 + 4x A53（硬件编号 hi6250/hi6260 系）；实测平台 MatePad SE 8GB",
+      "reason": "麒麟低端（710/710A/720）单核吞吐不足以撑 BIGBLOCK=2，按第三梯队跑。priority 95 高于全部内存评级规则（tier1.ram 79 / tier2.ram 78 / tier3.ram 70）与 tier3.explicit 85，保证 CPU 太弱时内存再大也按最低档；exclusive_group=tier 先到先得，故这里补齐第三梯队全套动作，不依赖 tier3.explicit 一起命中",
+      "condition": {
+        "any": [
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin7"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 7"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin6"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 6"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "hi6220",
+              "hi6250",
+              "hi6260",
+              "hi6261",
+              "hi6262"
+            ]
+          },
+          {
+            "field": "board",
+            "op": "contains",
+            "value": "kirin7"
+          },
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "Mali-G51"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "BLOCK",
+          "key": "low_perf_notice",
+          "value": "1"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_BIGBLOCK",
+          "value": "1",
+          "fallback_value": "1"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_FORWARD",
+          "value": "128",
+          "fallback_value": "128"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_CALLRET",
+          "value": "0",
+          "fallback_value": "0"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_STRONGMEM",
+          "value": "2",
+          "fallback_value": "2"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_X87DOUBLE",
+          "value": "1",
+          "fallback_value": "1"
+        }
+      ]
+    },
+    {
+      "id": "gpu.mali.hisilicon.warn",
+      "priority": 92,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "Turnip 只支持 Adreno；Mali 无 Turnip 驱动路径（见 unsupported: mali.force_vortek）",
+      "reason": "麒麟/Mali 设备上 Turnip 必然不可用，明确提示用户改选 VirGL（最兼容），避免黑屏或闪退。作用域只限麒麟/HiSilicon：不含条件则不写任何 env（TU_DEBUG 在非 Turnip 下是无意义注入，且与 baseline 的 ENV_APPEND 同键会触发 ConflictDetector，导致整份 plan 被拒）",
+      "condition": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "soc.model",
+                "op": "contains",
+                "value": "kirin"
+              },
+              {
+                "field": "soc.model",
+                "op": "contains",
+                "value": "hi6"
+              },
+              {
+                "field": "board",
+                "op": "contains",
+                "value": "kirin"
+              },
+              {
+                "field": "gl.renderer",
+                "op": "contains",
+                "value": "Mali-G51"
+              }
+            ]
+          },
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "Mali"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "WARN",
+          "key": "mali_no_turnip",
+          "value": "检测到麒麟/HiSilicon 的 Mali GPU：Turnip 只支持 Adreno，请在容器设置里把图形驱动改成 VirGL（最兼容），否则可能黑屏或闪退"
+        }
+      ]
+    },
+    {
+      "id": "gpu.mali.force_virgl",
+      "priority": 91,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "source": "Turnip/Vortek 均不对 Mali 出图；VirGL 是仓库里唯一能在 Mali 上跑通的 OpenGL 路径（GraphicsDrivers.VIRGL）",
+      "reason": "Mali（麒麟/Exynos/联发科）自动把 OpenGL 驱动切到 VirGL：value 是 GraphicsDrivers 的两段式 \"vulkan,opengl\"。只命中 gl.renderer 含 Mali，不碰 Adreno；执行侧（ContainerProfileHelper.applyGraphicsDriverOverride）只换 OpenGL 段、保留 Vulkan 段，并且只在 OpenGL 槽仍是默认 Gladio 且没有用户自定义配置时才覆盖，显式选过 Zink/改过 VirGL 配置的保持原样",
+      "condition": {
+        "all": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "Mali"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "CONTAINER_DEFAULT",
+          "key": "graphicsDriver",
+          "value": "vortek,virgl"
+        }
+      ]
+    },
+    {
+      "id": "tier1.kirin.highend",
+      "priority": 86,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "exclusive_group": "tier",
+      "source": "Kirin 9000/990/980/970 为 A76/A77 大核；硬件编号 hi3660~hi3690",
+      "reason": "麒麟高端不再被 tier3.explicit 的 contains Kirin 误伤，按第一梯队给 BIGBLOCK=3；priority 86 高于 tier1.ram 79，内存 6GB 的麒麟 980 也能拿对档位",
+      "condition": {
+        "any": [
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin9"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 9"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "hi3660",
+              "hi3670",
+              "hi3680",
+              "hi3690"
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_BIGBLOCK",
+          "value": "3",
+          "fallback_value": "2"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_FORWARD",
+          "value": "1024",
+          "fallback_value": "512"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_CALLRET",
+          "value": "1",
+          "fallback_value": "0"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_STRONGMEM",
+          "value": "0",
+          "fallback_value": "2"
+        }
+      ]
+    },
+    {
+      "id": "tier2.kirin.mid",
+      "priority": 87,
+      "enabled": true,
+      "confidence_required": "MEDIUM",
+      "exclusive_group": "tier",
+      "source": "Kirin 810/820/985 为 A76 大核 + A55；Kirin 930/950 为老 4+4 A53/A72 档，硬件编号 hi3630/hi3650、hi6280/hi6290",
+      "reason": "麒麟中端补一档 BIGBLOCK=2：810/820/985 与老款 930/950。priority 87 高于 tier1.kirin.highend 86 —— 因为 \"Kirin 950\" 营销名本身包含 kirin9，没有更高优先级会被高端规则抢走；同时低于 tier3.kirin.lowend 95、高于 tier1.ram 79，避免 8GB 的麒麟 820 被内存评级拉到第一梯队",
+      "condition": {
+        "any": [
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin8"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 8"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin985"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 985"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin930"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 930"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin950"
+          },
+          {
+            "field": "soc.model",
+            "op": "contains",
+            "value": "kirin 950"
+          },
+          {
+            "field": "soc.model",
+            "op": "in",
+            "value": [
+              "hi3630",
+              "hi3650",
+              "hi6280",
+              "hi6290"
+            ]
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_BIGBLOCK",
+          "value": "2",
+          "fallback_value": "1"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_FORWARD",
+          "value": "512",
+          "fallback_value": "256"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_CALLRET",
+          "value": "1",
+          "fallback_value": "0"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_STRONGMEM",
+          "value": "1",
+          "fallback_value": "2"
         }
       ]
     },

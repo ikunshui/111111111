@@ -32,7 +32,17 @@ public final class RuleSet {
     private static final Map<String, Set<String>> BOX64_DOMAINS;
     /** CONTAINER_DEFAULT 允许写入的容器字段。 */
     private static final Set<String> CONTAINER_DEFAULT_KEYS = Collections.unmodifiableSet(new HashSet<>(
-        Arrays.asList("box64Preset", "cpuList")));
+        Arrays.asList("box64Preset", "cpuList", "graphicsDriver")));
+
+    /**
+     * graphicsDriver 是 "vulkan,opengl" 两段式（com.winlator.container.GraphicsDrivers.parseIdentifiers）。
+     * 这里保留一份不依赖 Android 的枚举副本，本包才不用为了校验去 import Context 相关类；
+     * 与 GraphicsDrivers / GraphicsDriverPicker 的常量必须保持一致。
+     */
+    private static final Set<String> VULKAN_DRIVER_IDS = Collections.unmodifiableSet(new HashSet<>(
+        Arrays.asList("turnip", "vortek")));
+    private static final Set<String> OPENGL_DRIVER_IDS = Collections.unmodifiableSet(new HashSet<>(
+        Arrays.asList("zink", "virgl", "gladio")));
 
     static {
         Map<String, Set<String>> domains = new LinkedHashMap<>();
@@ -65,6 +75,20 @@ public final class RuleSet {
         String normalized = key == null ? "" : key.trim().toLowerCase(java.util.Locale.ENGLISH);
         return normalized.isEmpty() || normalized.equals("both") || normalized.equals("native")
             || normalized.equals("wow64") || normalized.equals("64") || normalized.equals("32");
+    }
+
+    /**
+     * graphicsDriver 只接受 "vulkan驱动,opengl驱动" 两段，每一段都必须在
+     * GraphicsDrivers 的合法枚举内；顺序写反（如 "virgl,vortek"）启动器会静默
+     * 退回默认驱动，等于规则白写，所以这里直接判非法。
+     */
+    static boolean isValidGraphicsDriverValue(String value) {
+        if (value == null) return false;
+        String[] parts = value.split(",", -1);
+        if (parts.length != 2) return false;
+        String vulkan = parts[0].trim().toLowerCase(java.util.Locale.ENGLISH);
+        String openGL = parts[1].trim().toLowerCase(java.util.Locale.ENGLISH);
+        return VULKAN_DRIVER_IDS.contains(vulkan) && OPENGL_DRIVER_IDS.contains(openGL);
     }
 
     private final int schemaVersion;
@@ -238,6 +262,9 @@ public final class RuleSet {
                 }
                 else if (action.value().isEmpty()) {
                     errors.add(ruleId + ": CONTAINER_DEFAULT needs value for " + action.key());
+                }
+                else if ("graphicsDriver".equals(action.key()) && !isValidGraphicsDriverValue(action.value())) {
+                    errors.add(ruleId + ": graphicsDriver must be vulkan,opengl (e.g. vortek,virgl): " + action.value());
                 }
                 break;
             }

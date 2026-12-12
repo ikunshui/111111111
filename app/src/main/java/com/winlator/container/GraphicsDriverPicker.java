@@ -12,6 +12,11 @@ import com.winlator.core.StringUtils;
 import com.winlator.widget.TaggedSelectionBox;
 
 public class GraphicsDriverPicker {
+    /** 合法 Vulkan 驱动枚举（与 GraphicsDrivers 常量一致，别在这里手写字符串）。 */
+    public static final String[] VULKAN_DRIVERS = {GraphicsDrivers.TURNIP, GraphicsDrivers.VORTEK};
+    /** 合法 OpenGL 驱动枚举；VirGL 是 Mali 上唯一能出图的路径。 */
+    public static final String[] OPENGL_DRIVERS = {GraphicsDrivers.ZINK, GraphicsDrivers.VIRGL, GraphicsDrivers.GLADIO};
+
     private final LinearLayout container;
 
     public GraphicsDriverPicker(LinearLayout container, String selectedGraphicsDriver, String graphicsDriverConfig) {
@@ -67,6 +72,57 @@ public class GraphicsDriverPicker {
             case GraphicsDrivers.VIRGL:
                 (new VirGLConfigDialog(anchor)).show();
                 break;
+            case GraphicsDrivers.ZINK:
+            case GraphicsDrivers.GLADIO:
+                // 这两个驱动目前没有可配项，仓库里也没有对应对话框。
+                // 保留显式分支，枚举补全后新驱动漏掉时会在这里露出来。
+                break;
         }
+    }
+
+    /** 是否是合法的 Vulkan 驱动标识。 */
+    public static boolean isValidVulkanDriver(String identifier) {
+        if (identifier == null) return false;
+        for (String driver : VULKAN_DRIVERS) if (driver.equals(identifier)) return true;
+        return false;
+    }
+
+    /** 是否是合法的 OpenGL 驱动标识。 */
+    public static boolean isValidOpenGLDriver(String identifier) {
+        if (identifier == null) return false;
+        for (String driver : OPENGL_DRIVERS) if (driver.equals(identifier)) return true;
+        return false;
+    }
+
+    /** 是否是任一合法驱动标识。 */
+    public static boolean isValidIdentifier(String identifier) {
+        return isValidVulkanDriver(identifier) || isValidOpenGLDriver(identifier);
+    }
+
+    /**
+     * 校验 "vulkan,opengl" 复合值：两段都必须合法且顺序正确。
+     * 顺序写反（如 virgl,vortek）启动器会静默退回默认驱动，规则表那边同样按非法处理
+     * （RuleSet.isValidGraphicsDriverValue 保留了一份不依赖 Android 的副本）。
+     */
+    public static boolean isValidCombination(String graphicsDriver) {
+        if (graphicsDriver == null) return false;
+        String[] parts = graphicsDriver.split(",", -1);
+        if (parts.length != 2) return false;
+        return isValidVulkanDriver(parts[0].trim()) && isValidOpenGLDriver(parts[1].trim());
+    }
+
+    /** 把任意写法规范成 "vulkan,opengl"；非法值退回启动器默认组合。 */
+    public static String normalize(String graphicsDriver) {
+        if (!isValidCombination(graphicsDriver)) return null;
+        String[] parts = graphicsDriver.split(",", -1);
+        return parts[0].trim() + "," + parts[1].trim();
+    }
+
+    /**
+     * Mali（无 Turnip）的推荐组合：Vulkan 段保持 Vortek 包装，OpenGL 段走 VirGL。
+     * 规则表 gpu.mali.force_virgl 写的也是这个值。
+     */
+    public static String defaultForMali() {
+        return GraphicsDrivers.VORTEK + "," + GraphicsDrivers.VIRGL;
     }
 }
