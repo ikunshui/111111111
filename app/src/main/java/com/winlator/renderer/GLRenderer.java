@@ -42,6 +42,11 @@ import javax.microedition.khronos.opengles.GL10;
 public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindowModificationListener, Pointer.OnPointerMotionListener {
     public final XServerView xServerView;
     private final XServer xServer;
+    /**
+     * 每真正画完一帧回调一次。帧率 HUD 挂在这里，而不是挂在 X 窗口内容更新上：
+     * 全屏/换分辨率时窗口 id 会变，HUD 就断粮了，而这里永远是真实呈现的帧。
+     */
+    private Runnable onFrameRendered;
     protected final VertexAttribute quadVertices = new VertexAttribute("position", 2);
     private final float[] tmpXForm1 = XForm.getInstance();
     private final float[] tmpXForm2 = XForm.getInstance();
@@ -74,8 +79,7 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     public GLRenderer(XServerView xServerView, XServer xServer) {
         this.xServerView = xServerView;
-        this.xServer = xServer;
-        rootCursorDrawable = createRootCursorDrawable();
+        this.xServer = xServer;        rootCursorDrawable = createRootCursorDrawable();
 
         quadVertices.put(new float[]{
             0.0f, 0.0f,
@@ -118,6 +122,11 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     private boolean drawFrameLogOpen;
 
     @Override
+    /** 传入 null 可关闭回调。回调在 GL 线程上执行，只做计数，别做重活。 */
+    public void setOnFrameRendered(Runnable callback) {
+        this.onFrameRendered = callback;
+    }
+
     public void onDrawFrame(GL10 gl) {
         if (drawFrameLogCount < 5) {
             drawFrameLogCount++;
@@ -138,6 +147,9 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
             drawFrameLogOpen = false;
             com.winlator.deviceprofile.DeviceProfileFileLogger.step("renderer frame " + drawFrameLogCount + " done");
         }
+
+        final Runnable frameCallback = onFrameRendered;
+        if (frameCallback != null) frameCallback.run();
     }
 
     protected void drawFrame() {

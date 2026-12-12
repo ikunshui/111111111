@@ -183,6 +183,7 @@
     <string name="conservative">保守</string>
     <string name="intermediate">均衡</string>
     <string name="performance">性能</string>
+    <string name="performance_safe">性能(稳)</string>
     <string name="preset">预设</string>
     <string name="you_cannot_remove_this_preset">无法删除此预设</string>
     <string name="you_cannot_remove_this_component_version">无法删除此组件版本</string>

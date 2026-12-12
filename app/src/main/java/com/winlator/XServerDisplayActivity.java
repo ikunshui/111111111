@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -145,9 +144,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private boolean capturePointerOnExternalMouse = true;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
+    /** 曾经用来跟踪 HUD 宿主的窗口 id，现在帧率改由 GLRenderer 回调统计，保留字段仅为兼容。 */
     public int frameRatingWindowId = -1;
-    /** 上一次收到该窗口内容更新的时间，用来判断 HUD 宿主是不是已经不出帧了。 */
-    private long lastFrameRatingUpdate = 0;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
 
@@ -298,19 +296,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
-                if (frameRating == null) return;
-                // 游戏切全屏/换分辨率时会新建窗口，旧窗口 unmap 后原来那套"只认一个 id"的
-                // 逻辑就再也接不回来，HUD 在菜单里闪一下就永远消失（实机现象）。
-                // 只在当前宿主流超过 1.5 秒没有新帧时才换宿主，避免两个窗口轮流抢、帧数一直被清零。
-                boolean stale = frameRatingWindowId == -1
-                    || SystemClock.elapsedRealtime() - lastFrameRatingUpdate > 1500;
-                if (window.id != frameRatingWindowId && stale && isFrameRatingCandidate(window)) {
-                    attachFrameRating(window);
-                }
-                if (window.id == frameRatingWindowId) {
-                    lastFrameRatingUpdate = SystemClock.elapsedRealtime();
-                    frameRating.update();
-                }
+                // 帧率不再靠窗口内容更新统计（见 setupUI 里的 setOnFrameRendered），这里什么都不做。
             }
 
             @Override
@@ -334,7 +320,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             @Override
             public void onUnmapWindow(Window window) {
-                changeFrameRatingVisibility(window, false);
+                // 窗口消失不再隐藏 HUD：全屏切换就是"unmap 旧窗口"，隐藏了就再也不回来。
+                // HUD 在容器会话期间常驻，退出容器时随 Activity 一起结束。
             }
         });
 
@@ -796,6 +783,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             frameRating.setMode(FrameRating.Mode.values()[container.getHUDMode()]);
             frameRating.setVisibility(View.GONE);
             rootView.addView(frameRating);
+            // 帧计数挂在"真正画完一帧"的回调上（GLSurfaceView 是 WHEN_DIRTY，绘制即呈现）。
+            // 以前挂在 X 窗口内容更新上，全屏/换分辨率后窗口一换就断粮，所以 3D 画面一出来就消失。
+            renderer.setOnFrameRendered(() -> {
+                FrameRating hud = frameRating;
+                if (hud != null) hud.update();
+            });
         }
 
         if (shortcut != null) {
@@ -1400,53 +1393,25 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     /**
-     * 判断一个窗口能不能当 HUD 的宿主：尺寸达标、已映射、自己或第一个子窗口带渲染面。
-     * 全屏切换后 Wine 会把渲染面挪到新窗口（甚至挪到子窗口上），所以不能只认最初那个 id。
+     * HUD 只在容器起来后的第一张能看的窗口出现时显示一次，之后常驻到退出容器。
+     * 帧数由 GLRenderer 的绘制回调统计，不再依赖任何窗口 id。
      */
-    private boolean isFrameRatingCandidate(Window window) {
-        if (window == null) return false;
-        if (!window.attributes.isMapped()) return false;
-        if (window.getWidth() < ScreenInfo.MIN_WIDTH || window.getHeight() < ScreenInfo.MIN_HEIGHT) return false;
-        if (window.isSurface()) return true;
-        Window child = window.getChildAt(0);
-        return child != null && child.isSurface();
-    }
-
-    private void attachFrameRating(Window window) {
-        Window child = window.getChildAt(0);
-        Window target = window.isSurface() ? window : child;
-        if (target == null || target.id == frameRatingWindowId) return;
+    private void showFrameRatingIfNeeded(Window window) {
+        if (frameRating == null || window == null) return;
+        if (frameRating.getVisibility() == View.VISIBLE) return;
+        if (!window.attributes.isMapped()) return;
+        if (window.getWidth() < ScreenInfo.MIN_WIDTH || window.getHeight() < ScreenInfo.MIN_HEIGHT) return;
         if (frameRating.getMode() == FrameRating.Mode.FULL) {
-            Property gpuInfo = target.getProperty(Atom._NET_WM_GPU_INFO);
+            Property gpuInfo = window.getProperty(Atom._NET_WM_GPU_INFO);
             frameRating.setGPUInfo(gpuInfo != null ? new String(gpuInfo.data.array()) : "N/A");
         }
-        frameRatingWindowId = target.id;
-        lastFrameRatingUpdate = SystemClock.elapsedRealtime();
         frameRating.reset();
-        runOnUiThread(() -> {
-            if (frameRating.getVisibility() != View.VISIBLE) frameRating.setVisibility(View.VISIBLE);
-        });
-    }
-
-    /**
-     * 松开宿主时不要立刻隐藏：全屏切换是"unmap 旧窗口 → map 新窗口"，
-     * 立刻 GONE 就会看到 HUD 闪一下然后一直不见。给 1.5 秒缓冲，期间有窗口接管就取消隐藏。
-     */
-    private void detachFrameRating(final int windowId) {
-        if (frameRating == null || frameRatingWindowId == -1 || windowId != frameRatingWindowId) return;
-        frameRatingWindowId = -1;
-        frameRating.postDelayed(() -> {
-            if (frameRatingWindowId == -1) frameRating.setVisibility(View.GONE);
-        }, 1500);
+        runOnUiThread(() -> frameRating.setVisibility(View.VISIBLE));
     }
 
     public void changeFrameRatingVisibility(Window window, boolean visible) {
-        if (frameRating == null) return;
-        if (visible) {
-            if (window.id == frameRatingWindowId) return;
-            if (isFrameRatingCandidate(window)) attachFrameRating(window);
-        }
-        else detachFrameRating(window.id);
+        // 只处理"显示"，隐藏一律不再做（全屏切换就是 unmap 旧窗口，隐藏后再也回不来）。
+        if (visible) showFrameRatingIfNeeded(window);
     }
 
     public boolean verifyUserRegistry() {

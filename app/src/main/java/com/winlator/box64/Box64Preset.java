@@ -7,6 +7,8 @@ public class Box64Preset {
     public static final String CONSERVATIVE = "CONSERVATIVE";
     public static final String INTERMEDIATE = "INTERMEDIATE";
     public static final String PERFORMANCE = "PERFORMANCE";
+    /** 性能档的"不炸"版本：保留 BIGBLOCK/FORWARD/CALLRET 的收益，但内存模型和 x87 走安全值。 */
+    public static final String PERFORMANCE_SAFE = "PERFORMANCE_SAFE";
     public static final String CUSTOM = "CUSTOM";
     public static final String DEFAULT = PERFORMANCE;
     public final String id;

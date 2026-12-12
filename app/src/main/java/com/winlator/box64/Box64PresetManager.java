@@ -70,6 +70,22 @@ public abstract class Box64PresetManager {
             envVars.put("BOX64_DYNAREC_NATIVEFLAGS", "1");
             envVars.put("BOX64_DYNAREC_WEAKBARRIER", "2");
         }
+        else if (id.equals(Box64Preset.PERFORMANCE_SAFE)) {
+            // 实测：性能档（STRONGMEM=0 / NATIVEFLAGS=1 / WEAKBARRIER=2）在这台机器上
+            // 跑起来能到 20-30 帧，但游戏里走两步就整进程卡死到 ANR。
+            // 这里把内存模型相关的三项目回退到安全值，只保留翻译块相关的收益。
+            envVars.put("BOX64_DYNAREC_SAFEFLAGS", "2");
+            envVars.put("BOX64_DYNAREC_FASTNAN", "1");
+            envVars.put("BOX64_DYNAREC_FASTROUND", "1");
+            envVars.put("BOX64_DYNAREC_X87DOUBLE", "1");
+            envVars.put("BOX64_DYNAREC_BIGBLOCK", "3");
+            envVars.put("BOX64_DYNAREC_STRONGMEM", "1");
+            envVars.put("BOX64_DYNAREC_FORWARD", "512");
+            envVars.put("BOX64_DYNAREC_CALLRET", "1");
+            envVars.put("BOX64_DYNAREC_WAIT", "1");
+            envVars.put("BOX64_DYNAREC_NATIVEFLAGS", "0");
+            envVars.put("BOX64_DYNAREC_WEAKBARRIER", "1");
+        }
         else if (id.startsWith(Box64Preset.CUSTOM)) {
             for (String[] preset : customPresetsIterator(context)) {
                 if (preset[0].equals(id)) {
@@ -88,6 +104,7 @@ public abstract class Box64PresetManager {
         presets.add(new Box64Preset(Box64Preset.CONSERVATIVE, context.getString(R.string.conservative)));
         presets.add(new Box64Preset(Box64Preset.INTERMEDIATE, context.getString(R.string.intermediate)));
         presets.add(new Box64Preset(Box64Preset.PERFORMANCE, context.getString(R.string.performance)));
+        presets.add(new Box64Preset(Box64Preset.PERFORMANCE_SAFE, context.getString(R.string.performance_safe)));
         for (String[] preset : customPresetsIterator(context)) presets.add(new Box64Preset(preset[0], preset[1]));
         return presets;
     }
