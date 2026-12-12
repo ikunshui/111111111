@@ -1010,7 +1010,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         final boolean d8vkEnabled = isD8VKEnabled();
         if (dxwrapper.equals(DXWrappers.DXVK)) {
             DXVKConfigDialog.setEnvVars(this, dxwrapperConfig[0], envVars);
-            cacheId += dxwrapper+"-"+dxwrapperConfig[0].get("version", DefaultVersion.DXVK(graphicsDriver[0]))+"-d8vk="+(d8vkEnabled ? "1" : "0");
+            cacheId += dxwrapper+"-"+dxwrapperConfig[0].get("version", com.winlator.core.GPUHelper.defaultDxvkVersion(this, graphicsDriver[0]))+"-d8vk="+(d8vkEnabled ? "1" : "0");
         }
         else if (dxwrapper.equals(DXWrappers.WINED3D)) {
             WineD3DConfigDialog.setEnvVars(dxwrapperConfig[0], envVars);
@@ -1042,7 +1042,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             final boolean[] hasD3D8DllFile = {false};
             final boolean[] hasD3D10DllFile = {false};
 
-            GeneralComponents.extractFile(GeneralComponents.Type.DXVK, this, dxwrapperConfig[0].get("version"), DefaultVersion.DXVK(graphicsDriver[0]), (destination, size) -> {
+            GeneralComponents.extractFile(GeneralComponents.Type.DXVK, this, dxwrapperConfig[0].get("version"), com.winlator.core.GPUHelper.defaultDxvkVersion(this, graphicsDriver[0]), (destination, size) -> {
                 String name = destination.getName();
                 if (name.equals("d3d10.dll")) {
                     hasD3D10DllFile[0] = true;

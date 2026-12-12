@@ -6,6 +6,7 @@ import android.util.Log;
 import com.winlator.container.Container;
 import com.winlator.container.GraphicsDrivers;
 import com.winlator.core.DefaultVersion;
+import com.winlator.core.GPUHelper;
 import com.winlator.core.KeyValueSet;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
@@ -47,8 +48,13 @@ public final class ContainerProfileHelper {
     /**
      * 新建容器时 driver / dxvk 版本往往是空的（走默认值）。
      * 不补的话，所有依赖会话事实的规则都会判 UNKNOWN，页面就会显示"跳过"。
+     *
+     * 注意：这里**不能**调 DefaultVersion.DXVK(driver) 的探测分支。
+     * 默认驱动在无 Adreno 的机器上是 vortek，DXVK(vortek) 会走 GPUHelper.vkGetApiVersion()，
+     * 那是 native 建 VkInstance：MatePad SE（麒麟 710A / Mali-G51）上实测卡死/崩进程，
+     * 而本方法在 UI 线程被创建容器流程调用，一崩就是整个进程消失、日志无 FATAL。
      */
-    public static Map<String, String> runtimeFacts(JSONObject data) {
+    public static Map<String, String> runtimeFacts(Context context, JSONObject data) {
         Map<String, String> facts = new HashMap<>();
         try {
             String[] driverIdentifiers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
@@ -58,17 +64,26 @@ public final class ContainerProfileHelper {
 
             KeyValueSet dxwrapperConfig = new KeyValueSet(data.optString("dxwrapperConfig", ""));
             String dxvkVersion = dxwrapperConfig.get("version");
-            if (dxvkVersion.isEmpty()) dxvkVersion = DefaultVersion.DXVK(driver);
+            if (dxvkVersion.isEmpty()) {
+                dxvkVersion = context != null
+                    ? GPUHelper.defaultDxvkVersion(context, driver)
+                    : DefaultVersion.MAJOR_DXVK;
+            }
             facts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
 
             // 只有用户真的选了年代预设才放这个事实；自定义时不放，era.* 规则自然判 UNKNOWN 跳过。
             String era = GameEraPreset.normalize(data.optString("gameEra", ""));
             if (GameEraPreset.isPreset(era)) facts.put(DeviceFingerprint.GAME_ERA, era);
         }
-        catch (Exception e) {
+        catch (Throwable e) {
             Log.w(TAG, "runtime facts fallback used", e);
         }
         return facts;
+    }
+
+    /** 兼容旧调用：没有 Context 时按不探测的保守值走。 */
+    public static Map<String, String> runtimeFacts(JSONObject data) {
+        return runtimeFacts(null, data);
     }
 
     public static void applyEra(JSONObject data, String era) {
@@ -247,7 +262,7 @@ public final class ContainerProfileHelper {
     public static OptimizationPlan planFor(Context context, JSONObject data) {
         DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: enter");
         try {
-            Map<String, String> facts = runtimeFacts(data);
+            Map<String, String> facts = runtimeFacts(context, data);
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: runtime facts " + facts);
             OptimizationPlan plan = DeviceProfileService.resolve(context, facts, "new-container");
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: done actions="

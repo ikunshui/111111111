@@ -123,6 +123,25 @@ public abstract class GPUHelper {
         return gpuInfo.get("version");
     }
 
+    /**
+     * 创建容器 / 规则匹配流程用的"默认 DXVK 版本"。
+     *
+     * DefaultVersion.DXVK(vortek) 原本要调 vkGetApiVersion()（native 建 VkInstance）来判断能否用 2.4.1。
+     * 在 Mali（华为/三星/联发科）驱动上这一步会 SIGSEGV 或长时间卡死，而这些调用点大多在 UI 线程，
+     * 结果就是整个进程直接消失、日志里连 FATAL 都留不下来（MatePad SE / 麒麟 710A 实测就是如此）。
+     * Mali 上不探测，直接按低版本走。
+     */
+    public static String defaultDxvkVersion(Context context, String vulkanDriver) {
+        if (vulkanDriver == null || !vulkanDriver.equals(com.winlator.container.GraphicsDrivers.VORTEK)) {
+            return DefaultVersion.MAJOR_DXVK;
+        }
+        String renderer = glGetRenderer(context);
+        if (renderer != null && renderer.toLowerCase(Locale.ENGLISH).contains("mali")) {
+            return DefaultVersion.MINOR_DXVK;
+        }
+        return DefaultVersion.DXVK(vulkanDriver);
+    }
+
     public static short getAdrenoModelId(Context context) {
         Matcher matcher = Pattern.compile("adreno[^678]*([678][0-9]{2})", Pattern.CASE_INSENSITIVE).matcher(glGetRenderer(context));
         return (short)(matcher.find() ? Integer.parseInt(matcher.group(1)) : 0);
