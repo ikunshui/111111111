@@ -128,6 +128,9 @@ public abstract class ProcessHelper {
                         "guest process exited: status=" + status
                             + " signal=" + signalOf(status)
                             + " after=" + seconds + "s");
+                    // 把 guest 输出的最后 120 行落盘：wine 正常退出时，原因就在尾部。
+                    com.winlator.deviceprofile.DeviceProfileFileLogger.flushGuestTail(
+                        "exit status=" + status + " signal=" + signalOf(status));
                 }
                 catch (Throwable ignored) {
                 }

@@ -42,6 +42,8 @@ public final class DeviceProfileFileLogger {
     public static final String UI = "UI";
     /** 归不到具体模块时的兜底模块，正常链路不该出现。 */
     public static final String GENERAL = "GENERAL";
+    /** guest（box64/wine）的完整输出，单独一个文件，避免把 SESSION 撑爆。 */
+    public static final String GUEST = "GUEST";
     /** 每次启动一个文件：device_profile_session_20261206-175830.log */
     public static final String SESSION = "SESSION";
 
@@ -165,20 +167,87 @@ public final class DeviceProfileFileLogger {
      * 容器内进程的一行输出（wine / box64 / 游戏自己的 stderr）。
      * 有的游戏崩溃前只在这里留一句话，规则日志里什么都没有。
      */
+    /**
+     * 最近若干行 guest 输出（环形）。进程正常退出时整段写进 SESSION，
+     * 这样"wine 为什么退出"永远能看到尾巴，而不是只有开头。
+     */
+    private static final int GUEST_TAIL_LINES = 120;
+    private static final String[] guestTail = new String[GUEST_TAIL_LINES];
+    private static int guestTailCount = 0;
+    private static int guestTotalLines = 0;
+
     public static void containerLine(String line) {
         if (line == null) return;
         String text = line.trim();
         if (text.isEmpty()) return;
         if (text.length() > 512) text = text.substring(0, 512) + "…";
+
         synchronized (LOCK) {
-            if (containerLineCount >= CONTAINER_LINE_LIMIT) return;
-            containerLineCount++;
-            if (containerLineCount == CONTAINER_LINE_LIMIT) {
-                write(SESSION, "WARN", "container output truncated at " + CONTAINER_LINE_LIMIT + " lines");
-                return;
+            guestTotalLines++;
+            guestTail[guestTailCount % GUEST_TAIL_LINES] = text;
+            guestTailCount++;
+            if (containerLineCount < CONTAINER_LINE_LIMIT) containerLineCount++;
+        }
+
+        // 全量进 GUEST 文件（自己的文件、自己的滚动上限），SESSION 只留开头 400 行防爆。
+        writeNoSync(GUEST, "INFO", text);
+        if (containerLineCount <= CONTAINER_LINE_LIMIT) {
+            write(SESSION, "INFO", "guest| " + text);
+        }
+    }
+
+    /**
+     * guest 退出时调用：把最后 120 行打进 SESSION。
+     * 这是"容器为什么退"的唯一证据来源，比开头几百行有用得多。
+     */
+    public static void flushGuestTail(String reason) {
+        synchronized (LOCK) {
+            write(SESSION, "INFO", "guest tail begin: " + reason
+                + " totalLines=" + guestTotalLines + " tailLines=" + Math.min(guestTailCount, GUEST_TAIL_LINES));
+            int count = Math.min(guestTailCount, GUEST_TAIL_LINES);
+            int start = guestTailCount - count;
+            for (int i = 0; i < count; i++) {
+                String line = guestTail[(start + i) % GUEST_TAIL_LINES];
+                write(SESSION, "INFO", "guesstail| " + line);
+            }
+            write(SESSION, "INFO", "guest tail end");
+        }
+    }
+
+    /** 不做 fsync 的写入：box64 调试输出一启动就是几千行，逐行 fsync 会把 guest 拖死。 */
+    private static void writeNoSync(String tag, String level, String content) {
+        if (!enabled) return;
+        try {
+            File dir = directory();
+            if (dir == null) return;
+            Date now = new Date();
+            File file = new File(dir, fileNameFor(tag, now));
+            String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
+            String module = moduleOf(tag).toUpperCase(Locale.ENGLISH);
+            synchronized (LOCK) {
+                rotateIfNeeded(file);
+                FileOutputStream out = null;
+                try {
+                    out = new FileOutputStream(file, true);
+                    out.write(("[" + stamp + "] [" + level + "] [" + module + "] " + content + "\n")
+                        .getBytes("UTF-8"));
+                    out.flush();
+                }
+                catch (Throwable ignored) {
+                }
+                finally {
+                    if (out != null) {
+                        try {
+                            out.close();
+                        }
+                        catch (Throwable ignored) {
+                        }
+                    }
+                }
             }
         }
-        write(SESSION, "INFO", "guest| " + text);
+        catch (Throwable ignored) {
+        }
     }
 
     /** X 连接回调追踪：readMoreData / handleRequest 都走 native 指针，崩在这里日志会突然停。 */
