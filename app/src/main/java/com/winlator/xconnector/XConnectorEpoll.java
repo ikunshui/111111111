@@ -104,6 +104,13 @@ public class XConnectorEpoll {
 
     @Keep
     private void handleExistingConnection(Object tag) {
+        // 第一行就落盘：如果连这行都没有，说明崩溃发生在 JNI 派发之前（或者进程被系统杀了）。
+        if (tag == null) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("callback entered with null tag");
+        }
+        else {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("callback entered");
+        }
         // handleNewConnection 建客户端失败时 tag 是 null，这里必须原地退出：
         // 强转会 NPE，而 NPE 在 JNI 回调里同样会 abort 进程。
         if (!(tag instanceof ConnectedClient)) {

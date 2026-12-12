@@ -12,7 +12,9 @@ public class ALSAClientConnectionHandler implements ConnectionHandler {
 
     @Override
     public void handleNewConnection(ConnectedClient client) {
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa client connected fd=" + client.fd);
         client.setTag(new ALSAClient(options));
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa client created");
     }
 
     @Override

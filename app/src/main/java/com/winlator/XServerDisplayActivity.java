@@ -155,6 +155,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "game");
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("activity onCreate begin (before super)");
+        installNativeCrashReporter();
         super.onCreate(savedInstanceState);
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("after super.onCreate");
         AppUtils.hideSystemUI(this);
@@ -666,6 +667,26 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         audioDriver = null;
         audioDriverConfig = null;
         wincomponents = null;
+    }
+
+    /**
+     * 装原生信号处理器：进程被 SIGSEGV/SIGABRT 带走时，会把 signal/地址/PC 写进
+     * device_profile_crash.txt。什么都不写 = 进程是被系统杀掉的，不是崩的。
+     */
+    private void installNativeCrashReporter() {
+        try {
+            java.io.File dir = com.winlator.deviceprofile.DeviceProfileFileLogger.currentDir();
+            if (dir == null) return;
+            java.io.File file = new java.io.File(dir, "device_profile_crash.txt");
+            boolean installed = com.winlator.core.NativeCrashReporter.installIfPossible(file.getPath());
+            com.winlator.deviceprofile.DeviceProfileFileLogger.step("native crash reporter installed=" + installed
+                + " file=" + file.getPath());
+        }
+        catch (Throwable t) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.error(
+                com.winlator.deviceprofile.DeviceProfileFileLogger.SESSION,
+                "cannot install native crash reporter", t);
+        }
     }
 
     /**

@@ -115,11 +115,15 @@ public class ALSAClient {
             .setChannelMask(getChannelConfig(channels))
             .build();
 
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa prepare: rate=" + sampleRate
+            + " ch=" + channels + " perf=" + options.performanceMode
+            + " bufBytes=" + getBufferSizeInBytes());
         audioTrack = new AudioTrack.Builder()
             .setPerformanceMode(options.performanceMode)
             .setAudioFormat(format)
             .setBufferSizeInBytes(getBufferSizeInBytes())
             .build();
+        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa AudioTrack created");
 
         bufferCapacity = audioTrack.getBufferCapacityInFrames();
         if (options.volume != 1.0f) audioTrack.setVolume(options.volume);

@@ -182,7 +182,7 @@ public final class DeviceProfileFileLogger {
     }
 
     /** X 连接回调追踪：readMoreData / handleRequest 都走 native 指针，崩在这里日志会突然停。 */
-    private static final int XCONN_LIMIT = 60;
+    private static final int XCONN_LIMIT = 150;
     private static int xconnCount;
 
     public static void xconn(String text) {
