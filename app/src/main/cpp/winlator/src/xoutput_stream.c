@@ -2,6 +2,9 @@
 #include <string.h>
 #include <jni.h>
 #include <unistd.h>
+#include <errno.h>
+#include <signal.h>
+#include <sys/socket.h>
 
 #include "winlator.h"
 #include "socket_utils.h"
@@ -44,18 +47,47 @@ static void XOutputStream_destroy(XOutputStream* outputStream) {
 
 static jboolean XOutputStream_send(XOutputStream* outputStream) {
     if (outputStream->buffer.position == 0) return JNI_TRUE;
-    outputStream->buffer.limit = outputStream->buffer.position;
-    outputStream->buffer.position = 0;
+    int total = outputStream->buffer.position;
+    int sent = 0;
+    int ancillaryFd = outputStream->ancillaryFd;
+    outputStream->ancillaryFd = 0;
 
-    int bytesSent;
-    if (outputStream->ancillaryFd > 0) {
-        bytesSent = send_fds(outputStream->fd, &outputStream->ancillaryFd, 1, outputStream->buffer.data, outputStream->buffer.limit);
-        outputStream->ancillaryFd = 0;
+    while (sent < total) {
+        int result;
+        if (ancillaryFd > 0) {
+            result = send_fds(outputStream->fd, &ancillaryFd, 1,
+                              (char*)outputStream->buffer.data + sent, total - sent);
+            ancillaryFd = 0;
+        }
+        else {
+            // MSG_NOSIGNAL：对端（wine 的 X 客户端）先死掉时只会得到 EPIPE，
+            // 不能让它变成 SIGPIPE 把整个 App 带走。
+            result = (int)send(outputStream->fd, (char*)outputStream->buffer.data + sent,
+                               total - sent, MSG_NOSIGNAL);
+        }
+
+        if (result < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (result == 0) break;
+        sent += result;
     }
-    else bytesSent = write(outputStream->fd, outputStream->buffer.data, outputStream->buffer.limit);
 
+    // 无论有没有写完，这份缓冲区都不能再留在流里：对端已死时继续写只会无限失败。
+    outputStream->buffer.position = 0;
     outputStream->buffer.limit = outputStream->buffer.capacity;
-    return bytesSent >= 0 ? JNI_TRUE : JNI_FALSE;
+    return sent == total ? JNI_TRUE : JNI_FALSE;
+}
+
+/*
+ * 兜底：把 SIGPIPE 全局忽略掉。
+ * gladiorenderer 的 glx_send / sock_write 走的是 write()，那条路没有 MSG_NOSIGNAL；
+ * 只要对端关闭过一次，默认动作就是杀进程，而且不留任何痕迹。
+ */
+JNIEXPORT void JNICALL
+Java_com_winlator_xconnector_XOutputStream_nativeIgnoreSigpipe(JNIEnv* env, jclass cls) {
+    signal(SIGPIPE, SIG_IGN);
 }
 
 JNIEXPORT jlong JNICALL

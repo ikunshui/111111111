@@ -56,19 +56,47 @@ public class XConnectorEpoll {
 
     @Keep
     private Object handleNewConnection(long clientPtr, int fd) {
-        ConnectedClient client = connectionHandler.newConnectedClient(clientPtr, fd);
-        client.createInputStream(initialInputBufferCapacity);
-        client.createOutputStream(initialOutputBufferCapacity);
-        connectionHandler.handleNewConnection(client);
+        try {
+            ConnectedClient client = connectionHandler.newConnectedClient(clientPtr, fd);
+            client.createInputStream(initialInputBufferCapacity);
+            client.createOutputStream(initialOutputBufferCapacity);
+            connectionHandler.handleNewConnection(client);
 
-        synchronized (connectedClients) {
-            connectedClients.add(client);
+            synchronized (connectedClients) {
+                connectedClients.add(client);
+            }
+            return client;
         }
-        return client;
+        catch (Throwable t) {
+            // 这里抛出的异常会以"挂起异常"的形式回到 native epoll 线程，
+            // 下一次 JNI 调用时 ART 会直接 abort 整个进程（日志里什么都没有）。
+            report("handleNewConnection fd=" + fd, t);
+            return null;
+        }
+    }
+
+    /**
+     * 把 native 回调里的任何异常都吃掉并落盘。
+     * JNI 边界上残留的 pending exception 会让 ART 在下一次 JNI 调用时直接杀进程，
+     * 表现就是"容器开几秒整个 App 消失"，连一行 Java 堆栈都留不下。
+     */
+    private static void report(String where, Throwable t) {
+        try {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.error(
+                com.winlator.deviceprofile.DeviceProfileFileLogger.SESSION, "xconn| " + where, t);
+        }
+        catch (Throwable ignored) {
+        }
     }
 
     @Keep
     private void handleExistingConnection(Object tag) {
+        // handleNewConnection 建客户端失败时 tag 是 null，这里必须原地退出：
+        // 强转会 NPE，而 NPE 在 JNI 回调里同样会 abort 进程。
+        if (!(tag instanceof ConnectedClient)) {
+            report("handleExistingConnection with bad tag: " + tag, null);
+            return;
+        }
         ConnectedClient client = (ConnectedClient)tag;
         XInputStream inputStream = client.getInputStream();
 
@@ -99,6 +127,16 @@ public class XConnectorEpoll {
         }
         catch (IOException e) {
             killConnection(client);
+        }
+        catch (Throwable t) {
+            // 任何 RuntimeException 从这里逃出去都会变成 native 侧的 pending exception，
+            // 下一次 JNI 调用时 ART 直接 abort 进程 —— 必须在这里拦下并记账。
+            report("request handler crashed fd=" + client.fd, t);
+            try {
+                killConnection(client);
+            }
+            catch (Throwable ignored) {
+            }
         }
     }
 

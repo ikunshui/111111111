@@ -21,7 +21,11 @@ typedef struct XInputStream {
     IntArray ancillaryFds;
 } XInputStream;
 
-static int ancillaryFds[MAX_FDS] = {0};
+/*
+ * 曾经是一个 file-scope 的全局 int ancillaryFds[MAX_FDS]：
+ * ALSA 服务端是多线程的（setMultithreadedClients(true)），X 连接与音频连接会同时 recvmsg，
+ * 全局缓冲区会把两边的 fd 互相覆盖（fd 泄漏/串号）。改成每次调用用栈上的数组。
+ */
 
 static void growInputBufferIfNecessary(XInputBuffer* buffer) {
     if (buffer->position == buffer->capacity) {
@@ -76,10 +80,15 @@ static int XInputStream_read(XInputStream* inputStream) {
 
 static int XInputStream_recvmsg(XInputStream* inputStream) {
     int remaining = inputStream->buffer.limit - inputStream->buffer.position;
+    if (remaining <= 0) return -1;
+
     int numFds = 0;
-    int bytesRead = recv_fds(inputStream->fd, ancillaryFds, &numFds, inputStream->buffer.data + inputStream->buffer.position, remaining);
+    int fds[MAX_FDS];
+    memset(fds, 0, sizeof(fds));
+    int bytesRead = recv_fds(inputStream->fd, fds, &numFds,
+                             (char*)inputStream->buffer.data + inputStream->buffer.position, remaining);
     if (bytesRead > 0) {
-        for (int i = 0; i < numFds; i++) IntArray_add(&inputStream->ancillaryFds, ancillaryFds[i]);
+        for (int i = 0; i < numFds && i < MAX_FDS; i++) IntArray_add(&inputStream->ancillaryFds, fds[i]);
         inputStream->buffer.position += bytesRead;
         return bytesRead;
     }

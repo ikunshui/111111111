@@ -30,7 +30,9 @@ static inline int send_fds(int sockFd, int* fds, int numFds, void* data, int siz
     cmsg->cmsg_len = msg.msg_controllen;
 
     for (int i = 0; i < numFds; i++) ((int*)CMSG_DATA(cmsg))[i] = fds[i];
-    return sendmsg(sockFd, &msg, 0);
+    // MSG_NOSIGNAL：对端已经关闭时 sendmsg 会返回 EPIPE，绝不能因此收到 SIGPIPE。
+    // 默认动作是直接终止进程 —— 表现就是"容器打开几秒后整个 App 无声消失"，连 Java 堆栈都没有。
+    return sendmsg(sockFd, &msg, MSG_NOSIGNAL);
 }
 
 static inline int recv_fds(int sockFd, int* outFds, int* outNumFds, void* outData, int size) {

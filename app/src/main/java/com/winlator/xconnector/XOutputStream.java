@@ -14,7 +14,17 @@ public class XOutputStream implements XStreamLock {
 
     static {
         System.loadLibrary("winlator");
+        try {
+            // 忽略 SIGPIPE：wine 的 X 客户端先死掉时，任何 write/sendmsg 都可能把
+            // 整个 App 无声带走（默认动作 = 终止进程，没有堆栈、没有日志）。
+            nativeIgnoreSigpipe();
+        }
+        catch (Throwable ignored) {
+            // 老 .so 里没有这个符号时不能拖垮类初始化。
+        }
     }
+
+    public static native void nativeIgnoreSigpipe();
 
     public XOutputStream(int clientFd, int initialCapacity) {
         nativePtr = nativeAllocate(clientFd, initialCapacity);
