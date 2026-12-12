@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <ucontext.h>
 #include <pthread.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 
 /*
@@ -48,9 +49,13 @@ static void writeHex(int fd, unsigned long value) {
 static void crashHandler(int signo, siginfo_t* info, void* context) {
     int fd = gCrashFd;
     writeStr(fd, "\n===== native crash =====\nthread=");
+    // 注意：bionic 只有 pthread_setname_np，没有 pthread_getname_np（那是 glibc 的）。
+    // 取线程名只能走 prctl(PR_GET_NAME)，它在 Android 上一直可用，且是异步信号安全的。
     char threadName[32];
     memset(threadName, 0, sizeof(threadName));
-    if (pthread_getname_np(pthread_self(), threadName, sizeof(threadName) - 1) == 0) {
+    threadName[0] = '\0';
+    if (prctl(PR_GET_NAME, (unsigned long)threadName, 0, 0, 0) == 0) {
+        threadName[sizeof(threadName) - 1] = '\0';
         writeStr(fd, threadName);
     }
     writeStr(fd, " tid=");
