@@ -5,6 +5,8 @@
 #include <string.h>
 #include <stdint.h>
 #include <ucontext.h>
+#include <pthread.h>
+#include <sys/syscall.h>
 
 /*
  * 极简原生崩溃记录器。
@@ -45,7 +47,15 @@ static void writeHex(int fd, unsigned long value) {
 
 static void crashHandler(int signo, siginfo_t* info, void* context) {
     int fd = gCrashFd;
-    writeStr(fd, "\n===== native crash =====\nsignal=");
+    writeStr(fd, "\n===== native crash =====\nthread=");
+    char threadName[32];
+    memset(threadName, 0, sizeof(threadName));
+    if (pthread_getname_np(pthread_self(), threadName, sizeof(threadName) - 1) == 0) {
+        writeStr(fd, threadName);
+    }
+    writeStr(fd, " tid=");
+    writeHex(fd, (unsigned long)syscall(SYS_gettid));
+    writeStr(fd, "\nsignal=");
     writeHex(fd, (unsigned long)signo);
     writeStr(fd, " code=");
     writeHex(fd, (unsigned long)(info != NULL ? info->si_code : 0));

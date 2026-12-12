@@ -123,6 +123,8 @@ public class XConnectorEpoll {
         try {
             if (inputStream != null) {
                 // 逐段留痕：崩在 native 时，日志会停在"读到了但没处理完"或"处理到一半"。
+                com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("read begin fd=" + client.fd
+                    + " ancillary=" + canReceiveAncillaryMessages);
                 int bytes = inputStream.readMoreData(canReceiveAncillaryMessages);
                 com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
                     "read=" + bytes + " fd=" + client.fd);
