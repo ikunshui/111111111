@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import dalvik.annotation.optimization.CriticalNative;
 
 public class XConnectorEpoll {
     private final ConnectionHandler connectionHandler;
@@ -102,19 +101,20 @@ public class XConnectorEpoll {
         }
     }
 
+    /**
+     * X 请求派发。注意：本方法运行在 native 的 epoll 线程上，
+     * 每次就绪都会调用，属于高频回调。
+     *
+     * 【硬规矩】这里绝对不能做任何文件 I/O、也不能抢全局锁：
+     * 之前为了排查闪退在这里逐段写文件，结果回调线程被拖进 open/flush/close，
+     * 反而成了崩溃的头号嫌疑。现在这里只允许纯内存操作。
+     */
     @Keep
     private void handleExistingConnection(Object tag) {
-        // 第一行就落盘：如果连这行都没有，说明崩溃发生在 JNI 派发之前（或者进程被系统杀了）。
-        if (tag == null) {
-            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("callback entered with null tag");
-        }
-        else {
-            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("callback entered");
-        }
         // handleNewConnection 建客户端失败时 tag 是 null，这里必须原地退出：
         // 强转会 NPE，而 NPE 在 JNI 回调里同样会 abort 进程。
         if (!(tag instanceof ConnectedClient)) {
-            report("handleExistingConnection with bad tag: " + tag, null);
+            if (tag != null) report("handleExistingConnection with bad tag: " + tag, null);
             return;
         }
         ConnectedClient client = (ConnectedClient)tag;
@@ -122,25 +122,12 @@ public class XConnectorEpoll {
 
         try {
             if (inputStream != null) {
-                // 逐段留痕：崩在 native 时，日志会停在"读到了但没处理完"或"处理到一半"。
-                com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("read begin fd=" + client.fd
-                    + " ancillary=" + canReceiveAncillaryMessages);
                 int bytes = inputStream.readMoreData(canReceiveAncillaryMessages);
-                com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
-                    "read=" + bytes + " fd=" + client.fd);
                 if (bytes > 0) {
                     int activePosition = 0;
-                    int handled = 0;
                     while (requestHandler.handleRequest(client)) {
-                        handled++;
                         activePosition = inputStream.getActivePosition();
-                        if (handled <= 8) {
-                            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
-                                "request#" + handled + " done fd=" + client.fd);
-                        }
                     }
-                    com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
-                        "drained handled=" + handled + " fd=" + client.fd);
                     inputStream.setActivePosition(activePosition);
                 }
                 else killConnection(client);
@@ -216,7 +203,6 @@ public class XConnectorEpoll {
         this.multithreadedClients = multithreadedClients;
     }
 
-    @CriticalNative
     public static native void closeFd(int fd);
 
     private native long nativeAllocate(String sockPath);

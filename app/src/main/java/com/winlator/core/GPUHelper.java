@@ -18,7 +18,6 @@ import javax.microedition.khronos.egl.EGLContext;
 import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.opengles.GL10;
 
-import dalvik.annotation.optimization.CriticalNative;
 
 public abstract class GPUHelper {
     public enum VkPresentMode {
@@ -205,7 +204,6 @@ public abstract class GPUHelper {
 
     public static native String[] vkGetDeviceExtensions();
 
-    @CriticalNative
     public static native int vkGetApiVersion();
 
     public static native void setGlobalEGLContext();

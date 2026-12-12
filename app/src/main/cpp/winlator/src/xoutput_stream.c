@@ -98,19 +98,19 @@ Java_com_winlator_xconnector_XOutputStream_nativeAllocate(JNIEnv *env, jobject o
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_setAncillaryFd(jlong nativePtr, jint ancillaryFd) {
+Java_com_winlator_xconnector_XOutputStream_setAncillaryFd(JNIEnv* env, jclass cls, jlong nativePtr, jint ancillaryFd) {
     ((XOutputStream*)nativePtr)->ancillaryFd = ancillaryFd;
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_writeByte(jlong nativePtr, jbyte value) {
+Java_com_winlator_xconnector_XOutputStream_writeByte(JNIEnv* env, jclass cls, jlong nativePtr, jbyte value) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     ensureSpaceIsAvailable(outputStream, 1);
     *(jbyte*)(outputStream->buffer.data + outputStream->buffer.position++) = value;
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_writeShort(jlong nativePtr, jshort value) {
+Java_com_winlator_xconnector_XOutputStream_writeShort(JNIEnv* env, jclass cls, jlong nativePtr, jshort value) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     ensureSpaceIsAvailable(outputStream, 2);
     *(jshort*)(outputStream->buffer.data + outputStream->buffer.position) = value;
@@ -118,7 +118,7 @@ Java_com_winlator_xconnector_XOutputStream_writeShort(jlong nativePtr, jshort va
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_writeInt(jlong nativePtr, jint value) {
+Java_com_winlator_xconnector_XOutputStream_writeInt(JNIEnv* env, jclass cls, jlong nativePtr, jint value) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     ensureSpaceIsAvailable(outputStream, 4);
     *(jint*)(outputStream->buffer.data + outputStream->buffer.position) = value;
@@ -126,7 +126,7 @@ Java_com_winlator_xconnector_XOutputStream_writeInt(jlong nativePtr, jint value)
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_writeLong(jlong nativePtr, jlong value) {
+Java_com_winlator_xconnector_XOutputStream_writeLong(JNIEnv* env, jclass cls, jlong nativePtr, jlong value) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     ensureSpaceIsAvailable(outputStream, 8);
     *(jlong*)(outputStream->buffer.data + outputStream->buffer.position) = value;
@@ -134,7 +134,7 @@ Java_com_winlator_xconnector_XOutputStream_writeLong(jlong nativePtr, jlong valu
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_writePad(jlong nativePtr, jint length) {
+Java_com_winlator_xconnector_XOutputStream_writePad(JNIEnv* env, jclass cls, jlong nativePtr, jint length) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     ensureSpaceIsAvailable(outputStream, length);
     memset(outputStream->buffer.data + outputStream->buffer.position, 0, length);
@@ -163,17 +163,17 @@ Java_com_winlator_xconnector_XOutputStream_writeByteBuffer(JNIEnv *env, jclass o
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_winlator_xconnector_XOutputStream_sendData(jlong nativePtr) {
+Java_com_winlator_xconnector_XOutputStream_sendData(JNIEnv* env, jclass cls, jlong nativePtr) {
     return XOutputStream_send((XOutputStream*)nativePtr);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XOutputStream_destroy(jlong nativePtr) {
+Java_com_winlator_xconnector_XOutputStream_destroy(JNIEnv* env, jclass cls, jlong nativePtr) {
     XOutputStream_destroy((XOutputStream*)nativePtr);
 }
 
 JNIEXPORT jint JNICALL
-Java_com_winlator_xconnector_XOutputStream_length(jlong nativePtr) {
+Java_com_winlator_xconnector_XOutputStream_length(JNIEnv* env, jclass cls, jlong nativePtr) {
     XOutputStream* outputStream = (XOutputStream*)nativePtr;
     return outputStream->buffer.position;
 }

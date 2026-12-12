@@ -416,6 +416,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
         winHandler.stop();
         if (environment != null) environment.stopEnvironmentComponents();
+        // X 热路径日志平时只在内存里攒着（回调线程碰文件会拖死进程），
+        // 正常收尾时主动刷一次，别把最后那几行现场丢掉。
+        DeviceProfileFileLogger.flushHotPath();
         ForegroundService.stopSession(this);
         super.onDestroy();
     }

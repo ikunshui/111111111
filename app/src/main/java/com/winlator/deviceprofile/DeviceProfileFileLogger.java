@@ -250,44 +250,120 @@ public final class DeviceProfileFileLogger {
         }
     }
 
-    /** X 连接回调追踪：readMoreData / handleRequest 都走 native 指针，崩在这里日志会突然停。 */
-    private static final int XCONN_LIMIT = 150;
-    private static int xconnCount;
+    // ─────────────────────────────────────────────────────────────────────
+    // X 热路径专用通道：纯内存环形缓冲，回调线程上【绝不】碰文件
+    //
+    // 背景：X 的 epoll 回调是高频的，之前每条事件都 open/flush/close 一个日志文件，
+    // 还要抢全局 LOCK。回调线程被拖进磁盘 I/O 之后，一旦碰上任何 JNI 层的异常，
+    // 表现就是"容器开几秒整个 App 无声消失"。现在这里只写内存，由一个后台守护线程
+    // 每 700ms 批量刷盘；进程真被带走时最多丢最后不到一秒的尾巴，但不会再把进程拖死。
+    // ─────────────────────────────────────────────────────────────────────
+    private static final int HOT_RING_SIZE = 256;
+    private static final String[] hotRing = new String[HOT_RING_SIZE];
+    private static int hotRingHead;
+    private static int hotRingTail;
+    private static int hotRingPending;
+    private static boolean hotFlusherStarted;
+    /** 该通道的总计数上限，防止异常场景刷爆内存。 */
+    private static final int HOT_TOTAL_LIMIT = 400;
+    private static int hotTotalCount;
 
-    public static void xconn(String text) {
+    /**
+     * 把一条记录放进内存环形缓冲。调用方可能正是 X 的 epoll 回调线程，
+     * 因此这里只做一次数组赋值，不分配文件句柄、不做格式化、不等待磁盘。
+     */
+    private static void hotEnqueue(String line) {
+        if (line == null || !enabled) return;
         synchronized (LOCK) {
-            if (xconnCount >= XCONN_LIMIT) return;
-            xconnCount++;
-        }
-        write(SESSION, "INFO", "xconn| " + text);
-    }
-
-    /** MIT-SHM 请求追踪：桌面第一次出图就走这条路，原生 mmap 崩就崩在这附近。 */
-    private static final int SHM_REQUEST_LIMIT = 40;
-    private static int shmRequestCount;
-
-    public static void shmRequest(int opcode, String extra) {
-        synchronized (LOCK) {
-            if (shmRequestCount >= SHM_REQUEST_LIMIT) return;
-            shmRequestCount++;
-        }
-        write(SESSION, "INFO", "shm| opcode=" + opcode + (extra == null ? "" : " " + extra));
-    }
-
-    /** X 请求追踪：wine 启动期会连发几十条请求，进程被原生代码带走时只看得到最后一条。 */
-    private static final int X_REQUEST_LIMIT = 80;
-    private static int xRequestCount;
-
-    public static void xRequest(int opcode, int requestLength) {
-        synchronized (LOCK) {
-            if (xRequestCount >= X_REQUEST_LIMIT) return;
-            xRequestCount++;
-            if (xRequestCount == X_REQUEST_LIMIT) {
-                write(SESSION, "WARN", "x request trace truncated at " + X_REQUEST_LIMIT + " requests");
-                return;
+            if (hotTotalCount >= HOT_TOTAL_LIMIT) return;
+            hotTotalCount++;
+            if (hotRingPending == HOT_RING_SIZE) {
+                // 满了丢最旧的：崩溃现场最有价值的是最后几条。
+                hotRing[hotRingTail] = null;
+                hotRingTail = (hotRingTail + 1) % HOT_RING_SIZE;
+                hotRingPending--;
             }
+            hotRing[hotRingHead] = line;
+            hotRingHead = (hotRingHead + 1) % HOT_RING_SIZE;
+            hotRingPending++;
+            if (hotFlusherStarted) return;
+            hotFlusherStarted = true;
         }
-        write(SESSION, "INFO", "xreq| opcode=" + opcode + " " + xOpcodeName(opcode) + " len=" + requestLength);
+        startHotFlusher();
+    }
+
+    private static void startHotFlusher() {
+        try {
+            Thread flusher = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    while (true) {
+                        try {
+                            Thread.sleep(700L);
+                        }
+                        catch (InterruptedException e) {
+                            return;
+                        }
+                        try {
+                            flushHotRing();
+                        }
+                        catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }, "dp-hotlog-flush");
+            flusher.setDaemon(true);
+            flusher.start();
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    /** 由后台线程调用：把缓冲里的记录批量落到 SESSION。 */
+    private static void flushHotRing() {
+        String[] batch;
+        int count;
+        synchronized (LOCK) {
+            count = hotRingPending;
+            if (count == 0) return;
+            batch = new String[count];
+            for (int i = 0; i < count; i++) {
+                batch[i] = hotRing[hotRingTail];
+                hotRing[hotRingTail] = null;
+                hotRingTail = (hotRingTail + 1) % HOT_RING_SIZE;
+            }
+            hotRingPending = 0;
+        }
+        for (int i = 0; i < count; i++) {
+            if (batch[i] != null) write(SESSION, "INFO", batch[i]);
+        }
+    }
+
+    /** X 连接回调追踪（走内存缓冲，不碰文件）。 */
+    public static void xconn(String text) {
+        hotEnqueue("xconn| " + text);
+    }
+
+    /** MIT-SHM 请求追踪（走内存缓冲，不碰文件）。 */
+    public static void shmRequest(int opcode, String extra) {
+        hotEnqueue("shm| opcode=" + opcode + (extra == null ? "" : " " + extra));
+    }
+
+    /** X 请求追踪（走内存缓冲，不碰文件）。 */
+    public static void xRequest(int opcode, int requestLength) {
+        hotEnqueue("xreq| opcode=" + opcode + " " + xOpcodeName(opcode) + " len=" + requestLength);
+    }
+
+    /**
+     * 主动把热路径缓冲刷盘。进程正常收尾（例如退出容器）时调用，
+     * 免得最后不到一秒的记录留在内存里丢掉。
+     */
+    public static void flushHotPath() {
+        try {
+            flushHotRing();
+        }
+        catch (Throwable ignored) {
+        }
     }
 
     /** 只列启动链路里会出现的 opcode，其余显示数字即可。 */

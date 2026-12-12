@@ -128,7 +128,6 @@ public class MITSHMExtension extends Extension {
     @Override
     public void handleRequest(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
         int opcode = client.getRequestData();
-        com.winlator.deviceprofile.DeviceProfileFileLogger.shmRequest(opcode, "MIT-SHM begin");
         switch (opcode) {
             case ClientOpcodes.QUERY_VERSION :
                 queryVersion(client, inputStream, outputStream);

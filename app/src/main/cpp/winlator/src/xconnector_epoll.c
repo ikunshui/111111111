@@ -264,7 +264,7 @@ static void XConnectorEpoll_stopEpollThread(XConnectorEpoll* connector) {
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xconnector_XConnectorEpoll_closeFd(jint fd) {
+Java_com_winlator_xconnector_XConnectorEpoll_closeFd(JNIEnv* env, jclass cls, jint fd) {
     CLOSEFD(fd);
 }
 
