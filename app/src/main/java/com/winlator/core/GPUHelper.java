@@ -131,12 +131,17 @@ public abstract class GPUHelper {
      * 结果就是整个进程直接消失、日志里连 FATAL 都留不下来（MatePad SE / 麒麟 710A 实测就是如此）。
      * Mali 上不探测，直接按低版本走。
      */
+    /** 是否是 Mali（华为/三星/联发科）：这类 GPU 在本仓库里没有可用的 Turnip/Zink 路径。 */
+    public static boolean isMali(Context context) {
+        String renderer = glGetRenderer(context);
+        return renderer != null && renderer.toLowerCase(Locale.ENGLISH).contains("mali");
+    }
+
     public static String defaultDxvkVersion(Context context, String vulkanDriver) {
         if (vulkanDriver == null || !vulkanDriver.equals(com.winlator.container.GraphicsDrivers.VORTEK)) {
             return DefaultVersion.MAJOR_DXVK;
         }
-        String renderer = glGetRenderer(context);
-        if (renderer != null && renderer.toLowerCase(Locale.ENGLISH).contains("mali")) {
+        if (isMali(context)) {
             return DefaultVersion.MINOR_DXVK;
         }
         return DefaultVersion.DXVK(vulkanDriver);

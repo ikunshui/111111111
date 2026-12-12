@@ -51,6 +51,20 @@ public class GraphicsDriverPicker {
         return graphicsDriver.toString();
     }
 
+    /**
+     * 回填驱动选择（"自动更改"按钮用）。
+     * 只改下拉框显示，不动配置：用户要能看见控件真的变了再点保存。
+     */
+    public void setGraphicsDriver(String graphicsDriver) {
+        String[] identifiers = GraphicsDrivers.parseIdentifiers(graphicsDriver);
+        for (int i = 0; i < container.getChildCount() && i < identifiers.length; i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
+            TaggedSelectionBox box = (TaggedSelectionBox) child;
+            box.setSelectedItem(GraphicsDrivers.getName(identifiers[i]));
+        }
+    }
+
     public String getGraphicsDriverConfig() {
         StringBuilder graphicsDriverConfig = new StringBuilder();
         for (int i = 0; i < container.getChildCount(); i++) {

@@ -62,7 +62,10 @@ import com.winlator.core.WineRegistryEditor;
 import com.winlator.core.WineThemeManager;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
+import com.winlator.deviceprofile.DeviceBlacklist;
 import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
+import com.winlator.deviceprofile.IncompatibilityDialog;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
@@ -255,8 +258,42 @@ public class ContainerDetailFragment extends Fragment {
             if (tabResId == R.id.LLTabAdvanced) if (getIntTag(sWinVersion, -1) == -1) WinVersions.loadSpinner(container, sWinVersion);
         }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
+        final boolean[] blacklistBypass = {false};
         view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
             try {
+                // 设备黑名单：这台机器上"一开就崩"的组合，在保存前拦住。
+                // 点【自动更改】只回填界面控件，用户能看见改动，再点一次保存才落盘。
+                if (!blacklistBypass[0]) {
+                    final String currentDriver = graphicsDriverPicker.getGraphicsDriver();
+                    final String currentD8vk = isD8VKChecked(view) ? "1" : "0";
+                    final List<DeviceBlacklist.Issue> issues =
+                        DeviceBlacklist.check(getContext(), currentDriver, currentD8vk);
+                    if (!issues.isEmpty()) {
+                        final String fixedDriver = DeviceBlacklist.applySuggestions(issues, currentDriver);
+                        final String fixedD8vk = DeviceBlacklist.applyD8VK(issues, currentD8vk);
+                        final boolean hasD8vkIssue = DeviceBlacklist.hasD8VKIssue(issues);
+                        DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
+                            "blacklist hit on save[" + (isEditMode() ? "edit" : "new") + "]: driver="
+                                + currentDriver + " d8vk=" + currentD8vk + " issues=" + issues.size());
+                        IncompatibilityDialog.show(
+                            getActivity() != null ? getActivity() : getContext(),
+                            issues,
+                            () -> {
+                                graphicsDriverPicker.setGraphicsDriver(fixedDriver);
+                                if (hasD8vkIssue) {
+                                    CheckBox cb = view.findViewById(R.id.CBD8VK);
+                                    if (cb != null) cb.setChecked("1".equals(fixedD8vk));
+                                }
+                                Toast.makeText(getContext(),
+                                    "已按建议修改，请再点一次保存确认", Toast.LENGTH_LONG).show();
+                            },
+                            () -> {
+                                blacklistBypass[0] = true;
+                                v.performClick();
+                            });
+                        return;
+                    }
+                }
                 String name = etName.getText().toString();
                 String screenSize = getScreenSize(view);
                 String envVars = envVarsView.getEnvVars();
@@ -626,6 +663,16 @@ public class ContainerDetailFragment extends Fragment {
     }
 
     /** D8VK 开关：只在编辑已有容器时显示，新建容器走默认（开）。 */
+    /** 页面上 D8VK 开关的真实值：新建时开关是隐藏的，按默认"开"算。 */
+    private boolean isD8VKChecked(View view) {
+        CheckBox checkBox = view.findViewById(R.id.CBD8VK);
+        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) {
+            if (isEditMode() && container != null) return !"0".equals(container.getExtra("d8vk", "1"));
+            return true;
+        }
+        return checkBox.isChecked();
+    }
+
     private void setupD8VKToggle(View view) {
         CheckBox checkBox = view.findViewById(R.id.CBD8VK);
         if (checkBox == null) return;

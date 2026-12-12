@@ -248,8 +248,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // 年代预设：古董档必须用 Zink（而不是 Gladio/默认 OpenGL）跑老游戏的 D3D8；
             // Vulkan 驱动保持不变（Turnip 的显存上限等配置照旧生效）。
             if (GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(container.getGameEra()))) {
-                graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, GameEraPreset.openGLDriver(GameEraPreset.CLASSIC));
-                DeviceProfileFileLogger.step("classic era: OpenGL driver forced to zink");
+                String eraOpenGL = GameEraPreset.openGLDriver(GameEraPreset.CLASSIC);
+                // 但 Mali 不能跑 Zink：Zink 是 OpenGL over Vulkan，Mali 的 Vulkan 只能走 Vortek 包装，
+                // 实机（麒麟 710A / Mali-G51）一进游戏就整进程消失、没有任何 Java 堆栈。
+                // Mali 上强制降级成 VirGL，这也是新建容器时规则表给的值。
+                if (GraphicsDrivers.ZINK.equals(eraOpenGL)
+                    && com.winlator.core.GPUHelper.isMali(this)) {
+                    eraOpenGL = GraphicsDrivers.VIRGL;
+                    DeviceProfileFileLogger.step("classic era: Mali cannot run zink, OpenGL driver forced to virgl");
+                }
+                graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
+                DeviceProfileFileLogger.step("classic era: OpenGL driver forced to "
+                    + eraOpenGL + " (from era)");
             }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
@@ -989,6 +999,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     /** 容器/快捷方式上的 D8VK 开关，默认开；关掉则用 Wine 自带 d3d8。 */
     private boolean isD8VKEnabled() {
+        // D8VK 是 D3D8 -> Vulkan，最终落到 Vortek；Mali 上这条链路出不了图，
+        // 进游戏直接崩（麒麟 710A 实测：esync 之后就没了）。Mali 一律走 Wine 自带 d3d8。
+        if (com.winlator.core.GPUHelper.isMali(this)) {
+            DeviceProfileFileLogger.step("d8vk disabled: Mali has no usable Vulkan path, using wine d3d8");
+            return false;
+        }
         try {
             if (shortcut != null) {
                 String fromShortcut = shortcut.getExtra("d8vk");

@@ -13,8 +13,8 @@
     "box64.override: supported via the rc [*] section generated at launch (never via env); merged into an existing [*] section and read back for verification",
     "turnip.deck_emu: value unverifiable, rule disabled until measured on device",
     "wincomponents/rootfs_patches/container_pattern/wine-install: no dry-run gate",
-    "mali.force_virgl: 已支持 —— CONTAINER_DEFAULT graphicsDriver 白名单已放开（只允许 vulkan,opengl 两段合法组合）；规则 gpu.mali.force_virgl 写 vortek,virgl，执行侧只替换 OpenGL 段、保留 Vulkan 段，且只覆盖仍是默认 gladio 的槽位",
-    "game.era env rules: removed in 0.4.1 — the K9 env (MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 …) crashed GTA VC on SM7250; era presets are config-only now"
+    "game.era env rules: removed in 0.4.1 — the K9 env (MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 …) crashed GTA VC on SM7250; era presets are config-only now",
+    "mali.force_virgl: 规则保留；MatePad SE 崩溃已定位到 D8VK（Mali 上运行时强制关），virgl 待真机复验"
   ],
   "rules": [
     {
@@ -272,7 +272,7 @@
       "enabled": true,
       "confidence_required": "MEDIUM",
       "source": "Turnip 只支持 Adreno；Mali 无 Turnip 驱动路径（见 unsupported: mali.force_vortek）",
-      "reason": "麒麟/Mali 设备上 Turnip 必然不可用，明确提示用户改选 VirGL（最兼容），避免黑屏或闪退。作用域只限麒麟/HiSilicon：不含条件则不写任何 env（TU_DEBUG 在非 Turnip 下是无意义注入，且与 baseline 的 ENV_APPEND 同键会触发 ConflictDetector，导致整份 plan 被拒）",
+      "reason": "麒麟/Mali 设备上 Turnip 必然不可用，明确提示用户改回 Vortex+Gladio 默认组合，避免黑屏或闪退。作用域只限麒麟/HiSilicon：不含条件则不写任何 env（TU_DEBUG 在非 Turnip 下是无意义注入，且与 baseline 的 ENV_APPEND 同键会触发 ConflictDetector，导致整份 plan 被拒）",
       "condition": {
         "all": [
           {
@@ -320,7 +320,7 @@
       "enabled": true,
       "confidence_required": "MEDIUM",
       "source": "Turnip/Vortek 均不对 Mali 出图；VirGL 是仓库里唯一能在 Mali 上跑通的 OpenGL 路径（GraphicsDrivers.VIRGL）",
-      "reason": "Mali（麒麟/Exynos/联发科）自动把 OpenGL 驱动切到 VirGL：value 是 GraphicsDrivers 的两段式 \"vulkan,opengl\"。只命中 gl.renderer 含 Mali，不碰 Adreno；执行侧（ContainerProfileHelper.applyGraphicsDriverOverride）只换 OpenGL 段、保留 Vulkan 段，并且只在 OpenGL 槽仍是默认 Gladio 且没有用户自定义配置时才覆盖，显式选过 Zink/改过 VirGL 配置的保持原样",
+      "reason": "Mali（麒麟/Exynos/联发科）自动把 OpenGL 驱动切到 VirGL：value 是 GraphicsDrivers 的两段式 \"vulkan,opengl\"。只命中 gl.renderer 含 Mali，不碰 Adreno；执行侧只换 OpenGL 段、保留 Vulkan 段，并且只在 OpenGL 槽仍是默认 Gladio 且没有用户自定义配置时才覆盖。注意：MatePad SE 那两轮崩溃（dx8 档与自定义档）共同项是 D8VK，已由 XServerDisplayActivity.isD8VKEnabled 对 Mali 关闭；virgl 是否可用待新包验证，若不兼容再用 blacklist 里的 mali.graphicsDriver.opengl.virgl 拦截。",
       "condition": {
         "all": [
           {

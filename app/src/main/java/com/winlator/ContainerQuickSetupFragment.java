@@ -42,10 +42,12 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
+import com.winlator.deviceprofile.DeviceBlacklist;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.GameEraPreset;
+import com.winlator.deviceprofile.IncompatibilityDialog;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.OverrideStore;
 import com.winlator.container.GraphicsDriverPicker;
@@ -77,6 +79,8 @@ public class ContainerQuickSetupFragment extends Fragment {
 
     private View view;
     private GraphicsDriverPicker driverPicker;
+    /** 用户在"仍然保存"里点了放行，本次创建不再拦截。 */
+    private boolean blacklistBypass;
     private OptimizationPlan plan;
     private boolean adaptExpanded;
     /** 拓扑算出来的大核列表（例如 "6,7"）；空表示这台机器分不出大小核。 */
@@ -569,6 +573,31 @@ public class ContainerQuickSetupFragment extends Fragment {
 
         try {
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: begin name=" + name);
+            // 设备黑名单：这台机器上"一开就崩"的驱动/选项，先在创建前拦住。
+            // 新建页没有 D8VK 开关（由年代预设决定），所以这里只校验驱动；D8VK 由启动侧
+            // isD8VKEnabled() 对 Mali 强制关闭兜底。
+            if (!blacklistBypass) {
+                final String currentDriver = driverPicker.getGraphicsDriver();
+                final java.util.List<DeviceBlacklist.Issue> issues =
+                    DeviceBlacklist.check(context, currentDriver, "0");
+                if (!issues.isEmpty()) {
+                    final String fixedDriver = DeviceBlacklist.applySuggestions(issues, currentDriver);
+                    DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
+                        "blacklist hit on create: driver=" + currentDriver + " issues=" + issues.size());
+                    IncompatibilityDialog.show(
+                        getActivity() != null ? getActivity() : context,
+                        issues,
+                        () -> {
+                            driverPicker.setGraphicsDriver(fixedDriver);
+                            Toast.makeText(context, "已按建议修改，请再点一次创建确认", Toast.LENGTH_LONG).show();
+                        },
+                        () -> {
+                            blacklistBypass = true;
+                            createContainer();
+                        });
+                    return;
+                }
+            }
             JSONObject data = buildData(name, bigCore);
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
