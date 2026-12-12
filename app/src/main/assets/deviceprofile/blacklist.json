@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
   "listId": "winlator-device-blacklist",
-  "listVersion": "1.1.0",
-  "note": "设备不兼容黑名单：命中即在新建/修改容器保存前拦截，并给出可一键执行的修改建议。when 与 rules.json 的条件树同构（all/any/none + eq/neq/in/none_of/contains/gte/lte），facts 取自设备指纹。分界线：Turnip 只支持 Adreno 6xx/7xx/8xx；非 Adreno（Mali / PowerVR / Xclipse）一律只能用 Vortek。",
+  "listVersion": "1.2.0",
+  "note": "设备不兼容黑名单：命中即在新建/修改容器保存前拦截，并给出可一键执行的修改建议。when 与 rules.json 的条件树同构（all/any/none + eq/neq/in/none_of/contains/gte/lte），facts 取自设备指纹。分界线：Turnip 只支持 Adreno 6xx/7xx/8xx；非 Adreno（Mali / PowerVR / Xclipse）一律只能用 Vortek。Vulkan 建 instance 就崩的机型（Mali-G51 这一档实测）直接建议 Vulkan=none，只走 OpenGL。",
   "entries": [
+    {
+      "id": "gpu.mali.g51.vulkan.vortek",
+      "enabled": true,
+      "when": {
+        "all": [
+          {
+            "field": "gl.renderer",
+            "op": "contains",
+            "value": "mali-g51"
+          }
+        ]
+      },
+      "field": "graphicsDriver",
+      "slot": "vulkan",
+      "forbidden": [
+        "vortek",
+        "turnip"
+      ],
+      "suggest": "none,gladio",
+      "title": "这台机器的 Vulkan 驱动一建 instance 就崩",
+      "detail": "Mali-G51（麒麟 710/710A/659 这一档）上 Vortek/Turnip 都要先建 VkInstance，实机表现为 wine 打到 esync 之后整个进程消失、日志没有堆栈。把 Vulkan 设成 None（只开 OpenGL），D3D 会退回 wined3d over OpenGL，先保证桌面能起来；如果之后要用 DXVK 再单独排查。"
+    },
     {
       "id": "gpu.nonadreno.graphicsDriver.vulkan.turnip",
       "enabled": true,

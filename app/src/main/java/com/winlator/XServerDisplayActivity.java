@@ -264,7 +264,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
-            this.dxwrapperConfig = DXWrappers.parseConfigs(dxwrapper, dxwrapperConfig);
+
+            // 显式关掉 Vulkan（Vulkan=none）：DXVK/D8VK/VKD3D 全部依赖 Vulkan，
+            // 不退回 wined3d 只会黑屏，所以在这里强制改掉并留痕。
+            if (GraphicsDrivers.isVulkanDisabled(this.graphicsDriver[0])
+                && !DXWrappers.WINED3D.equals(this.dxwrapper)) {
+                DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+                    "vulkan disabled: dxwrapper " + this.dxwrapper + " -> wined3d (no Vulkan available)");
+                this.dxwrapper = DXWrappers.WINED3D;
+            }
+            this.dxwrapperConfig = DXWrappers.parseConfigs(this.dxwrapper, dxwrapperConfig);
         }
 
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("graphics config parsed: driver="
@@ -285,6 +294,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             @Override
             public void onMapWindow(Window window) {
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
+                    // 第一个可见窗口 = 容器真的起来了，这是"闪退"和"只是慢"的分界点。
+                    DeviceProfileFileLogger.step("first window mapped: class=" + window.getClassName());
                     xServerView.getRenderer().setCursorVisible(true);
                     preloaderDialog.closeOnUiThread();
                     flags[0] = true;
@@ -607,7 +618,13 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             environment.addComponent(pulseAudioComponent);
         }
 
+        if (GraphicsDrivers.isVulkanDisabled(graphicsDriver[0])) {
+            // 不加载 Vortek：这台设备的 Vulkan 建 instance 就会把进程带走（Mali/麒麟），
+            // 桌面只走 OpenGL（Gladio/VirGL），这也是"无 Vulkan"档位存在的意义。
+            DeviceProfileFileLogger.step("vulkan driver disabled, Vortek renderer not started");
+        }
         if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) {
+            DeviceProfileFileLogger.step("starting Vortek renderer (Vulkan instance will be created)");
             VortekRendererComponent.Options options = VortekRendererComponent.Options.fromKeyValueSet(this, graphicsDriverConfig[0]);
             VortekRendererComponent vortekRendererComponent = new VortekRendererComponent(xServer, UnixSocketConfig.create(rootPath, UnixSocketConfig.VORTEK_SERVER_PATH), options);
             environment.addComponent(vortekRendererComponent);
@@ -628,7 +645,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
+        // 启动前把真正生效的图形链路写进日志：闪退时这几行就是全部线索。
+        DeviceProfileFileLogger.step("launch env: vulkan=" + graphicsDriver[0]
+            + " opengl=" + graphicsDriver[1]
+            + " dxwrapper=" + dxwrapper
+            + " d8vk=" + (isD8VKEnabled() ? "1" : "0")
+            + " GALLIUM_DRIVER=" + envVars.get("GALLIUM_DRIVER")
+            + " prefixExists=" + new File(rootPath + RootFS.WINEPREFIX + "/system.reg").isFile()
+            + " vortekComponent=" + graphicsDriver[0].equals(GraphicsDrivers.VORTEK));
         environment.startEnvironmentComponents();
+        DeviceProfileFileLogger.step("environment components started, waiting for guest window");
 
         winHandler.start();
         envVars.clear();
@@ -1001,6 +1027,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private boolean isD8VKEnabled() {
         // D8VK 是 D3D8 -> Vulkan，最终落到 Vortek；Mali 上这条链路出不了图，
         // 进游戏直接崩（麒麟 710A 实测：esync 之后就没了）。Mali 一律走 Wine 自带 d3d8。
+        if (GraphicsDrivers.isVulkanDisabled(graphicsDriver[0])) {
+            DeviceProfileFileLogger.step("d8vk disabled: Vulkan turned off for this container, using wine d3d8");
+            return false;
+        }
         if (com.winlator.core.GPUHelper.isMali(this)) {
             DeviceProfileFileLogger.step("d8vk disabled: Mali has no usable Vulkan path, using wine d3d8");
             return false;

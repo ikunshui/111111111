@@ -58,8 +58,17 @@ public abstract class WinVersions {
         };
     }
 
-    public static void loadSpinner(final Container container, final Spinner sWinVersion) {
-        final Context context = sWinVersion.getContext();
+    /** identifier（"winxp"）换成 getWinVersions() 的下标；未知返回 -1。 */
+    public static int indexOf(String identifier) {
+        if (identifier == null) return -1;
+        WinVersion[] versions = getWinVersions();
+        for (int i = 0; i < versions.length; i++) {
+            if (versions[i].version.equalsIgnoreCase(identifier.trim())) return i;
+        }
+        return -1;
+    }
+
+    public static void loadSpinner(final Container container, final Spinner sWinVersion) {        final Context context = sWinVersion.getContext();
         final WinVersions.WinVersion[] winVersions = WinVersions.getWinVersions();
 
         byte oldPosition = 0;

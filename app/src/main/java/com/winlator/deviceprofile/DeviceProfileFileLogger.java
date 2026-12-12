@@ -309,8 +309,13 @@ public final class DeviceProfileFileLogger {
             + " api=" + fingerprint.get(DeviceFingerprint.ANDROID_API)
             + " cores=" + fingerprint.get(DeviceFingerprint.CPU_CORES)
             + " ramMb=" + fingerprint.get(DeviceFingerprint.RAM_MB)
+            + " soc=" + fingerprint.get(DeviceFingerprint.SOC_MODEL)
+            + " board=" + fingerprint.get(DeviceFingerprint.BOARD)
             + " adreno=" + fingerprint.get(DeviceFingerprint.ADRENO_MODEL)
             + " renderer=" + fingerprint.get(DeviceFingerprint.GL_RENDERER)
+            + " glVersion=" + fingerprint.get(DeviceFingerprint.GL_VERSION)
+            + " vkApi=" + fingerprint.get(DeviceFingerprint.VK_API_VERSION)
+            + " bigCores=" + fingerprint.get(DeviceFingerprint.CPU_BIG_LIST)
             + " complete=" + fingerprint.isComplete();
         write(tag, "INFO", "fingerprint: " + summary);
     }

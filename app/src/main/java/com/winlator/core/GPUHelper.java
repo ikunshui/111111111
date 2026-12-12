@@ -35,6 +35,7 @@ public abstract class GPUHelper {
     }
 
     private static ArrayMap<String, String> loadGPUInformation(Context context) {
+        // 小心：这个方法里任何 native 探测都可能把进程带走，只做读 renderer 这类安全操作。
         final Thread thread = Thread.currentThread();
         final ArrayMap<String, String> gpuInfo = new ArrayMap<>();
         gpuInfo.put("renderer", "");
@@ -74,6 +75,10 @@ public abstract class GPUHelper {
             gpuInfo.put("renderer", gpuRenderer);
             gpuInfo.put("vendor", gpuVendor);
             gpuInfo.put("version", gpuVersion);
+
+            // 读到 renderer 才知道能不能碰 Vulkan 探测：Mali 上建 instance 会 SIGSEGV。
+            vulkanProbeSafe = !gpuRenderer.isEmpty()
+                && !gpuRenderer.toLowerCase(Locale.ENGLISH).contains("mali");
 
             final SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
             preferences.edit()
@@ -131,6 +136,18 @@ public abstract class GPUHelper {
      * 结果就是整个进程直接消失、日志里连 FATAL 都留不下来（MatePad SE / 麒麟 710A 实测就是如此）。
      * Mali 上不探测，直接按低版本走。
      */
+    /**
+     * vkGetApiVersion() 是否可以安全调用。
+     *
+     * native 建 VkInstance 在 Mali 上是 SIGSEGV（不是抛异常，没法 try/catch），
+     * 所以默认关，只有在 renderer 明确读到且不是 Mali 时才放开。
+     */
+    private static volatile boolean vulkanProbeSafe = false;
+
+    public static boolean isVulkanProbeSafe() {
+        return vulkanProbeSafe;
+    }
+
     /** 是否是 Mali（华为/三星/联发科）：这类 GPU 在本仓库里没有可用的 Turnip/Zink 路径。 */
     public static boolean isMali(Context context) {
         String renderer = glGetRenderer(context);

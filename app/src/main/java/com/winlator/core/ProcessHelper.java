@@ -118,11 +118,35 @@ public abstract class ProcessHelper {
     private static void createWaitForThread(java.lang.Process process, final Callback<Integer> terminationCallback) {
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
+                long startedAt = System.currentTimeMillis();
                 int status = process.waitFor();
+                // 容器进程怎么死的必须留证据：exit=1 是普通退出，exit=139/139-ish 是
+                // SIGSEGV（多半是驱动/box64 原生崩溃），这是"esync 之后就没了"唯一能看到的线索。
+                long seconds = Math.max(1L, (System.currentTimeMillis() - startedAt) / 1000L);
+                try {
+                    com.winlator.deviceprofile.DeviceProfileFileLogger.step(
+                        "guest process exited: status=" + status
+                            + " signal=" + signalOf(status)
+                            + " after=" + seconds + "s");
+                }
+                catch (Throwable ignored) {
+                }
                 terminationCallback.call(status);
             }
             catch (InterruptedException e) {}
         });
+    }
+
+    /** Process.waitFor() 返回值的低 8 位是信号（仅在没有正常退出码时非 0）。 */
+    private static String signalOf(int status) {
+        int low = status & 0x7F;
+        if (low != 0) {
+            if (low == 11) return "11 (SIGSEGV)";
+            if (low == 6) return "6 (SIGABRT)";
+            if (low == 9) return "9 (SIGKILL/OOM)";
+            return String.valueOf(low);
+        }
+        return "0";
     }
 
     public static void removeAllDebugCallbacks() {

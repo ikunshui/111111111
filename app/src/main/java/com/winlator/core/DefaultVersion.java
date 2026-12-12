@@ -26,10 +26,25 @@ public abstract class DefaultVersion {
         return DXVK(null);
     }
 
+    /**
+     * 默认 DXVK 版本。
+     *
+     * **绝不在这里探测 Vulkan 版本**：vkGetApiVersion() 是 native 建 VkInstance，
+     * 在 Mali（麒麟 710A / Mali-G51 实测）上直接 SIGSEGV，且这个函数会被 UI 线程调用，
+     * 一崩就是整个进程消失。需要按设备判断时用 GPUHelper.defaultDxvkVersion(context, driver)，
+     * 那条路径对 Mali 已经短路了。
+     */
     public static String DXVK(String vulkanDriver) {
+        // 探测只在"确认驱动不是 Mali"时发生：vkGetApiVersion() 是 native 建 VkInstance，
+        // 在 Mali（麒麟 710A / Mali-G51 实测）上直接 SIGSEGV，而这个函数会被 UI 线程调用，
+        // 一崩就是整个进程消失。GPUHelper 读到 renderer 后会把开关拨对。
         int vkApiVersion = 0;
-        if (vulkanDriver != null && vulkanDriver.equals(GraphicsDrivers.VORTEK)) vkApiVersion = GPUHelper.vkGetApiVersion();
-        return vulkanDriver == null || vulkanDriver.equals(GraphicsDrivers.TURNIP) || vkApiVersion >= GPUHelper.vkMakeVersion(1, 3, 0) ? MAJOR_DXVK : MINOR_DXVK;
+        if (vulkanDriver != null && vulkanDriver.equals(GraphicsDrivers.VORTEK)
+            && GPUHelper.isVulkanProbeSafe()) {
+            vkApiVersion = GPUHelper.vkGetApiVersion();
+        }
+        return vulkanDriver == null || vulkanDriver.equals(GraphicsDrivers.TURNIP)
+            || vkApiVersion >= GPUHelper.vkMakeVersion(1, 3, 0) ? MAJOR_DXVK : MINOR_DXVK;
     }
 
     public static String valueOf(String name) {

@@ -17,6 +17,9 @@ import java.util.Locale;
  * 判定规则（刻意保守）：
  *   - 只读取得到的核才算数，读不到的核不猜；
  *   - 阈值 = 最高主频的 80%，低于它的算小核（768G：2.4GHz 大核 vs 1.8GHz 小核能分开）；
+ *   - **全部核都过线时再按频率分组，把最低的一组踢出去**：麒麟 710A 这类
+ *     2.0GHz(A73) / 1.7GHz(A53) 的 SoC，低频比是 0.85，光靠 80% 阈值会把 8 个核
+ *     全判成大核，"只开大核"于是变成"全开"（MatePad SE 实测就是这个 bug）；
  *   - 大核少于 2 个就当拓扑不清晰，不输出亲和性建议（避免把单核设备锁死）；
  *   - 全部同频（单簇 SoC 与模拟器里常见）时分不出大小核，直接不输出建议。
  *
@@ -139,6 +142,20 @@ public final class CpuTopology {
         for (Core core : cores) {
             if (core.maxFreqKhz >= threshold) result.add(core);
         }
+
+        // 全部核都过阈值 = 这颗 SoC 的低频核与高频核差得不够多（麒麟 710A：1.7GHz vs 2.0GHz，
+        // 低频是高频的 85%），此时"过阈值"等于没判。退一步按频率分组，把最低的一组剔除，
+        // 剩下的才是大核簇。5% 容差用来吃掉同簇内的频率微差（如 2.2/2.4GHz 同属大核）。
+        if (result.size() == cores.size()) {
+            long cutoff = (long)(min * 1.05);
+            result.clear();
+            for (Core core : cores) {
+                if (core.maxFreqKhz > cutoff) result.add(core);
+            }
+        }
+
+        // 分完还是"全部核"或"不够两个"，说明拓扑没法用，宁可不出建议。
+        if (result.size() < 2 || result.size() == cores.size()) result.clear();
         return result;
     }
 

@@ -12,8 +12,11 @@ import com.winlator.core.StringUtils;
 import com.winlator.widget.TaggedSelectionBox;
 
 public class GraphicsDriverPicker {
-    /** 合法 Vulkan 驱动枚举（与 GraphicsDrivers 常量一致，别在这里手写字符串）。 */
-    public static final String[] VULKAN_DRIVERS = {GraphicsDrivers.TURNIP, GraphicsDrivers.VORTEK};
+    /**
+     * 合法 Vulkan 驱动枚举（与 GraphicsDrivers 常量一致，别在这里手写字符串）。
+     * NONE = 显式关掉 Vulkan，只走 OpenGL：Mali/麒麟这类建 VkInstance 就崩的机器用它保命。
+     */
+    public static final String[] VULKAN_DRIVERS = {GraphicsDrivers.TURNIP, GraphicsDrivers.VORTEK, GraphicsDrivers.NONE};
     /** 合法 OpenGL 驱动枚举；VirGL 是 Mali 上唯一能出图的路径。 */
     public static final String[] OPENGL_DRIVERS = {GraphicsDrivers.ZINK, GraphicsDrivers.VIRGL, GraphicsDrivers.GLADIO};
 

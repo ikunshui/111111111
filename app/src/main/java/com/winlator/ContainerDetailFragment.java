@@ -262,10 +262,10 @@ public class ContainerDetailFragment extends Fragment {
         view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
             try {
                 // 设备黑名单：这台机器上"一开就崩"的组合，在保存前拦住。
-                // 点【自动更改】只回填界面控件，用户能看见改动，再点一次保存才落盘。
+                // 点【自动更改】就把建议真正写进控件，然后立刻保存一次（用户不用猜到底改没改）。
                 if (!blacklistBypass[0]) {
                     final String currentDriver = graphicsDriverPicker.getGraphicsDriver();
-                    final String currentD8vk = isD8VKChecked(view) ? "1" : "0";
+                    final String currentD8vk = d8vkForBlacklist(view);
                     final List<DeviceBlacklist.Issue> issues =
                         DeviceBlacklist.check(getContext(), currentDriver, currentD8vk);
                     if (!issues.isEmpty()) {
@@ -284,8 +284,23 @@ public class ContainerDetailFragment extends Fragment {
                                     CheckBox cb = view.findViewById(R.id.CBD8VK);
                                     if (cb != null) cb.setChecked("1".equals(fixedD8vk));
                                 }
+                                DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
+                                    "blacklist autofix: driver " + currentDriver + " -> " + fixedDriver
+                                        + " d8vk " + currentD8vk + " -> " + (hasD8vkIssue ? fixedD8vk : currentD8vk));
+                                boolean changed = !fixedDriver.equals(currentDriver)
+                                    || (hasD8vkIssue && !fixedD8vk.equals(currentD8vk));
+                                if (!changed) {
+                                    // 建议值等于当前值：再点保存只会无限弹窗，直接告诉用户手动改。
+                                    Toast.makeText(getContext(),
+                                        "这条没有可自动修改的项，请手动调整后保存", Toast.LENGTH_LONG).show();
+                                    return;
+                                }
                                 Toast.makeText(getContext(),
-                                    "已按建议修改，请再点一次保存确认", Toast.LENGTH_LONG).show();
+                                    "已自动改成 " + fixedDriver + (hasD8vkIssue
+                                        ? (", D8VK " + ("1".equals(fixedD8vk) ? "开" : "关")) : "")
+                                        + "，正在保存…", Toast.LENGTH_LONG).show();
+                                // 立刻重新走一遍保存：控件已经改好，这次黑名单不会再拦。
+                                v.postDelayed(v::performClick, 250);
                             },
                             () -> {
                                 blacklistBypass[0] = true;
@@ -319,6 +334,7 @@ public class ContainerDetailFragment extends Fragment {
                     // 用户点保存时和容器一起落盘，审计不额外造备份。
                     final String previousEra = container.getGameEra();
                     final boolean lockFrameRate = isLockFpsChecked(view);
+                    JSONObject eraData = null;
                     if (!gameEra.isEmpty() || com.winlator.deviceprofile.GameEraPreset.isPreset(previousEra)) {
                         // 套预设前先留一份 container.json：万一某个组合起不来，用户还能拿它对照/回滚。
                         try {
@@ -332,7 +348,7 @@ public class ContainerDetailFragment extends Fragment {
                             Log.w(TAG_DEVICE_PROFILE, "cannot back up container.json before era preset", e);
                         }
 
-                        JSONObject eraData = new JSONObject();
+                        eraData = new JSONObject();
                         eraData.put("graphicsDriver", graphicsDriver);
                         eraData.put("graphicsDriverConfig", graphicsDriverConfig);
                         eraData.put("dxwrapper", dxwrapper);
@@ -357,11 +373,22 @@ public class ContainerDetailFragment extends Fragment {
                         graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
                         dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
                         dxwrapper = eraData.optString("dxwrapper", dxwrapper);
+                        // 系统版本只活在容器的 .wine/system.reg，不在 container.json 里：
+                        // 这里必须按预设把注册表改掉，否则选了古董档还是 Win10。
+                        applyWinVersionIdentifier(container, eraData.optString("winVersion", ""));
                     }
 
                     container.setGameEra(gameEra);
+                    // D8VK 真值：预设说了算（eraData 已写过 container extra），否则看开关。
+                    // 以前这里无条件用 checkbox 覆盖，选了古董档（预设要求关 D8VK）也会被写回 1。
+                    String eraD8vk = eraData != null && eraData.has("d8vk") ? eraData.optString("d8vk") : null;
                     CheckBox cbD8VK = view.findViewById(R.id.CBD8VK);
-                    if (cbD8VK != null) container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
+                    if (cbD8VK != null && cbD8VK.getVisibility() == View.VISIBLE) {
+                        container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
+                    }
+                    else if (eraD8vk != null) {
+                        container.putExtra("d8vk", eraD8vk);
+                    }
                     container.setName(name);
                     container.setScreenSize(screenSize);
                     container.setEnvVars(envVars);
@@ -383,7 +410,10 @@ public class ContainerDetailFragment extends Fragment {
 
                     saveWineRegistryKeys(view);
 
-                    boolean requireRestart = graphicsDriver.equals(GraphicsDrivers.VORTEK) && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig);
+                    // graphicsDriver 是 "vulkan,opengl" 复合串，equals(VORTEK) 永远为 false，
+                    // 所以以前改了 Vortek 配置也不会提示重启。只比较 Vulkan 段。
+                    boolean requireRestart = GraphicsDrivers.VORTEK.equals(GraphicsDrivers.parseIdentifiers(graphicsDriver)[0])
+                        && VortekConfigDialog.isRequireRestart(oldGraphicsDriverConfig, graphicsDriverConfig);
                     if (requireRestart) ContentDialog.confirm(context, R.string.the_settings_have_been_changed_do_you_want_to_restart_the_app, () -> AppUtils.restartApplication(context));
 
                     getActivity().onBackPressed();
@@ -407,6 +437,8 @@ public class ContainerDetailFragment extends Fragment {
                     data.put("startupSelection", startupSelection);
                     data.put("box64Preset", box64Preset);
                     data.put("desktopTheme", desktopTheme);
+                    // 页面上用户看到的 Windows 版本：预设会再覆盖它（预设为主）。
+                    data.put("winVersion", selectedWinVersion(view));
 
                     if (wineInfos.size() > 1) {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
@@ -532,15 +564,62 @@ public class ContainerDetailFragment extends Fragment {
 
     private void startContainerCreation(final JSONObject data) {
         preloaderDialog.show(R.string.creating_container);
+        final String winVersion = data != null ? data.optString("winVersion", "") : "";
+        final String d8vk = data != null ? data.optString("d8vk", "") : "";
         manager.createContainerAsync(data, (container) -> {
             if (container != null) {
                 this.container = container;
+                // 这两项不在 container.json 里（一个是注册表、一个是 extra），
+                // 建完容器必须补写，否则新建流程里预设永远是"看得见、落不下"。
+                if (!d8vk.isEmpty()) container.putExtra("d8vk", d8vk);
+                if (!winVersion.isEmpty()) {
+                    applyWinVersionIdentifier(container, winVersion);
+                    container.saveData();
+                }
                 View currentView = getView();
                 if (currentView != null) saveWineRegistryKeys(currentView);
             }
             preloaderDialog.close();
             if (getActivity() != null) getActivity().onBackPressed();
         });
+    }
+
+    /** 页面上的 Windows 版本 identifier（选不到就返回空串）。 */
+    private static String selectedWinVersion(View view) {
+        if (view == null) return "";
+        Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
+        if (sWinVersion == null || sWinVersion.getAdapter() == null) return "";
+        int position = sWinVersion.getSelectedItemPosition();
+        WinVersions.WinVersion[] versions = WinVersions.getWinVersions();
+        if (position < 0 || position >= versions.length) return "";
+        return versions[position].version;
+    }
+
+    /**
+     * 按 identifier 把 Windows 版本写进容器注册表。
+     * 只在 .wine/system.reg 已经存在时写：新建容器由 container_pattern 提供，
+     * 万一缺失也绝不凭空造一个空注册表出来（那会让 wine 认为 prefix 已初始化）。
+     */
+    static void applyWinVersionIdentifier(Container container, String identifier) {
+        if (container == null || identifier == null || identifier.trim().isEmpty()) return;
+        int index = WinVersions.indexOf(identifier);
+        if (index < 0) return;
+        File systemRegFile = new File(container.getRootDir(), ".wine/system.reg");
+        if (!systemRegFile.isFile()) {
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+                "win version skipped: no system.reg for container " + container.id);
+            return;
+        }
+        try {
+            WineUtils.setWinVersion(container, index);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "win version applied: " + identifier + " container=" + container.id);
+        }
+        catch (Throwable e) {
+            // 注册表写失败不能连累整个保存流程：容器参数照样要落盘。
+            DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH,
+                "win version apply failed: " + identifier, e);
+        }
     }
 
     private String deviceProfilePreviewText(OptimizationPlan plan) {
@@ -662,15 +741,16 @@ public class ContainerDetailFragment extends Fragment {
         }
     }
 
-    /** D8VK 开关：只在编辑已有容器时显示，新建容器走默认（开）。 */
-    /** 页面上 D8VK 开关的真实值：新建时开关是隐藏的，按默认"开"算。 */
-    private boolean isD8VKChecked(View view) {
+    /**
+     * 交给黑名单判断的 D8VK 值。
+     * 开关隐藏（新建容器）时按 "0" 传：新建流程的 D8VK 由年代预设/启动侧决定，
+     * 传 "1" 会让"Mali 开 D8VK"这条永远命中 —— 而且隐藏的复选框改不动，
+     * 用户点【自动更改】会陷入死循环。
+     */
+    private static String d8vkForBlacklist(View view) {
         CheckBox checkBox = view.findViewById(R.id.CBD8VK);
-        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) {
-            if (isEditMode() && container != null) return !"0".equals(container.getExtra("d8vk", "1"));
-            return true;
-        }
-        return checkBox.isChecked();
+        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) return "0";
+        return checkBox.isChecked() ? "1" : "0";
     }
 
     private void setupD8VKToggle(View view) {
@@ -720,9 +800,20 @@ public class ContainerDetailFragment extends Fragment {
         String eraScreenSize = com.winlator.deviceprofile.GameEraPreset.screenSize(normalized);
         if (!eraScreenSize.isEmpty()) setScreenSize(view, eraScreenSize);
         selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
+        // D8VK 开关也要跟着预设走：古董档要求关掉（Wine 自带 d3d8），
+        // 以前只改了后端、界面还勾着，用户保存时又把 1 写回去。
+        syncD8VKCheckBox(view, normalized);
         // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
         syncLockFpsCheckBox(view, normalized, true);
         applyEraEnvToEnvTab(normalized);
+    }
+
+    /** 预设要求关 D8VK 时把开关一起拨过去，保证"界面 = 容器默认值"。 */
+    private static void syncD8VKCheckBox(View view, String era) {
+        CheckBox checkBox = view.findViewById(R.id.CBD8VK);
+        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) return;
+        Boolean presetValue = com.winlator.deviceprofile.GameEraPreset.d8vk(era);
+        if (presetValue != null) checkBox.setChecked(presetValue);
     }
 
     /** 锁帧开关只属于古董档；默认勾上，但状态由用户决定。 */

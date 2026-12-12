@@ -40,7 +40,7 @@ public final class RuleSet {
      * 与 GraphicsDrivers / GraphicsDriverPicker 的常量必须保持一致。
      */
     private static final Set<String> VULKAN_DRIVER_IDS = Collections.unmodifiableSet(new HashSet<>(
-        Arrays.asList("turnip", "vortek")));
+        Arrays.asList("turnip", "vortek", "none")));
     private static final Set<String> OPENGL_DRIVER_IDS = Collections.unmodifiableSet(new HashSet<>(
         Arrays.asList("zink", "virgl", "gladio")));
 

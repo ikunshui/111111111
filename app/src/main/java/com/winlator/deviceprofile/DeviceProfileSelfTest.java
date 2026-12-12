@@ -500,7 +500,9 @@ public final class DeviceProfileSelfTest {
         check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
-        check("T75f presets control no env keys at all", GameEraPreset.controlledKeys().length == 0);
+        check("T75f presets control exactly mesa_glthread",
+            GameEraPreset.controlledKeys().length == 1
+                && "mesa_glthread".equals(GameEraPreset.controlledKeys()[0]));
 
         check("T76 classic locks 800x600 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
@@ -605,6 +607,17 @@ public final class DeviceProfileSelfTest {
         for (int i = 0; i < fl.length; i++) writeCpuFreq(flagship, i, fl[i]);
         CpuTopology top = CpuTopology.read(flagship, 64);
         check("T51 flagship: little cores excluded", top.bigCoreCount() == 5 && "3,4,5,6,7".equals(top.bigCoreCsv()));
+
+        // 麒麟 710A / MatePad SE 实测形状：4×1.697GHz(A53) + 4×1.997GHz(A73)。
+        // 低频是高频的 85%，单靠 80% 阈值会把 8 个核全判成大核（"只开大核"变成全开）。
+        File kirin = new File(temp, "sysfs_kirin710a");
+        long[] kr = {1697000L, 1697000L, 1697000L, 1697000L, 1997000L, 1997000L, 1997000L, 1997000L};
+        for (int i = 0; i < kr.length; i++) writeCpuFreq(kirin, i, kr[i]);
+        CpuTopology kirinTop = CpuTopology.read(kirin, 64);
+        check("T51b kirin 710A: little cores excluded", kirinTop.bigCoreCount() == 4
+            && "4,5,6,7".equals(kirinTop.bigCoreCsv()));
+        check("T51c kirin 710A: big cores are never the whole CPU",
+            !kirinTop.bigCoreCsv().isEmpty() && kirinTop.bigCoreCount() < kirinTop.coreCount());
 
         // 单簇（全部同频）：分不出大小核，不许给出亲和性建议
         File single = new File(temp, "sysfs_single");

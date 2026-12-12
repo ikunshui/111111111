@@ -112,6 +112,12 @@ public final class ContainerProfileHelper {
             String eraScreenSize = GameEraPreset.screenSize(normalized);
             if (!eraScreenSize.isEmpty()) data.put("screenSize", eraScreenSize);
 
+            // Windows 版本：容器 JSON 里没有这个键，它只活在容器的 .wine/system.reg，
+            // 所以这里必须把"该档要的系统版本"写进 data，建容器/保存时由页面调
+            // WineUtils.setWinVersion() 落到注册表。不写的话古董档会拿到默认的 Win10，
+            // 红警2/CS1.6 这类老游戏直接起不来（用户实测就是这个现象）。
+            data.put("winVersion", GameEraPreset.winVersion(normalized));
+
             String dxwrapper = GameEraPreset.dxwrapper(normalized);
             // 现代档必须 VKD3D（DXVK 不实现 D3D12）；其它年代不动用户选的包装器。
             if (!dxwrapper.isEmpty()) data.put("dxwrapper", dxwrapper);
@@ -164,6 +170,8 @@ public final class ContainerProfileHelper {
             if (!GameEraPreset.isPreset(previous)) return;
 
             data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
+            // 切回自定义：系统版本也回默认，否则用户从古董档切回来会一直停在 XP。
+            data.put("winVersion", com.winlator.win32.WinVersions.DEFAULT_VERSION);
 
             String currentDXWrapper = data.optString("dxwrapper", "");
             String previousDXWrapper = GameEraPreset.dxwrapper(previous);
@@ -363,6 +371,14 @@ public final class ContainerProfileHelper {
             String currentOpenGL = currentIds.length > 1 ? currentIds[1] : "";
 
             if (wantedOpenGL.equals(currentOpenGL)) return;
+
+            // Vulkan 段被显式关掉（none）是用户/黑名单给出的逃生口：
+            // 这台机器的 Vulkan 一建 instance 就崩，别再按 Mali 规则把 OpenGL 段改走。
+            if (GraphicsDrivers.isVulkanDisabled(currentIds[0])) {
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "graphics driver kept: Vulkan explicitly disabled, rule wanted " + wantedOpenGL);
+                return;
+            }
 
             if (!GraphicsDrivers.GLADIO.equals(currentOpenGL)) {
                 Log.i(TAG, "graphics driver kept: user picked " + currentOpenGL

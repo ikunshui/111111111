@@ -11,6 +11,12 @@ public abstract class GraphicsDrivers {
     public static final String ZINK = "zink";
     public static final String VIRGL = "virgl";
     public static final String GLADIO = "gladio";
+    /**
+     * "不用 Vulkan"：显式关掉 Vulkan 驱动，只走 OpenGL。
+     * 给 Mali/麒麟这类"Vulkan 一建 instance 就 SIGSEGV"的机器留的逃生口：
+     * 不加载 Vortek 就不会有原生崩溃，桌面能起来（D3D 退回 wined3d over OpenGL）。
+     */
+    public static final String NONE = "none";
     public static final String DEFAULT_VULKAN_DRIVER = VORTEK;
     public static final String DEFAULT_OPENGL_DRIVER = GLADIO;
 
@@ -21,6 +27,7 @@ public abstract class GraphicsDrivers {
             case ZINK: return "Zink";
             case VIRGL: return "VirGL";
             case GLADIO: return "Gladio";
+            case NONE: return "None (只开 OpenGL)";
             default: return "None";
         }
     }
@@ -35,7 +42,12 @@ public abstract class GraphicsDrivers {
     }
 
     public static boolean isVulkanDriver(String identifier) {
-        return identifier != null && (identifier.equals(TURNIP) || identifier.equals(VORTEK));
+        return identifier != null && (identifier.equals(TURNIP) || identifier.equals(VORTEK) || identifier.equals(NONE));
+    }
+
+    /** 显式关闭 Vulkan（不加载任何 Vulkan 驱动，也不会去建 VkInstance）。 */
+    public static boolean isVulkanDisabled(String identifier) {
+        return NONE.equals(identifier);
     }
 
     public static boolean isOpenGLDriver(String identifier) {
@@ -44,7 +56,7 @@ public abstract class GraphicsDrivers {
 
     public static String[] getItems(String apiName) {
         if (apiName.equalsIgnoreCase("VULKAN")) {
-            return new String[]{getName(TURNIP), getName(VORTEK)};
+            return new String[]{getName(TURNIP), getName(VORTEK), getName(NONE)};
         }
         else if (apiName.equalsIgnoreCase("OPENGL")) {
             return new String[]{getName(ZINK), getName(VIRGL), getName(GLADIO)};

@@ -589,7 +589,17 @@ public class ContainerQuickSetupFragment extends Fragment {
                         issues,
                         () -> {
                             driverPicker.setGraphicsDriver(fixedDriver);
-                            Toast.makeText(context, "已按建议修改，请再点一次创建确认", Toast.LENGTH_LONG).show();
+                            DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
+                                "blacklist autofix on create: driver " + currentDriver + " -> " + fixedDriver);
+                            if (fixedDriver.equals(currentDriver)) {
+                                Toast.makeText(context, "这条没有可自动修改的项，请手动调整后创建",
+                                    Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            Toast.makeText(context,
+                                "已自动改成 " + fixedDriver + "，正在创建…", Toast.LENGTH_LONG).show();
+                            // 控件已改好，立刻重走创建流程，不让用户猜"到底改没改"。
+                            view.postDelayed(() -> createContainer(), 250);
                         },
                         () -> {
                             blacklistBypass = true;
@@ -603,6 +613,8 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
             data.put("drives", getDrives(view));
+            // 页面上能看到的 Windows 版本：预设会覆盖它（预设为主），但自定义档沿用用户选择。
+            data.put("winVersion", selectedWinVersion());
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                 "create: data built driver=" + data.optString("graphicsDriver"));
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
@@ -627,7 +639,15 @@ public class ContainerQuickSetupFragment extends Fragment {
                     // 年代预设关掉的 D8VK 开关存到容器 extra（容器 JSON 不认这个键）。
                     if (data.has("d8vk")) container.putExtra("d8vk", data.optString("d8vk"));
                     // 简易页选了 Windows 版本就直接写进注册表，否则要等用户进高级页才生效。
-                    applyWinVersion(container, winVersionIndex);
+                    // 按 identifier 而不是下标：applyEra 可能已经改过 data 里的 winVersion。
+                    String winVersion = data.optString("winVersion", "");
+                    if (!winVersion.isEmpty()) {
+                        ContainerDetailFragment.applyWinVersionIdentifier(container, winVersion);
+                    }
+                    else {
+                        applyWinVersion(container, winVersionIndex);
+                    }
+                    container.saveData();
                 }
                 preloaderDialog.close();
                 if (getActivity() != null) getActivity().onBackPressed();
@@ -640,6 +660,17 @@ public class ContainerQuickSetupFragment extends Fragment {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             Toast.makeText(context, "创建失败：" + detail, Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** 简易页当前选中的 Windows 版本 identifier。 */
+    private String selectedWinVersion() {
+        if (view == null) return "";
+        Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
+        if (sWinVersion == null || sWinVersion.getAdapter() == null) return "";
+        int position = sWinVersion.getSelectedItemPosition();
+        WinVersions.WinVersion[] versions = WinVersions.getWinVersions();
+        if (position < 0 || position >= versions.length) return "";
+        return versions[position].version;
     }
 
     private static void applyWinVersion(Container container, int index) {
