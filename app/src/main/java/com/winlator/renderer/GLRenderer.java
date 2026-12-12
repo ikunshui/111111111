@@ -55,6 +55,14 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     private boolean toggleFullscreen = false;
     protected boolean viewportNeedsUpdate = true;
     private boolean cursorVisible = true;
+    /**
+     * 应用把光标设成"不可见"时，仍然用内置箭头兜底。
+     *
+     * 为什么要这个：很多游戏开场会把系统光标隐藏（XDefineCursor 一个 1x1 的空位图），
+     * 打算自己画准星。但游戏一旦没画、或者画在别处，原来的逻辑就是"什么都不画"，
+     * 于是鼠标彻底消失再也回不来。打开这个开关后，任何时刻屏幕上至少有一个箭头。
+     */
+    private boolean alwaysShowCursor = true;
     private float cursorScale = 1.0f;
     private int cursorBackColor = 0xffffff;
     private int cursorForeColor = 0x000000;
@@ -275,10 +283,17 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
             short x = xServer.pointer.getClampedX();
             short y = xServer.pointer.getClampedY();
 
-            if (cursor != null) {
-                if (cursor.isVisible()) renderCursorDrawable(cursor.cursorImage, x - cursor.hotSpotX, y - cursor.hotSpotY);
+            boolean drew = false;
+            if (cursor != null && cursor.isVisible()) {
+                renderCursorDrawable(cursor.cursorImage, x - cursor.hotSpotX, y - cursor.hotSpotY);
+                drew = true;
             }
-            else renderCursorDrawable(rootCursorDrawable, x, y);
+
+            // 兜底：应用没有光标、或把光标设成了不可见（游戏开场藏光标），
+            // 只要开关打开就始终画内置箭头，保证鼠标一直在最上层可见。
+            if (!drew && (alwaysShowCursor || cursor == null)) {
+                renderCursorDrawable(rootCursorDrawable, x, y);
+            }
         }
 
         quadVertices.disable();
@@ -370,6 +385,15 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
 
     public boolean isCursorVisible() {
         return cursorVisible;
+    }
+
+    public void setAlwaysShowCursor(boolean alwaysShowCursor) {
+        this.alwaysShowCursor = alwaysShowCursor;
+        xServerView.requestRender();
+    }
+
+    public boolean isAlwaysShowCursor() {
+        return alwaysShowCursor;
     }
 
     public float getCursorScale() {

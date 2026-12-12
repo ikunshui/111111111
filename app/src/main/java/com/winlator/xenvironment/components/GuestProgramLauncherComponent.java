@@ -98,7 +98,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         EnvVars envVars = new EnvVars();
         addBox64EnvVars(envVars);
-        LocaleHelper.setEnvVars(envVars);
+        LocaleHelper.setEnvVars(envVars, rootDir);
 
         envVars.put("HOME", rootDir+RootFS.HOME_PATH);
         envVars.put("USER", RootFS.USER);

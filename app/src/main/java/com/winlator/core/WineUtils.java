@@ -99,6 +99,17 @@ public abstract class WineUtils {
                 FileUtils.writeString(corefontsAddedFile, String.valueOf(System.currentTimeMillis()));
             }
 
+            // 系统级代码页：wine 的 GetACP() 直接读这里，比 locale 更可靠。
+            // rootfs 里不一定装了 zh_CN.UTF-8，locale 设置会静默失败，但注册表不会。
+            File cjkCodePageSysMarker = new File(userConfigDir, "cjkfont.codepage.sys.added");
+            if (!cjkCodePageSysMarker.isFile()) {
+                registryEditor.setStringValue("System\\CurrentControlSet\\Control\\Nls\\CodePage", "ACP", "936");
+                registryEditor.setStringValue("System\\CurrentControlSet\\Control\\Nls\\CodePage", "OEMCP", "936");
+                registryEditor.setStringValue("System\\CurrentControlSet\\Control\\Nls\\CodePage", "MACCP", "10008");
+                registryEditor.setStringValue("System\\CurrentControlSet\\Control\\Nls\\CodePage", "Default", "936");
+                FileUtils.writeString(cjkCodePageSysMarker, String.valueOf(System.currentTimeMillis()));
+            }
+
             File cjkFontMarker = new File(userConfigDir, "cjkfont.added");
             if (!cjkFontMarker.isFile()) {
                 if (installCjkFont(rootDir)) {
@@ -125,20 +136,51 @@ public abstract class WineUtils {
             registryEditor.setStringValue("Software\\Wine\\AddonsURL", null, "https://raw.githubusercontent.com/brunodev85/winlator/main/wine_addons/");
             registryEditor.setStringValue("Software\\Wine\\Drivers", "Graphics", "x11");
 
-            File cjkReplaceMarker = new File(userConfigDir, "cjkfont.replace.added");
+            // marker 名字带版本号：老版本只写了 SimSun/MS Shell Dlg，
+            // 而 wine 界面真正用的是 Tahoma（MS Shell Dlg 先被别名成 Tahoma，
+            // 而 tahoma.ttf 是 wine 自带且存在的，于是永远不会走到"缺失才替换"这一步），
+            // 所以旧列表对豆腐块完全无效，必须换新 marker 才会重新写入。
+            File cjkReplaceMarker = new File(userConfigDir, "cjkfont.replace2.added");
             File cjkFontFile = new File(rootDir, RootFS.WINEPREFIX+"/drive_c/windows/Fonts/"+CJK_FONT_FILE);
             if (!cjkReplaceMarker.isFile() && cjkFontFile.isFile()) {
                 final String[][] cjkReplacements = {
+                    // 中文 Windows 的标准字体名
                     {"SimSun", CJK_FONT_FAMILY},
                     {"NSimSun", CJK_FONT_FAMILY},
                     {"SimHei", CJK_FONT_FAMILY},
                     {"Microsoft YaHei", CJK_FONT_FAMILY},
+                    {"Microsoft JhengHei", CJK_FONT_FAMILY},
                     {"KaiTi", CJK_FONT_FAMILY},
                     {"FangSong", CJK_FONT_FAMILY},
-                    {"MS Shell Dlg", CJK_FONT_FAMILY}
+                    {"宋体", CJK_FONT_FAMILY},
+                    {"黑体", CJK_FONT_FAMILY},
+                    {"微软雅黑", CJK_FONT_FAMILY},
+                    // wine 界面实际会命中的字体：这几个不替换掉，缺字就只会显示豆腐块
+                    {"Tahoma", CJK_FONT_FAMILY},
+                    {"MS Shell Dlg", CJK_FONT_FAMILY},
+                    {"MS Shell Dlg 2", CJK_FONT_FAMILY},
+                    {"Microsoft Sans Serif", CJK_FONT_FAMILY},
+                    {"Arial", CJK_FONT_FAMILY},
+                    {"Segoe UI", CJK_FONT_FAMILY},
+                    {"Verdana", CJK_FONT_FAMILY},
+                    {"Times New Roman", CJK_FONT_FAMILY},
+                    {"Courier New", CJK_FONT_FAMILY}
                 };
                 registryEditor.setStringValues("Software\\Wine\\Fonts\\Replacements", cjkReplacements);
+                // 标题栏/菜单/状态栏的字重也是独立注册的，不一起改的话标题仍会是豆腐块
+                setSystemFont(registryEditor, CJK_FONT_FAMILY);
                 FileUtils.writeString(cjkReplaceMarker, String.valueOf(System.currentTimeMillis()));
+            }
+
+            // ── ANSI 代码页 ──
+            // 字体解决"有字没字形"，代码页解决"字都认错了"（乱码）。
+            // 不显式设成 936，wine 会按 1252 解释 8 位字符串，中文文件名直接变乱码。
+            File cjkCodePageMarker = new File(userConfigDir, "cjkfont.codepage.added");
+            if (!cjkCodePageMarker.isFile()) {
+                registryEditor.setStringValue("Control Panel\\International", "Locale", "00000804");
+                registryEditor.setStringValue("Control Panel\\International", "sLanguage", "CHS");
+                registryEditor.setStringValue("Control Panel\\International", "sCountry", "中国");
+                FileUtils.writeString(cjkCodePageMarker, String.valueOf(System.currentTimeMillis()));
             }
         }
     }
@@ -375,6 +417,8 @@ public abstract class WineUtils {
         if (!fontsDir.isDirectory() && !fontsDir.mkdirs()) return false;
 
         File target = new File(fontsDir, CJK_FONT_FILE);
+        // 文件在就直接用；同时给上层一个"是否需要重新登记注册表"的信号由 marker 管，
+        // 这里只管把文件保证到位（被误删也能自愈）。
         if (target.isFile() && target.length() > 1024L*1024L) return true;
 
         for (String path : CJK_FONT_SOURCES) {

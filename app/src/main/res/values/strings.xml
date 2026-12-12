@@ -64,6 +64,7 @@
     <string name="processor_affinity_32_bit_apps">Processor Affinity (32-bit apps)</string>
     <string name="cursor_speed">Cursor Speed</string>
     <string name="relative_mouse_movement">Relative Mouse Movement</string>
+    <string name="always_show_cursor">Always Show Cursor (games that hide it)</string>
     <string name="toggle_switch">Toggle Switch</string>
     <string name="profile_exported_to">Profile exported to</string>
     <string name="unable_to_import_profile">Unable to import profile</string>

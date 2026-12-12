@@ -63,6 +63,7 @@
     <string name="processor_affinity_32_bit_apps">处理器亲和性（32 位应用）</string>
     <string name="cursor_speed">光标速度</string>
     <string name="relative_mouse_movement">相对鼠标移动</string>
+    <string name="always_show_cursor">始终显示鼠标指针（含游戏隐藏光标的场景）</string>
     <string name="toggle_switch">切换开关</string>
     <string name="profile_exported_to">配置已导出到</string>
     <string name="unable_to_import_profile">无法导入配置</string>

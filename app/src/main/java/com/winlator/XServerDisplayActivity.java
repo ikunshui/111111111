@@ -743,6 +743,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         xServerView = new XServerView(this, xServer);
         final GLRenderer renderer = xServerView.getRenderer();
         renderer.setCursorVisible(false);
+        // 游戏把系统光标藏起来后，原来就再也没有指针了；默认兜底画内置箭头。
+        renderer.setAlwaysShowCursor(preferences.getBoolean("always_show_cursor", true));
         renderer.setCursorColor(preferences.getInt("cursor_color", 0xffffff));
         renderer.setCursorScale(preferences.getFloat("cursor_scale", 1.0f));
         renderer.setForceWindowsFullscreen(shortcut != null && shortcut.getExtra("forceFullscreen", "0").equals("1"));
@@ -814,6 +816,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         final CheckBox cbShowTouchscreenControls = dialog.findViewById(R.id.CBShowTouchscreenControls);
         cbShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
 
+        final CheckBox cbAlwaysShowCursor = dialog.findViewById(R.id.CBAlwaysShowCursor);
+        cbAlwaysShowCursor.setChecked(preferences.getBoolean("always_show_cursor", true));
+
         dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
             int position = sProfile.getSelectedItemPosition();
             Intent intent = new Intent(this, MainActivity.class);
@@ -828,6 +833,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         });
 
         dialog.setOnConfirmCallback(() -> {
+            boolean alwaysShowCursor = cbAlwaysShowCursor.isChecked();
+            preferences.edit().putBoolean("always_show_cursor", alwaysShowCursor).apply();
+            xServerView.getRenderer().setAlwaysShowCursor(alwaysShowCursor);
             xServer.setRelativeMouseMovement(cbRelativeMouseMovement.isChecked());
             inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());
             int position = sProfile.getSelectedItemPosition();
