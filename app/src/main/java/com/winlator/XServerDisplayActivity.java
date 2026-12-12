@@ -67,6 +67,7 @@ import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
+import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.LaunchGuard;
 import com.winlator.deviceprofile.OptimizationPlan;
@@ -244,6 +245,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (intent.hasExtra("exec_path")) win32AppWorkarounds.applyStartupWorkarounds(FileUtils.getName(intent.getStringExtra("exec_path")));
             }
 
+            // 年代预设：古董档必须用 Zink（而不是 Gladio/默认 OpenGL）跑老游戏的 D3D8；
+            // Vulkan 驱动保持不变（Turnip 的显存上限等配置照旧生效）。
+            if (GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(container.getGameEra()))) {
+                graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, GameEraPreset.openGLDriver(GameEraPreset.CLASSIC));
+                DeviceProfileFileLogger.step("classic era: OpenGL driver forced to zink");
+            }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
@@ -1220,6 +1227,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public EnvVars getOverrideEnvVars() {
         if (overrideEnvVars == null) overrideEnvVars = new EnvVars();
         return overrideEnvVars;
+    }
+
+    /** 当前图形驱动（"vulkan,opengl" 形式），老游戏 workaround 会改 OpenGL 那一项。 */
+    public String getGraphicsDriver() {
+        if (graphicsDriver == null) return "";
+        return graphicsDriver[0] + (graphicsDriver.length > 1 ? "," + graphicsDriver[1] : "");
+    }
+
+    public void setGraphicsDriver(String graphicsDriver) {
+        if (graphicsDriver != null && !graphicsDriver.isEmpty()) this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
     }
 
     public String getDXWrapper() {

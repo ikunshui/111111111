@@ -183,7 +183,37 @@ public final class GameEraPreset {
      * 解法是限制显存上限（见 dxwrapperConfig / turnipConfig），跟环境变量无关。
      */
     public static Map<String, String> envVars(String era) {
-        return Collections.emptyMap();
+        Map<String, String> env = new LinkedHashMap<>();
+        if (normalize(era).equals(CLASSIC)) {
+            // 老游戏在 GL 多线程渲染下容易死锁：强制关掉 glthread。
+            env.put("mesa_glthread", "false");
+        }
+        return Collections.unmodifiableMap(env);
+    }
+
+    /**
+     * 需要从容器环境变量里删掉的键（"现代变量"）：只有古董档删。
+     * mesa_glthread 不在这里：它由 envVars() 直接改成 false，保留这个键更好排查。
+     */
+    public static String[] envVarsToRemove(String era) {
+        if (!normalize(era).equals(CLASSIC)) return new String[0];
+        return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
+    }
+
+    /**
+     * 预设不创建的 D3D8 转译：古董档关掉 D8VK，一律用 Wine 自带的原生 d3d8。
+     * null 表示"不改容器的 D8VK 开关"。
+     */
+    public static Boolean d8vk(String era) {
+        return normalize(era).equals(CLASSIC) ? Boolean.FALSE : null;
+    }
+
+    /**
+     * 强制使用的 OpenGL 驱动：古董档用 Zink（避免 Gladio 这条额外的 GL 路径）。
+     * 空串表示不动用户的 OpenGL 驱动。
+     */
+    public static String openGLDriver(String era) {
+        return normalize(era).equals(CLASSIC) ? "zink" : "";
     }
 
     /**
@@ -192,14 +222,14 @@ public final class GameEraPreset {
      * 环境变量全部交给设备规则表，预设只碰容器配置。
      */
     public static String[] controlledKeys() {
-        return new String[0];
+        return new String[]{"mesa_glthread"};
     }
 
     /** 给日志/预览用的一行摘要。 */
     public static String summary(String era) {
         switch (normalize(era)) {
             case CLASSIC:
-                return "古董游戏：显存 1GB、800x600、XP、可选锁 30 帧";
+                return "古董游戏：原生 D3D8、Zink、显存 1GB、800x600、XP";
             case RETRO:
                 return "怀旧游戏：分辨率/系统版本（其余不动）";
             case TENS:

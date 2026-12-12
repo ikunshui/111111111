@@ -145,11 +145,14 @@ public final class EraConfigText {
 
     // ---- 环境变量串（"K=V K=V"，按空白分隔） ----
 
-    /** 把预设的 env 强制写进去（同名键覆盖），已有的其它键原样保留。 */
+    /** 把预设的 env 强制写进去（同名键覆盖），删掉现代变量，其它键原样保留。 */
     public static String applyEnv(String rawEnv, String era) {
-        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era));
-        if (values.isEmpty()) return rawEnv == null ? "" : rawEnv;
+        String normalized = GameEraPreset.normalize(era);
+        Map<String, String> values = GameEraPreset.envVars(normalized);
+        String[] remove = GameEraPreset.envVarsToRemove(normalized);
+        if (values.isEmpty() && remove.length == 0) return rawEnv == null ? "" : rawEnv;
         Map<String, String> env = parseEnv(rawEnv);
+        for (String key : remove) env.remove(key);
         env.putAll(values);
         return joinEnv(env);
     }

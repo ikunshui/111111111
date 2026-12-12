@@ -25,6 +25,15 @@ public abstract class GraphicsDrivers {
         }
     }
 
+    /**
+     * 只替换 OpenGL 驱动，保留 Vulkan 驱动（以及 Vulkan 驱动自己的配置）。
+     * 老游戏强制 Zink 时用：Turnip 的 TU_OVERRIDE_HEAP_SIZE 等设置不能丢。
+     */
+    public static String replaceOpenGLDriver(String graphicsDriver, String openGLDriver) {
+        String[] identifiers = parseIdentifiers(graphicsDriver);
+        return identifiers[0] + "," + openGLDriver;
+    }
+
     public static boolean isVulkanDriver(String identifier) {
         return identifier != null && (identifier.equals(TURNIP) || identifier.equals(VORTEK));
     }

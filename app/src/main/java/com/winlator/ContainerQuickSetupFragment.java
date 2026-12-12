@@ -574,7 +574,9 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("drives", getDrives(view));
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
             // 再让设备规则补 env，两边看到的才是同一份结果。
-            ContainerProfileHelper.applyEra(data, selectedEra(), isLockFpsChecked());
+            String era = selectedEra();
+            ContainerProfileHelper.applyEra(data, era, isLockFpsChecked());
+            if (!era.isEmpty()) data.put("gameEra", era);
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);
             ContainerProfileHelper.apply(context, data, resolved);
@@ -582,6 +584,8 @@ public class ContainerQuickSetupFragment extends Fragment {
             preloaderDialog.show(R.string.creating_container);
             manager.createContainerAsync(data, (container) -> {
                 if (container != null) {
+                    // 年代预设关掉的 D8VK 开关存到容器 extra（容器 JSON 不认这个键）。
+                    if (data.has("d8vk")) container.putExtra("d8vk", data.optString("d8vk"));
                     // 简易页选了 Windows 版本就直接写进注册表，否则要等用户进高级页才生效。
                     applyWinVersion(container, winVersionIndex);
                 }

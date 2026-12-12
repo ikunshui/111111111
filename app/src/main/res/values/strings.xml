@@ -393,12 +393,12 @@
     <string name="era_entry_modern">Modern · DX12/Vulkan (2017+)</string>
     <string name="era_entry_custom">Custom</string>
     <string name="game_era_note_custom">Custom: no preset, everything follows the device rules and your own settings.</string>
-    <string name="game_era_note_classic">GTA Vice City / CS 1.6 / Red Alert 2. Old engines treat the reported video memory as real, so this caps it at 1 GB (DXVK dxgi.maxDeviceMemory + Turnip TU_OVERRIDE_HEAP_SIZE; your own value is never overwritten) and pins 800x600 on Windows XP. The DXVK version stays as you set it; the 30 fps cap is up to the checkbox below.</string>
+    <string name="game_era_note_classic">GTA Vice City / CS 1.6 / Red Alert 2. Keeps the fewest possible translation layers for D3D8: D8VK off (Wine builtin d3d8), OpenGL via Zink instead of Gladio, mesa_glthread off and ZINK_* vars removed. Video memory capped at 1 GB (DXVK + Turnip, your own value wins), 800x600 on Windows XP. The 30 fps cap is up to the checkbox below.</string>
     <string name="game_era_note_retro">GTA San Andreas / WoW 3.3.5. Forces 1024x768 and Windows XP, caps video memory at 1 GB so it is not reclaimed while loading; DXVK version untouched.</string>
     <string name="game_era_note_tens">GTA V / Skyrim / The Witcher 3. Forces 1280x720 and Windows 7; everything else (including DXVK version) keeps your own settings.</string>
     <string name="game_era_note_modern">Cyberpunk 2077 / Black Myth. Forces VKD3D, 1280x720 and Windows 10; cloud streaming is still the realistic option on phones.</string>
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>
-    <string name="game_era_tip">Tip: it starts on Custom. Picking Classic caps video memory at 1 GB (both DXVK and Turnip), pins 800x600 and Windows XP - old engines like RenderWare misreport memory and black-screen otherwise. Your own memory setting always wins. Switching back to Custom restores these.</string>
+    <string name="game_era_tip">Tip: it starts on Custom. Picking Classic turns D8VK off (Wine builtin d3d8), switches OpenGL to Zink, disables mesa_glthread, removes ZINK_* vars, caps video memory at 1 GB, and pins 800x600 on Windows XP - the exact combo that boots on real hardware. Switching back to Custom restores these.</string>
     <string name="game_era_tip_ok">Got it</string>
     <string name="d8vk_toggle">Translate D3D8 with D8VK (turn off to use Wine\'s built-in d3d8)</string>
     <string name="game_era_lock_fps">Cap at 30 fps (old games often tie physics to framerate)</string>

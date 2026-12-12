@@ -106,11 +106,11 @@ public final class ContainerProfileHelper {
             // Turnip 显存上限：用户没设过才写 1024（TU_OVERRIDE_HEAP_SIZE）。
             applyTurnipConfig(data, normalized);
 
-            // 预设当前不写任何 env（保留通道：将来若再加，走同一处 merge）。
-            if (!GameEraPreset.envVars(normalized).isEmpty()) {
-                data.put("envVars", EraConfigText.applyEnv(
-                    data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized));
-            }
+            // 环境变量：关掉 mesa_glthread，删掉 ZINK_* 这类现代变量；D8VK 开关也按预设落。
+            data.put("envVars", EraConfigText.applyEnv(
+                data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized));
+            Boolean d8vk = GameEraPreset.d8vk(normalized);
+            if (d8vk != null) data.put("d8vk", d8vk ? "1" : "0");
 
             // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
             // 只影响日志，不影响渲染；容器自己设过就不动。
@@ -154,10 +154,10 @@ public final class ContainerProfileHelper {
                 data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
             }
 
-            if (!GameEraPreset.envVars(previous).isEmpty()) {
-                data.put("envVars", EraConfigText.resetEnv(
-                    data.optString("envVars", Container.DEFAULT_ENV_VARS), previous));
-            }
+            data.put("envVars", EraConfigText.resetEnv(
+                data.optString("envVars", Container.DEFAULT_ENV_VARS), previous));
+            // 预设关掉的 D8VK 开关恢复成默认（开）。
+            if (GameEraPreset.d8vk(previous) != null) data.remove("d8vk");
 
             data.put("dxwrapperConfig",
                 EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));

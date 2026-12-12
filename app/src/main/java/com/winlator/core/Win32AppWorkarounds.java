@@ -3,6 +3,7 @@ package com.winlator.core;
 import com.winlator.XServerDisplayActivity;
 import com.winlator.container.Container;
 import com.winlator.container.DXWrappers;
+import com.winlator.container.GraphicsDrivers;
 import com.winlator.winhandler.OnPreExecListener;
 import com.winlator.winhandler.WinEnums;
 import com.winlator.winhandler.WinHandler;
@@ -16,6 +17,8 @@ public class Win32AppWorkarounds implements OnPreExecListener {
     private final short taskAffinityMask;
     private final short taskAffinityMaskWoW64;
     private final XServerDisplayActivity activity;
+    /** 当前容器：老游戏 workaround 要改它的 extra（例如关掉 D8VK）。 */
+    private final Container container;
     private SaveMemoryTask saveMemoryTask;
 
     private interface Workaround {}
@@ -44,6 +47,11 @@ public class Win32AppWorkarounds implements OnPreExecListener {
         String getValue();
     }
 
+    /** 强制 OpenGL 驱动（Vulkan 驱动保持不变）。 */
+    private interface OpenGLDriverWorkaround extends Workaround {
+        String getValue();
+    }
+
     private interface WinComponentsWorkaround extends Workaround {
         void setValue(KeyValueSet wincomponents);
     }
@@ -54,7 +62,7 @@ public class Win32AppWorkarounds implements OnPreExecListener {
 
     public Win32AppWorkarounds(XServerDisplayActivity activity) {
         this.activity = activity;
-        Container container = activity.getContainer();
+        this.container = activity.getContainer();
         taskAffinityMask = (short)ProcessHelper.getAffinityMask(container.getCPUList(true));
         taskAffinityMaskWoW64 = (short)ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
         activity.getWinHandler().setOnPreExecListener(this);
@@ -69,6 +77,10 @@ public class Win32AppWorkarounds implements OnPreExecListener {
         }
         else if (workaround instanceof DXWrapperWorkaround) {
             activity.setDXWrapper(((DXWrapperWorkaround)workaround).getValue());
+        }
+        else if (workaround instanceof OpenGLDriverWorkaround) {
+            activity.setGraphicsDriver(GraphicsDrivers.replaceOpenGLDriver(
+                activity.getGraphicsDriver(), ((OpenGLDriverWorkaround)workaround).getValue()));
         }
         else if (workaround instanceof WinComponentsWorkaround) {
             KeyValueSet wincomponents = new KeyValueSet(Container.DEFAULT_WINCOMPONENTS);
@@ -161,15 +173,27 @@ public class Win32AppWorkarounds implements OnPreExecListener {
                 return (WinComponentsWorkaround) (wincomponents) -> wincomponents.put("directshow", "1");
             case "discipl2.exe":
                 return (DXWrapperWorkaround) () -> DXWrappers.WINED3D;
-            // GTA 罪恶都市：开场动画走 MPEG，很多驱动上只有声音没画面（黑屏卡住）。
-            // 把 movies 里的视频改名，游戏找不到会直接跳过，不影响游戏本体。
+            // GTA 罪恶都市：D3D8 老游戏，套的转译层越少越稳。
+            // 1) 关掉 D8VK，D3D8 交给 Wine 自带的原生实现；
+            // 2) OpenGL 用 Zink，避免 Gladio 这条额外路径；
+            // 3) 关掉 mesa_glthread（老游戏多线程 GL 容易死锁），清掉 ZINK_* 现代变量；
+            // 4) 跳过开场 MPEG（很多驱动上只有声音没画面）。
             case "gta-vc.exe":
             case "gta_vc.exe":
             case "gtavc.exe":
-                return (PreExecWorkaround) (path) -> {
-                    skipIntroMovies(getExecutableDir(path));
-                    return false;
-                };
+                return new MultiWorkaround(
+                    (PreExecWorkaround) (path) -> {
+                        skipIntroMovies(getExecutableDir(path));
+                        return false;
+                    },
+                    (EnvVarsWorkaround) (envVars) -> {
+                        envVars.put("MESA_GLTHREAD", "false");
+                        envVars.remove("mesa_glthread");
+                        envVars.remove("ZINK_DESCRIPTORS");
+                        envVars.remove("ZINK_DEBUG");
+                        if (container != null) container.putExtra("d8vk", "0");
+                    },
+                    (OpenGLDriverWorkaround) () -> GraphicsDrivers.ZINK);
             case "cnc3.exe":
                 return (PreExecWorkaround) (path) -> {
                     File executableDir = getExecutableDir(path);

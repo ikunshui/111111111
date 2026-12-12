@@ -545,10 +545,23 @@ public final class DeviceProfileSelfTest {
             && "1".equals(resetMap.get("xxx")) && reset.endsWith("|vkd3d=1"));
         check("T78b reset on an unknown era changes nothing",
             "maxDeviceMemory=1024".equals(EraConfigText.resetPreset("maxDeviceMemory=1024", "")));
-        check("T79 presets write no env vars at all",
-            GameEraPreset.envVars(GameEraPreset.CLASSIC).isEmpty()
+        // 古董档的"纯净管线"策略
+        check("T80 classic disables glthread and D8VK, uses Zink",
+            "false".equals(GameEraPreset.envVars(GameEraPreset.CLASSIC).get("mesa_glthread"))
+            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.CLASSIC))
+            && "zink".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC))
             && GameEraPreset.envVars(GameEraPreset.RETRO).isEmpty()
-            && GameEraPreset.controlledKeys().length == 0);
+            && GameEraPreset.d8vk(GameEraPreset.RETRO) == null
+            && GameEraPreset.openGLDriver(GameEraPreset.RETRO).isEmpty());
+        String cleanedEnv = EraConfigText.applyEnv(
+            "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact mesa_glthread=true TU_DEBUG=noconform",
+            GameEraPreset.CLASSIC);
+        Map<String, String> cleanedMap = EraConfigText.parseEnv(cleanedEnv);
+        check("T80b modern zink vars removed, glthread forced off",
+            cleanedMap.get("ZINK_DESCRIPTORS") == null
+            && cleanedMap.get("ZINK_DEBUG") == null
+            && "false".equals(cleanedMap.get("mesa_glthread"))
+            && "noconform".equals(cleanedMap.get("TU_DEBUG")));
 
         // 显存"以用户为准"：空的补 1024，用户设过的必须原样保留
         String filled = EraConfigText.applyPreset("", GameEraPreset.CLASSIC, true);

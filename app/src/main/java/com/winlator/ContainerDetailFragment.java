@@ -304,9 +304,13 @@ public class ContainerDetailFragment extends Fragment {
                         if (gameEra.isEmpty()) {
                             // 从预设切回自定义：只把预设强制写过的参数清掉，env 一律不动。
                             ContainerProfileHelper.resetEra(eraData, previousEra);
+                            // 预设关掉的 D8VK 开关恢复默认（开）。
+                            container.putExtra("d8vk", null);
                         }
                         else {
                             ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate);
+                            // 预设关掉的 D8VK 必须真的落到容器上（checkbox 只在编辑时才写）。
+                            if (eraData.has("d8vk")) container.putExtra("d8vk", eraData.optString("d8vk"));
                             OptimizationPlan eraPlan = planForNewContainer(context, eraData);
                             String eraEnv = eraData.optString("envVars", envVars);
                             envVars = eraUserSelected
@@ -372,7 +376,11 @@ public class ContainerDetailFragment extends Fragment {
                     }
 
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
-                    if (!gameEra.isEmpty()) ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view));
+                    if (!gameEra.isEmpty()) {
+                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view));
+                        // 引擎启动时要按年代选 OpenGL 驱动（古董→Zink），必须落盘。
+                        data.put("gameEra", gameEra);
+                    }
                     createContainerWithDeviceProfile(data);
                 }
             }
