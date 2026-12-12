@@ -178,6 +178,8 @@ public class DRI3Extension extends Extension {
     @Override
     public void handleRequest(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
         int opcode = client.getRequestData();
+        // DRI3 走 fd 传递（SCM_RIGHTS），wine 首帧出图常用这条路；崩在 native 时这行是线索。
+        com.winlator.deviceprofile.DeviceProfileFileLogger.shmRequest(opcode, "DRI3 begin");
         switch (opcode) {
             case ClientOpcodes.QUERY_VERSION :
                 queryVersion(client, inputStream, outputStream);

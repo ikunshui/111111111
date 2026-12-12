@@ -1,7 +1,6 @@
 package com.winlator;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -890,8 +889,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 DeviceProfileFileLogger.info(DeviceProfileFileLogger.SESSION, "game launch scope=" + scope + " stage=" + stage);
                 final LaunchGuard.Diagnosis diagnosis = DeviceProfileService.beginRun(this, scope, rulesetVersion);
                 if (diagnosis.shouldPrompt()) {
-                    // 本方法在线程池里跑，弹窗必须切回 UI 线程；Diagnosis 按 scope 缓存，一次启动只会弹一次。
-                    runOnUiThread(() -> showCrashDialog(diagnosis));
+                    // 用户要求：进容器不打任何弹窗。闪退只记账写日志，不再打扰。
+                    DeviceProfileFileLogger.warn(DeviceProfileFileLogger.STATE,
+                        "crash detected (no dialog by user request): " + diagnosis.describe());
                 }
             }
 
@@ -905,7 +905,14 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             for (Action action : plan.actions()) {
                 if (action.isWarning()) warnings.add(action.value());
             }
-            if (!warnings.isEmpty()) runOnUiThread(() -> showCompatibilityWarning(warnings));
+            if (!warnings.isEmpty()) {
+                // 同上：兼容性提示只进日志，不在启动时弹窗。
+                for (String warning : warnings) {
+                    DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+                        "compatibility warning (no dialog by user request): "
+                            + warning.replace("\n", " / "));
+                }
+            }
             for (String skipped : plan.skipped()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run skipped: "+skipped);
             }
@@ -916,66 +923,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         catch (Exception e) {
             Log.w("DeviceProfile", "["+stage+"] dry-run gate failed, continuing original flow", e);
         }
-    }
-
-    /**
-     * 闪退提示。只告知、不修改任何参数：自动降级已废弃，怎么调交给用户自己决定。
-     *
-     * 判定为"上次 RUNNING 没走到 EXITED"就弹一次；LaunchGuard 在 beginRun 时已经把
-     * 旧的 RUNNING 覆盖成新的启动记录，同一个崩溃不会反复弹。
-     */
-    private void showCrashDialog(LaunchGuard.Diagnosis diagnosis) {
-        if (isFinishing() || isDestroyed()) return;
-        new AlertDialog.Builder(this)
-            .setTitle("检测到上次运行疑似闪退")
-            .setMessage("检测到上次运行疑似闪退。若遇到卡顿，可前往“设备适配”页面手动调整优化选项后再试。")
-            .setPositiveButton("前往设置", (dialog, which) -> openDeviceProfilePage())
-            .setNegativeButton("知道了", null)
-            .show();
-        DeviceProfileFileLogger.warn(DeviceProfileFileLogger.STATE,
-            "crash dialog shown: " + diagnosis.describe());
-    }
-
-    /**
-     * 跳到主界面的设备适配页。
-     *
-     * 游戏在独立的 singleTask 里跑，这里用 CLEAR_TOP|SINGLE_TOP 复用已有 MainActivity；
-     * 它已被回收时会新建实例并在 onCreate 里读同一个 extra。
-     */
-    private void openDeviceProfilePage() {
-        try {
-            Intent intent = new Intent(this, MainActivity.class);
-            intent.putExtra("selected_menu_item_id", R.id.menu_item_device_profile);
-            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                | Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        }
-        catch (Exception e) {
-            Log.w("DeviceProfile", "cannot open device profile page", e);
-            DeviceProfileFileLogger.error(DeviceProfileFileLogger.UI,
-                "cannot open device profile page from crash dialog", e);
-        }
-    }
-
-    /** 每次启动只弹一次兼容性警告：logDeviceOptimizationPlan 会按 stage 跑好几次。 */
-    private boolean compatWarningShown;
-
-    private void showCompatibilityWarning(java.util.List<String> warnings) {
-        if (compatWarningShown || isFinishing() || isDestroyed()) return;
-        compatWarningShown = true;
-
-        StringBuilder message = new StringBuilder();
-        for (String warning : warnings) {
-            if (message.length() > 0) message.append("\n\n");
-            message.append(warning);
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("设备兼容性警告")
-            .setMessage(message.toString())
-            .setPositiveButton("知道了", null)
-            .show();
-        DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
-            "compatibility warning shown: " + message.toString().replace("\n", " / "));
     }
 
     /** 闪退检测作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */

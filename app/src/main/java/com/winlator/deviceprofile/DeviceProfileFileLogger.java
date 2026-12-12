@@ -181,6 +181,18 @@ public final class DeviceProfileFileLogger {
         write(SESSION, "INFO", "guest| " + text);
     }
 
+    /** MIT-SHM 请求追踪：桌面第一次出图就走这条路，原生 mmap 崩就崩在这附近。 */
+    private static final int SHM_REQUEST_LIMIT = 40;
+    private static int shmRequestCount;
+
+    public static void shmRequest(int opcode, String extra) {
+        synchronized (LOCK) {
+            if (shmRequestCount >= SHM_REQUEST_LIMIT) return;
+            shmRequestCount++;
+        }
+        write(SESSION, "INFO", "shm| opcode=" + opcode + (extra == null ? "" : " " + extra));
+    }
+
     /** X 请求追踪：wine 启动期会连发几十条请求，进程被原生代码带走时只看得到最后一条。 */
     private static final int X_REQUEST_LIMIT = 80;
     private static int xRequestCount;
