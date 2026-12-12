@@ -17,6 +17,7 @@ public class SysVSHMRequestHandler implements RequestHandler {
 
         if (inputStream.available() < 5) return false;
         byte requestCode = inputStream.readByte();
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("sysvshm request code=" + requestCode);
 
         switch (requestCode) {
             case RequestCodes.SHMGET: {

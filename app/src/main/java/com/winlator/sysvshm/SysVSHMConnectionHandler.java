@@ -13,6 +13,7 @@ public class SysVSHMConnectionHandler implements ConnectionHandler {
     @Override
     public void handleNewConnection(ConnectedClient client) {
         client.setTag(sysVSharedMemory);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("sysvshm client connected fd=" + client.fd);
     }
 
     @Override

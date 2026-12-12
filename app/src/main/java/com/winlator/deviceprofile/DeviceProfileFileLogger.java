@@ -181,6 +181,18 @@ public final class DeviceProfileFileLogger {
         write(SESSION, "INFO", "guest| " + text);
     }
 
+    /** X 连接回调追踪：readMoreData / handleRequest 都走 native 指针，崩在这里日志会突然停。 */
+    private static final int XCONN_LIMIT = 60;
+    private static int xconnCount;
+
+    public static void xconn(String text) {
+        synchronized (LOCK) {
+            if (xconnCount >= XCONN_LIMIT) return;
+            xconnCount++;
+        }
+        write(SESSION, "INFO", "xconn| " + text);
+    }
+
     /** MIT-SHM 请求追踪：桌面第一次出图就走这条路，原生 mmap 崩就崩在这附近。 */
     private static final int SHM_REQUEST_LIMIT = 40;
     private static int shmRequestCount;

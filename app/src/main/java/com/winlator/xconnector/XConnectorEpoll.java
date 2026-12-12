@@ -74,9 +74,23 @@ public class XConnectorEpoll {
 
         try {
             if (inputStream != null) {
-                if (inputStream.readMoreData(canReceiveAncillaryMessages) > 0) {
+                // 逐段留痕：崩在 native 时，日志会停在"读到了但没处理完"或"处理到一半"。
+                int bytes = inputStream.readMoreData(canReceiveAncillaryMessages);
+                com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
+                    "read=" + bytes + " fd=" + client.fd);
+                if (bytes > 0) {
                     int activePosition = 0;
-                    while (requestHandler.handleRequest(client)) activePosition = inputStream.getActivePosition();
+                    int handled = 0;
+                    while (requestHandler.handleRequest(client)) {
+                        handled++;
+                        activePosition = inputStream.getActivePosition();
+                        if (handled <= 8) {
+                            com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
+                                "request#" + handled + " done fd=" + client.fd);
+                        }
+                    }
+                    com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
+                        "drained handled=" + handled + " fd=" + client.fd);
                     inputStream.setActivePosition(activePosition);
                 }
                 else killConnection(client);

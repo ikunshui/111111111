@@ -34,6 +34,9 @@ public class XClientRequestHandler implements RequestHandler {
         XInputStream inputStream = client.getInputStream();
         XOutputStream outputStream = client.getOutputStream();
 
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
+            "handleRequest auth=" + !xClient.isAuthenticated()
+                + " avail=" + inputStream.available() + " fd=" + client.fd);
         if (xClient.isAuthenticated()) {
             return handleNormalRequest(xClient, inputStream, outputStream);
         }
@@ -131,9 +134,12 @@ public class XClientRequestHandler implements RequestHandler {
         if (nameLength > 0) inputStream.readString8(nameLength);
         if (dataLength > 0) inputStream.readString8(dataLength);
 
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xconn(
+            "auth setup read: x11=" + majorVersion + " nameLen=" + nameLength + " dataLen=" + dataLength);
         try (XLock lock = client.xServer.lock(XServer.Lockable.WINDOW_MANAGER)) {
             sendServerInformation(client, outputStream);
         }
+        com.winlator.deviceprofile.DeviceProfileFileLogger.xconn("auth server info sent");
 
         client.setAuthenticated(true);
         return true;
