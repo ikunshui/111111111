@@ -102,7 +102,8 @@ public final class DeviceProfileService {
                     +" version="+parsed.rulesetVersion()+" rules="+parsed.rules().size());
                 return ruleSet;
             }
-            catch (Exception e) {
+            catch (Throwable e) {
+                // Error（缺类/静态初始化失败）以前会直接穿过去把进程带走，这里一并记下。
                 Log.e(TAG, "rule set load failed: " + RULES_ASSET, e);
                 DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "rule set load failed: " + RULES_ASSET, e);
                 ruleSetUnavailable = true;
@@ -169,7 +170,7 @@ public final class DeviceProfileService {
                     if (adrenoModelId > 0) facts.put(DeviceFingerprint.ADRENO_MODEL, String.valueOf(adrenoModelId));
                 }
             }
-            catch (Exception e) {
+            catch (Throwable e) {
                 Log.e(TAG, "fingerprint collection partially failed, keeping collected fields", e);
                 DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "fingerprint collection partially failed", e);
             }
@@ -214,8 +215,11 @@ public final class DeviceProfileService {
         if (runtimeFacts != null) merged.putAll(runtimeFacts);
 
         Confidence available = fp.isComplete() ? Confidence.HIGH : Confidence.LOW;
+        DeviceProfileFileLogger.info(channelFor(tag), "resolve["+tag+"] enter ruleset="+set.rulesetVersion()
+            +" facts="+merged.size()+" confidence="+available);
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
+            DeviceProfileFileLogger.info(channelFor(tag), "resolve["+tag+"] matcher done actions="+plan.actions().size());
             Action affinity = buildAffinityAction(fp, bigCoreOnly(context));
             if (affinity != null) {
                 plan.addAction(affinity);
@@ -224,7 +228,8 @@ public final class DeviceProfileService {
             logMatch(tag, plan, merged, available);
             return plan;
         }
-        catch (Exception e) {
+        catch (Throwable e) {
+            // 同上：Error 也要落盘，否则崩溃现场只剩一行指纹信息。
             Log.e(TAG, "resolve["+tag+"] failed, returning empty plan", e);
             DeviceProfileFileLogger.error(channelFor(tag), "resolve["+tag+"] failed, returning empty plan", e);
             return empty;

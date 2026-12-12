@@ -68,7 +68,7 @@ public final class DeviceAdaptIntro {
                     new org.json.JSONObject());
                 body = describe(fingerprint, plan);
             }
-            catch (Exception e) {
+            catch (Throwable e) {
                 body = "无法读取设备信息，稍后可在「设备适配」页重试。";
             }
 

@@ -19,7 +19,11 @@ public class WinlatorApplication extends Application {
             DeviceProfileFileLogger.init(this);
             DeviceProfileFileLogger.installCrashHandler();
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.GENERAL, "app onCreate pid="
-                + android.os.Process.myPid());
+                + android.os.Process.myPid()
+                + " api=" + android.os.Build.VERSION.SDK_INT
+                + " model=" + android.os.Build.MODEL
+                + " device=" + android.os.Build.DEVICE
+                + " abi=" + (android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "?"));
         }
         catch (Throwable ignored) {
             // 日志本身失败绝不能影响启动

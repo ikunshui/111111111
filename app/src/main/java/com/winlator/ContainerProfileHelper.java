@@ -245,11 +245,22 @@ public final class ContainerProfileHelper {
 
     /** 解析失败返回 null，由调用方降级为"用原有默认值创建"。 */
     public static OptimizationPlan planFor(Context context, JSONObject data) {
+        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: enter");
         try {
-            return DeviceProfileService.resolve(context, runtimeFacts(data), "new-container");
+            Map<String, String> facts = runtimeFacts(data);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: runtime facts " + facts);
+            OptimizationPlan plan = DeviceProfileService.resolve(context, facts, "new-container");
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "planFor: done actions="
+                + (plan == null ? "null" : String.valueOf(plan.actions().size())));
+            return plan;
         }
-        catch (Exception e) {
+        catch (Throwable e) {
+            // Throwable 而不是 Exception：静态初始化失败（ExceptionInInitializerError）、
+            // 缺类（NoClassDefFoundError）这类 Error 以前会直接穿过这里把进程带走，
+            // 日志里连一行都不留，只能靠猜。
             Log.w(TAG, "resolve failed, creating container with original defaults", e);
+            DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH,
+                "planFor failed, using original container defaults", e);
             return null;
         }
     }

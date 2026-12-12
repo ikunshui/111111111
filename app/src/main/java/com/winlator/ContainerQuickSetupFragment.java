@@ -43,6 +43,7 @@ import com.winlator.core.PreloaderDialog;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
@@ -567,22 +568,32 @@ public class ContainerQuickSetupFragment extends Fragment {
         final int winVersionIndex = sWinVersion.getSelectedItemPosition();
 
         try {
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: begin name=" + name);
             JSONObject data = buildData(name, bigCore);
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
             data.put("drives", getDrives(view));
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "create: data built driver=" + data.optString("graphicsDriver"));
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
             // 再让设备规则补 env，两边看到的才是同一份结果。
             String era = selectedEra();
             ContainerProfileHelper.applyEra(data, era, isLockFpsChecked());
             if (!era.isEmpty()) data.put("gameEra", era);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: era applied era=" + era);
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: plan resolved");
             ContainerProfileHelper.apply(context, data, resolved);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "create: plan applied driver=" + data.optString("graphicsDriver"));
 
             preloaderDialog.show(R.string.creating_container);
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: manager call");
             manager.createContainerAsync(data, (container) -> {
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "create: manager callback container=" + (container != null));
                 if (container != null) {
                     // 年代预设关掉的 D8VK 开关存到容器 extra（容器 JSON 不认这个键）。
                     if (data.has("d8vk")) container.putExtra("d8vk", data.optString("d8vk"));
@@ -593,10 +604,12 @@ public class ContainerQuickSetupFragment extends Fragment {
                 if (getActivity() != null) getActivity().onBackPressed();
             });
         }
-        catch (Exception e) {
+        catch (Throwable e) {
             preloaderDialog.close();
             Log.w(TAG, "create container failed", e);
-            Toast.makeText(context, "创建失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+            DeviceProfileFileLogger.error(DeviceProfileFileLogger.LAUNCH, "create: failed", e);
+            String detail = e.getMessage() == null ? e.toString() : e.getMessage();
+            Toast.makeText(context, "创建失败：" + detail, Toast.LENGTH_LONG).show();
         }
     }
 
