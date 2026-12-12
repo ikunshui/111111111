@@ -186,7 +186,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             ContainerManager containerManager = new ContainerManager(this);
             container = containerManager.getContainerById(getIntent().getIntExtra("container_id", 0));
             com.winlator.deviceprofile.DeviceProfileFileLogger.step("container loaded: "
-                + (container == null ? "null" : ("id=" + container.getId() + " era=" + container.getGameEra()
+                + (container == null ? "null" : ("id=" + container.id + " era=" + container.getGameEra()
                 + " dxwrapper=" + container.getDXWrapper() + " res=" + container.getScreenSize())));
             containerManager.activateContainer(container);
 
