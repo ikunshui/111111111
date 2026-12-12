@@ -45,12 +45,25 @@ public class XConnectorEpoll {
 
     @Keep
     private void handleConnectionShutdown(Object tag) {
+        if (!(tag instanceof ConnectedClient)) return;
         ConnectedClient client = (ConnectedClient)tag;
-        connectionHandler.handleConnectionShutdown(client);
-        client.destroy();
-
-        synchronized (connectedClients) {
-            connectedClients.remove(client);
+        try {
+            connectionHandler.handleConnectionShutdown(client);
+        }
+        catch (Throwable t) {
+            // 同上：异常留在 JNI 边界上会被 ART 直接 abort 掉整个进程。
+            report("handleConnectionShutdown fd=" + client.fd, t);
+        }
+        finally {
+            try {
+                client.destroy();
+            }
+            catch (Throwable t) {
+                report("client.destroy fd=" + client.fd, t);
+            }
+            synchronized (connectedClients) {
+                connectedClients.remove(client);
+            }
         }
     }
 
