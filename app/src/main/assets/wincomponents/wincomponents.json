@@ -31,6 +31,10 @@
         "dlnames": ["msvcp100", "msvcr100", "vcomp100", "atl100"],
         "restoreBuiltinDlls": true
     },
+    "vcrun2015" : {
+        "dlnames": ["concrt140", "msvcp120", "msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_atomic_wait", "msvcp140_codecvt_ids", "msvcr120", "ucrtbase", "vcruntime140", "vcruntime140_1"],
+        "restoreBuiltinDlls": true
+    },
     "wmdecoder" : {
         "dlnames": ["wmvcore", "wmasf", "wmadmod", "wmvdecod"],
         "restoreBuiltinDlls": true

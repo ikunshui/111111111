@@ -199,13 +199,16 @@ public abstract class WineUtils {
     public static void overrideWinComponentDlls(Context context, Container container, String wincomponents) {
         final String dllOverridesKey = "Software\\Wine\\DllOverrides";
         File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
-        Iterator<String[]> oldWinComponentsIter = new KeyValueSet(container.getExtra("wincomponents", Container.FALLBACK_WINCOMPONENTS)).iterator();
+        // 按名字比对旧值：组件表会增删调整顺序（63 起加了 vcrun2015），按下标比对会错位。
+        KeyValueSet oldWinComponents = new KeyValueSet(container.getExtra("wincomponents", Container.FALLBACK_WINCOMPONENTS));
+        java.util.Map<String, String> oldWinComponentValues = new java.util.LinkedHashMap<>();
+        for (String[] oldWinComponent : oldWinComponents) oldWinComponentValues.put(oldWinComponent[0], oldWinComponent[1]);
 
         try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
             JSONObject wincomponentsJSONObject = new JSONObject(FileUtils.readString(context, "wincomponents/wincomponents.json"));
 
             for (String[] wincomponent : new KeyValueSet(wincomponents)) {
-                if (wincomponent[1].equals(oldWinComponentsIter.next()[1])) continue;
+                if (wincomponent[1].equals(oldWinComponentValues.get(wincomponent[0]))) continue;
                 String identifier = wincomponent[0];
                 boolean useNative = wincomponent[1].equals("1");
 

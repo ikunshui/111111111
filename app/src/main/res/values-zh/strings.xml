@@ -101,6 +101,7 @@
     <string name="directx">DirectX</string>
     <string name="vcrun2005">Visual C++ 2005</string>
     <string name="vcrun2010">Visual C++ 2010</string>
+    <string name="vcrun2015">Visual C++ 2013 / 2015-2022</string>
     <string name="wmdecoder">Windows Media 解码器</string>
     <string name="settings">设置</string>
     <string name="exec_arguments">启动参数</string>
