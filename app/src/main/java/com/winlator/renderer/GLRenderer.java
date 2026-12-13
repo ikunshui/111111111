@@ -121,12 +121,12 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
     private int drawFrameLogCount;
     private boolean drawFrameLogOpen;
 
-    @Override
     /** 传入 null 可关闭回调。回调在 GL 线程上执行，只做计数，别做重活。 */
     public void setOnFrameRendered(Runnable callback) {
         this.onFrameRendered = callback;
     }
 
+    @Override
     public void onDrawFrame(GL10 gl) {
         if (drawFrameLogCount < 5) {
             drawFrameLogCount++;
