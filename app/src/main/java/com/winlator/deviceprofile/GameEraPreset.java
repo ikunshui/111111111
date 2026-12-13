@@ -152,8 +152,8 @@ public final class GameEraPreset {
             case TWO_D:
                 return "winxp";
             case TWO_D_MODERN:
-                // Ren'Py / SDL2 这一代引擎最低就要 Win7，XP 上直接起不来或没声音。
-                return "win7";
+                // Ren'Py 7/8 这一代在 Win7 上够用，但用户实测过 Win10 更稳（中文字体渲染/SDL2 音频都更少毛病）。
+                return "win10";
             case TENS:
                 return "win7";
             case MODERN:
@@ -174,8 +174,9 @@ public final class GameEraPreset {
             case TWO_D:
                 return "1024x768";
             case TWO_D_MODERN:
-                // 这一代 galgame 原生基本是 1280x720，给 1024x768 会被拉伸成糊字。
-                return "1280x720";
+                // 这一代 galgame 原生基本 16:9（720p 起步）。给 1080p 让 Ren'Py 自己重排 UI，
+                // 中文小字在高分屏上才不糊；2D 场景渲染成本极低，多出来的像素不心疼。
+                return "1920x1080";
             case TENS:
             case MODERN:
             default:
@@ -492,7 +493,7 @@ public final class GameEraPreset {
             case TWO_D:
                 return "2D 老游戏：WineD3D + cnc-ddraw、显存 1GB、1024x768、XP（" + drivers + "）";
             case TWO_D_MODERN:
-                return "2D 新游戏（Ren'Py）：WineD3D、Ren'Py 优化、1280x720、Win7（" + drivers + "）";
+                return "2D 新游戏（Ren'Py）：WineD3D、Ren'Py 优化、1920x1080、Win10（" + drivers + "）";
             case TENS:
                 return "十年前：DX10/11、1280x720、Win7（" + drivers + "）";
             case MODERN:

@@ -534,9 +534,9 @@ public final class DeviceProfileSelfTest {
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D))
             && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D)));
         // 新 2D（Ren'Py / 心跳文学部）：Win7 + 720p，且不挂 cnc-ddraw、不压显存
-        check("T76f modern 2D needs Win7 at 1280x720",
-            "win7".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D_MODERN))
-            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D_MODERN)));
+        check("T76f modern 2D runs Win10 at 1920x1080",
+            "win10".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D_MODERN))
+            && "1920x1080".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D_MODERN)));
         check("T76g modern 2D: no cnc-ddraw, no video memory cap",
             "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
