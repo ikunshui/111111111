@@ -483,14 +483,14 @@ public final class DeviceProfileSelfTest {
             "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("maxDeviceMemory"))
             && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).size() == 1);
-        check("T75b retro and 2D cap video memory, tens/modern write nothing",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
+        check("T75b 2D caps video memory, retro/tens/modern write nothing",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).isEmpty()
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).isEmpty()
             && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75c classic/retro/2D cap Turnip heap too, tens/modern do not",
+        check("T75c classic/2D cap Turnip heap too, retro/tens/modern do not",
             "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && GameEraPreset.turnipConfig(GameEraPreset.RETRO).isEmpty()
             && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
             && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty()
             && GameEraPreset.turnipConfig(GameEraPreset.MODERN).isEmpty());

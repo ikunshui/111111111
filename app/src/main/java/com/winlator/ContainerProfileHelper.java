@@ -209,7 +209,8 @@ public final class ContainerProfileHelper {
     }
 
     private static void applyTurnipConfig(JSONObject data, String era) throws JSONException {
-        if (GameEraPreset.turnipConfig(era).isEmpty()) return;
+        // 注意：这里不能因为"这一档不压显存"就提前 return，
+        // 否则老预设留下的 1024 会一直赖在 Turnip 配置里（圣安地列斯全黑那次就是它）。
         if (!isTurnip(data)) return;
         data.put("graphicsDriverConfig",
             EraConfigText.applyTurnipPreset(data.optString("graphicsDriverConfig", ""), era));

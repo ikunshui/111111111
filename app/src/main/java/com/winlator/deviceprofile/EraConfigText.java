@@ -78,6 +78,12 @@ public final class EraConfigText {
             && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
         }
+        // 这一档本来就不该压显存（怀旧/十年前/现代），但容器里还留着老预设写进去的 1024：
+        // 必须撤掉，否则重选一次预设也救不回来（2026-12-13 圣安地列斯全黑就是这条残留导致的）。
+        if (!GameEraPreset.wantsVideoMemoryCap(normalized)
+            && GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+            remove.add("maxDeviceMemory");
+        }
         return mergeFirstSegment(raw, values, remove.toArray(new String[0]));
     }
 
@@ -127,8 +133,15 @@ public final class EraConfigText {
      * Turnip 侧显存上限（TU_OVERRIDE_HEAP_SIZE）：用户没设过才写 1024，设过就保留。
      */
     public static String applyTurnipPreset(String raw, String era) {
+        String normalized = GameEraPreset.normalize(era);
         Map<String, String> current = firstSegment(raw);
-        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(GameEraPreset.normalize(era)), current);
+        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(normalized), current);
+        // 这一档不压显存时，顺手把老预设留下的 1024 撤掉（只撤我们自己写的那个值）。
+        if (!GameEraPreset.wantsVideoMemoryCap(normalized)
+            && GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+            return mergeFirstSegment(raw, new LinkedHashMap<String, String>(),
+                new String[]{"maxDeviceMemory"});
+        }
         if (values.isEmpty()) return raw == null ? "" : raw;
         return mergeFirstSegment(raw, values, new String[0]);
     }

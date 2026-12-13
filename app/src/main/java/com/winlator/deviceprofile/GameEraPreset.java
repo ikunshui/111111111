@@ -66,13 +66,15 @@ public final class GameEraPreset {
     /**
      * 这一档是否要按 1GB 压显存。
      *
-     * 古董、怀旧、2D 三档都压：这些年代的游戏（RenderWare / 早期 2D 引擎 / Ren'Py）
-     * 都会按驱动报告的显存值来决定纹理与表面大小，手机上不压就会出现"爆显存 → 越界"。
-     * 十年前、现代两档不压：它们能自己处理大显存，压了反而会缺纹理。
+     * 只有古董（D3D8 / RenderWare 早期，GTA VC 那类）和 2D 两档压 1GB。
+     *
+     * 怀旧档（D3D9，如圣安地列斯）**不能压**：2026-12-13 实机给 2005 预设加上 1GB 之后，
+     * 圣安地列斯从 R 星标到序章全黑、只有声音——D3D9 走 DXVK 时把显存上限报小，
+     * 交换链/后缓冲分配不出来，画面就是一片黑。这一档恢复成"不碰显存"。
      */
     public static boolean wantsVideoMemoryCap(String era) {
         String normalized = normalize(era);
-        return CLASSIC.equals(normalized) || RETRO.equals(normalized) || TWO_D.equals(normalized);
+        return CLASSIC.equals(normalized) || TWO_D.equals(normalized);
     }
 
     /*
@@ -277,7 +279,7 @@ public final class GameEraPreset {
             case CLASSIC:
                 return "古董游戏：原生 D3D8、Zink、显存 1GB、800x600、XP";
             case RETRO:
-                return "怀旧游戏：显存 1GB、1024x768、XP";
+                return "怀旧游戏：分辨率/系统版本（不碰显存、不换包装器）";
             case TWO_D:
                 return "2D / 文字 / galgame：WineD3D、关 D8VK、Ren'Py 优化、显存 1GB、1024x768、XP";
             case TENS:
