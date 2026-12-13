@@ -122,6 +122,20 @@ public final class ContainerProfileHelper {
             // 现代档必须 VKD3D（DXVK 不实现 D3D12）；其它年代不动用户选的包装器。
             if (!dxwrapper.isEmpty()) data.put("dxwrapper", dxwrapper);
 
+            // OpenGL 驱动：这几档各自只有一条能出图的组合（古董→Zink / 怀旧→VirGL / 2D→Gladio）。
+            // 一定要在这里落盘：光靠启动时兜底不够——容器的默认 OpenGL 是 Gladio，
+            // 启动逻辑只在"还是 Zink"时才改，结果预设选的和实跑的永远对不上（2026-12-13 实机踩到）。
+            String eraOpenGL = GameEraPreset.openGLDriver(normalized);
+            if (!eraOpenGL.isEmpty()) {
+                String currentDriver = data.optString("graphicsDriver", "");
+                if (currentDriver.isEmpty()) {
+                    currentDriver = com.winlator.container.GraphicsDrivers.DEFAULT_VULKAN_DRIVER
+                        + "," + com.winlator.container.GraphicsDrivers.DEFAULT_OPENGL_DRIVER;
+                }
+                data.put("graphicsDriver",
+                    com.winlator.container.GraphicsDrivers.replaceOpenGLDriver(currentDriver, eraOpenGL));
+            }
+
             // 预设为主：该档拥有的键直接覆盖，历史遗留的 DXVK 2.3.1 也在这里摘掉。
             data.put("dxwrapperConfig",
                 EraConfigText.applyPreset(data.optString("dxwrapperConfig", ""), normalized, lockFrameRate));

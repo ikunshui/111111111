@@ -627,6 +627,9 @@ public class ContainerQuickSetupFragment extends Fragment {
             if (!era.isEmpty()) data.put("gameEra", era);
             // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
             driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));
+            // 年代预设可能换 OpenGL 驱动（怀旧→VirGL），下拉框也得跟着变，界面和落盘才一致。
+            String eraDriver = data.optString("graphicsDriver", "");
+            if (!eraDriver.isEmpty()) driverPicker.setGraphicsDriver(eraDriver);
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: era applied era=" + era);
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);

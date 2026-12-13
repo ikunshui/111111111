@@ -327,14 +327,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         xServer.windowManager.addOnWindowModificationListener(new WindowManager.OnWindowModificationListener() {
             @Override
             public void onUpdateWindowContent(Window window) {
-                // 帧率不再靠窗口内容更新统计（见 setupUI 里的 setOnFrameRendered）。
-                // 这里只做"画面到底有没有来、来了是不是全黑"的低频采样，帮助定位黑屏有声。
-                com.winlator.xserver.WindowTrace.onContent(window);
+                // 帧率不再靠窗口内容更新统计（见 setupUI 里的 setOnFrameRendered），这里什么都不做。
             }
 
             @Override
             public void onMapWindow(Window window) {
-                com.winlator.xserver.WindowTrace.onMap(window);
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
                     // 第一个可见窗口 = 容器真的起来了，这是"闪退"和"只是慢"的分界点。
                     DeviceProfileFileLogger.step("first window mapped: class=" + window.getClassName());

@@ -379,6 +379,10 @@ public class ContainerDetailFragment extends Fragment {
                         // 预设写进去的显存上限必须同步到驱动配置控件上：
                         // 否则用户点开 Turnip 配置还看到旧的 0，会以为预设没生效。
                         graphicsDriverPicker.setGraphicsDriverConfig(graphicsDriverConfig);
+                        // 年代预设会指定 OpenGL 驱动（怀旧→VirGL 等），下拉框也得跟着变，
+                        // 否则界面写着 Gladio、实际存的是 VirGL，用户又会以为预设没生效。
+                        String eraDriver = eraData.optString("graphicsDriver", "");
+                        if (!eraDriver.isEmpty()) graphicsDriverPicker.setGraphicsDriver(eraDriver);
                         // 系统版本只活在容器的 .wine/system.reg，不在 container.json 里：
                         // 这里必须按预设把注册表改掉，否则选了古董档还是 Win10。
                         applyWinVersionIdentifier(container, eraData.optString("winVersion", ""));
