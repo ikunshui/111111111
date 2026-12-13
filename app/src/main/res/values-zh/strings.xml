@@ -265,13 +265,19 @@
     <string name="device_profile_sync_containers">把大核设置同步到现有容器</string>
     <string name="device_profile_sync_done">已同步 %1$d 个容器</string>
     <string name="device_profile_diagnostic_log">写入诊断日志</string>
-    <string name="device_profile_diagnostic_log_hint">记录适配与闪退检测日志。有存储权限时写到 Download/winlatorikunshui，没有权限时写进 App 私有目录（用下面的导出按钮取）。</string>
-    <string name="device_profile_export_logs">导出日志到 Download</string>
+    <string name="device_profile_diagnostic_log_hint">记录适配与闪退检测日志。有存储权限时写到 Documents/winlatorikunshui，和你的下载文件分开放，不会混在一起；写不进去时日志暂存在本页，可用下面的按钮直接查看。</string>
+    <string name="device_profile_export_logs">查看 / 导出日志</string>
     <string name="device_profile_export_done">已导出 %1$d 个文件到 %2$s</string>
-    <string name="device_profile_export_nodir">Download 不可写，可能没有存储权限</string>
+    <string name="device_profile_export_nodir">Documents 不可写，可能没有存储权限</string>
     <string name="device_profile_export_same">日志本来就在 Download 里</string>
     <string name="intro_title">设备适配</string>
     <string name="intro_go">打开设备适配</string>
     <string name="intro_ok">知道了</string>
     <string name="intro_container_title">新建容器前</string>
+    <string name="device_profile_log_buffer">查看缓冲日志</string>
+    <string name="device_profile_log_ok">日志目录：%1$s（写盘正常）</string>
+    <string name="device_profile_log_pending">⚠ 无法写入 %1$s，已有 %2$d 行日志憋在本页。请到系统设置里允许存储权限，再点下面的「重试」。</string>
+    <string name="device_profile_log_retry">重试写入</string>
+    <string name="device_profile_log_empty">缓冲里还没有日志。</string>
+    <string name="device_profile_log_note">下面就是还没写进文件的日志行（格式与文件内一致，可直接复制）。</string>
 </resources>

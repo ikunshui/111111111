@@ -7,8 +7,13 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <!-- 旧版存储模型：targetSdk 28 下这就是整块共享存储的读写权，
+         Download/winlatorikunshui 建目录写日志靠它。 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <!-- 所有文件访问权限：只有 targetSdk>=30 的系统才允许授予，现在声明着，
+         将来把 targetSdk 抬上去时 StorageAccess 会自动走系统那个开关页，不用再改清单。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -18,6 +23,7 @@
 
     <application
         android:name="com.winlator.WinlatorApplication"
+        android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
         android:appCategory="game"
         android:isGame="true"

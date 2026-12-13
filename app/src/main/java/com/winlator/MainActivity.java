@@ -30,6 +30,7 @@ import com.winlator.core.AppUtils;
 import com.winlator.core.Callback;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
+import com.winlator.core.StorageAccess;
 import com.winlator.xenvironment.RootFSInstaller;
 
 public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
@@ -46,10 +47,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private Callback<Uri> openFileCallback;
     private SharedPreferences preferences;
     private Fragment currentFragment;
+    /** 本次启动是否已经把权限申请界面摆出来了，避免 onCreate 与首次启动逻辑重复弹窗。 */
+    private boolean storageRequested;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // 日志目录初始化：有存储权限就写 Download，没有就退化到 App 私有目录。
+        // 日志目录初始化：有存储权限就写 Documents/winlatorikunshui，写不进去就留在内存里给设备适配页看。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "main");
         AppUtils.setActivityTheme(this);
@@ -65,6 +68,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         actionBar.setDisplayHomeAsUpEnabled(true);
 
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
+
+        // 存储权限闸门：先要权限 -> 建 Documents/winlatorikunshui -> 再写日志。
+        // 建不出来就一行都不往外部存储写，日志全憋在设备适配页（见 DeviceProfileFileLogger.spill）。
+        if (!requestAppPermissions()) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.prepareStorage();
+        }
 
         applyLaunchIntent(getIntent(), actionBar, true);
 
@@ -114,6 +123,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (actionBar != null) applyLaunchIntent(intent, actionBar, false);
     }
 
+    /**
+     * 从系统设置页回来（比如刚给了「所有文件访问权限」）再试一次建目录：
+     * 建成功就把内存缓冲补写进 Documents/winlatorikunshui，设备适配页上的提示随之消失。
+     */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!com.winlator.deviceprofile.DeviceProfileFileLogger.storageReady()) {
+            com.winlator.deviceprofile.DeviceProfileFileLogger.prepareStorage();
+        }
+    }
+
     @Override
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(LocaleHelper.setSystemLocale(newBase));
@@ -122,8 +143,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE) {
+        if (requestCode == PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE
+            || requestCode == StorageAccess.REQUEST_CODE) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                // 权限到手的第一件事：把 Documents/winlatorikunshui 建出来并验证可写，
+                // 顺便把憋在内存里的日志补写进去。建不出来也不影响启动，日志继续留在设备适配页。
+                com.winlator.deviceprofile.DeviceProfileFileLogger.prepareStorage();
                 RootFSInstaller.installIfNeeded(this);
             }
             else finish();
@@ -170,12 +195,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private boolean requestAppPermissions() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return false;
-
-        String[] permissions = new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};
-        ActivityCompat.requestPermissions(this, permissions, PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE);
-        return true;
+        // 统一走 StorageAccess：老系统要 WRITE_EXTERNAL_STORAGE（旧版文件管理权限），
+        // Android 11+ 且 targetSdk>=30 时再补「所有文件访问权限」。
+        // 返回 true = 已经把申请界面摆到用户面前，等回调再继续。
+        if (storageRequested) return true;
+        boolean requested = StorageAccess.requestIfNeeded(this);
+        if (requested) storageRequested = true;
+        return requested;
     }
 
     @Override

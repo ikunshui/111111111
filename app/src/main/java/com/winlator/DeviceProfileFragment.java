@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -46,6 +47,8 @@ public class DeviceProfileFragment extends Fragment {
     private TextView tvStatus;
     private LinearLayout llRules;
     private LinearLayout llOverrides;
+    /** 日志落盘状态：能写就显示目录，写不了就提示缓冲了多少行。 */
+    private TextView tvLogStorage;
 
     @Nullable
     @Override
@@ -83,7 +86,10 @@ public class DeviceProfileFragment extends Fragment {
             DeviceProfileFileLogger.setEnabled(checked);
         });
 
+        tvLogStorage = view.findViewById(R.id.TVLogStorage);
         view.findViewById(R.id.BTExportLogs).setOnClickListener(v -> exportLogs(context));
+        view.findViewById(R.id.BTViewLogBuffer).setOnClickListener(v -> showLogBuffer(context));
+        updateLogStorageStatus(context);
 
         view.findViewById(R.id.BTSyncContainers).setOnClickListener(v -> syncBigCoreToContainers(context));
 
@@ -94,31 +100,84 @@ public class DeviceProfileFragment extends Fragment {
         return view;
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        // 用户可能刚去系统设置里给了存储权限：回来就再看一眼目录好了没有。
+        if (getContext() != null) {
+            DeviceProfileFileLogger.prepareStorage();
+            updateLogStorageStatus(getContext());
+        }
+    }
+
+    /** 刷新"日志写到哪了"这一行：正常就报目录，不正常就报缓冲行数。 */
+    private void updateLogStorageStatus(Context context) {
+        if (tvLogStorage == null || context == null) return;
+        java.io.File dir = DeviceProfileFileLogger.currentDir();
+        int pending = DeviceProfileFileLogger.spillCount();
+        if (dir != null && pending == 0) {
+            tvLogStorage.setText(getString(R.string.device_profile_log_ok, dir.getAbsolutePath()));
+        }
+        else {
+            tvLogStorage.setText(getString(R.string.device_profile_log_pending,
+                DeviceProfileFileLogger.DIR_PRIMARY, pending));
+        }
+    }
+
+    /**
+     * 把还没落盘的日志行直接摊在页面上。
+     *
+     * 这是"日志写不进 Documents"时唯一的证据出口：用户不用 root、不用 adb，
+     * 打开设备适配页就能看到 App 到底走到了哪一步，甚至可以直接复制出来发给我。
+     */
+    private void showLogBuffer(final Context context) {
+        final TextView text = new TextView(context);
+        text.setTextSize(11);
+        text.setTextIsSelectable(true);
+        int pad = (int)(16 * getResources().getDisplayMetrics().density);
+        text.setPadding(pad, pad, pad, pad);
+
+        java.io.File dir = DeviceProfileFileLogger.currentDir();
+        StringBuilder sb = new StringBuilder();
+        sb.append(dir != null
+            ? getString(R.string.device_profile_log_ok, dir.getAbsolutePath())
+            : getString(R.string.device_profile_log_pending,
+                DeviceProfileFileLogger.DIR_PRIMARY, DeviceProfileFileLogger.spillCount()));
+        sb.append("\n\n").append(getString(R.string.device_profile_log_note)).append("\n\n");
+
+        java.util.List<String> lines = DeviceProfileFileLogger.spillSnapshot(200);
+        if (lines.isEmpty()) sb.append(getString(R.string.device_profile_log_empty));
+        else sb.append(android.text.TextUtils.join("\n", lines));
+        text.setText(sb.toString());
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(text);
+
+        new AlertDialog.Builder(context)
+            .setTitle(getString(R.string.device_profile_log_buffer))
+            .setView(scroll)
+            .setPositiveButton(getString(R.string.device_profile_log_retry), (dialog, which) -> {
+                DeviceProfileFileLogger.prepareStorage();
+                updateLogStorageStatus(context);
+                android.widget.Toast.makeText(context,
+                    DeviceProfileFileLogger.storageReady()
+                        ? getString(R.string.device_profile_log_ok, DeviceProfileFileLogger.DIR_PRIMARY)
+                        : getString(R.string.device_profile_log_pending,
+                            DeviceProfileFileLogger.DIR_PRIMARY, DeviceProfileFileLogger.spillCount()),
+                    android.widget.Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton(android.R.string.ok, null)
+            .show();
+    }
+
     /**
      * 日志在私有目录时，用户没有 root/adb 就拿不到。
-     * 这里把当前目录里的日志复制到 Download，失败就明确告知没权限。
+     * 这里把当前目录里的日志复制到可写位置，失败就明确告知没权限。
      */
     private void exportLogs(final Context context) {
-        final java.io.File target = DeviceProfileFileLogger.downloadDir();
-        if (target == null) {
-            android.widget.Toast.makeText(context, R.string.device_profile_export_nodir, android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        final java.io.File current = DeviceProfileFileLogger.currentDir();
-        if (current != null && current.getAbsolutePath().equals(target.getAbsolutePath())) {
-            android.widget.Toast.makeText(context, R.string.device_profile_export_same, android.widget.Toast.LENGTH_SHORT).show();
-            return;
-        }
-        EXECUTOR.execute(() -> {
-            final int copied = DeviceProfileFileLogger.exportTo(target);
-            if (getActivity() == null) return;
-            getActivity().runOnUiThread(() -> {
-                if (!isAdded() || getContext() == null) return;
-                android.widget.Toast.makeText(getContext(),
-                    getString(R.string.device_profile_export_done, copied, target.getAbsolutePath()),
-                    android.widget.Toast.LENGTH_LONG).show();
-            });
-        });
+        // 按钮统一改成"看日志"：正常时给目录 + 最近缓冲行，写不进去时给缓冲本身。
+        // 用户要的是"我现在就能把日志拿出来"，而不是先复制到某个他找不到的文件夹。
+        showLogBuffer(context);
     }
 
     /**

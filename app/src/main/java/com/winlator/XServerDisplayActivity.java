@@ -153,7 +153,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public void onCreate(Bundle savedInstanceState) {
         AppUtils.setActivityTheme(this);
         // 从桌面快捷方式直接进游戏时也要初始化日志目录，否则这次启动没有日志。
+        // 先建目录再开 session：建不出来日志会留在内存缓冲里（设备适配页可见），不会乱写。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
+        com.winlator.deviceprofile.DeviceProfileFileLogger.prepareStorage();
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "game");
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("activity onCreate begin (before super)");
         installNativeCrashReporter();

@@ -17,18 +17,26 @@ import java.util.Locale;
  *
  * 每行都带 [时间] [级别] [模块]，所以即使文件被合并或贴到聊天里也能认出出处。
  *
- * 落盘位置按"能不能写"自动选，绝不假设有存储权限：
- *   1. Download/winlatorikunshui（有权限时用户能直接拿到）
- *   2. /sdcard/Download/winlatorikunshui（老路径兜底）
- *   3. App 私有目录 files/deviceprofile/logs（永远可写，没权限也能留证据）
- * 选中前会真的写一个探针文件验证，所以"目录存在但不可写"不会导致日志全丢。
+ * 落盘位置**只有一个**：Documents/winlatorikunshui（下面两个等价路径互相兜底）。
+ *
+ * 为什么不是 Download（2026-12-13 用户朋友实测）：他在 Download 里 `ls` 找自己下载的东西，
+ * 结果 ls 会先把子目录摊开，满屏都是 device_profile_*.log，根本认不出哪个是自己要的文件。
+ * Documents 是"用户文档"区，和下载区物理分开，ls Download 再也不会被日志淹掉。
+ * 权限由 StorageAccess 在 App 打开时先要，目录由 prepareStorage() 真建 + 探针验证。
+ *
+ * 写不进去的时候**绝不退到别的地方**（尤其不写共享存储根目录 / Download 根目录）：
+ * 日志全部憋在内存缓冲（spill）里，
+ * 由「设备适配页」直接显示，权限补上或重试成功后一次性补写进当次 SESSION 文件。
  *
  * 约定：任何 IO 失败都静默吞掉，绝不向调用方抛异常，也绝不阻塞主流程；
- * 不申请权限、不弹窗。单个文件超过 MAX_FILE_BYTES 会滚成 .1，避免撑爆存储。
+ * 本类自己不申请权限、不弹窗。单个文件超过 MAX_FILE_BYTES 会滚成 .1，避免撑爆存储。
  */
 public final class DeviceProfileFileLogger {
-    public static final String DIR_PRIMARY = "/storage/emulated/0/Download/winlatorikunshui";
-    public static final String DIR_FALLBACK = "/sdcard/Download/winlatorikunshui";
+    public static final String DIR_PRIMARY = "/storage/emulated/0/Documents/winlatorikunshui";
+    public static final String DIR_FALLBACK = "/sdcard/Documents/winlatorikunshui";
+    /** 老版本把日志写在 Download/winlatorikunshui 和 Download 根目录；启动时搬过来。 */
+    private static final String LEGACY_DIR = "/storage/emulated/0/Download/winlatorikunshui";
+    private static final String LEGACY_ROOT = "/storage/emulated/0/Download";
     /** 单个日志文件上限，超过后滚成 .1（只保留一代，避免无限增长）。 */
     private static final long MAX_FILE_BYTES = 2L * 1024L * 1024L;
     /** 私有兜底目录在 files/ 下的名字。 */
@@ -49,8 +57,16 @@ public final class DeviceProfileFileLogger {
 
     private static final Object LOCK = new Object();
     private static File resolvedDir;
-    /** App 私有兜底目录；由 init() 注入，没有它就只能用外部目录。 */
+    /** App 私有兜底目录；由 init() 注入，只在导出/排查时按需使用，普通日志不再往里写。 */
     private static volatile String privateDirPath;
+    /**
+     * 外部目录写不进去时的内存缓冲：日志一行都不外流，全部憋在这里等设备适配页展示。
+     * 上限 3000 行，超过丢最老的，避免长时间崩溃循环把内存吃满。
+     */
+    private static final int SPILL_MAX_LINES = 3000;
+    private static final java.util.ArrayDeque<String> SPILL = new java.util.ArrayDeque<>();
+    /** 上次确认"写不进去"的时间：30 秒内不再重复 mkdir + 探针，免得日志热路径反复碰磁盘。 */
+    private static volatile long lastResolveFailAt;
     /** 用户开关：关掉之后一行都不写。 */
     private static volatile boolean enabled = true;
     private static volatile boolean crashHandlerInstalled;
@@ -132,7 +148,8 @@ public final class DeviceProfileFileLogger {
             + " enabled=" + enabled);
         info(SESSION, "log dir=" + (dir == null ? "UNAVAILABLE" : dir.getAbsolutePath()));
         if (dir == null) {
-            info(SESSION, "WARN: no writable log dir, session log will be lost");
+            info(SESSION, "WARN: Documents/winlatorikunshui 暂不可写，日志先憋在内存缓冲里，"
+                + "可在「设备适配」页直接查看；拿到存储权限后会自动补写");
         }
     }
 
@@ -257,7 +274,11 @@ public final class DeviceProfileFileLogger {
         if (!enabled) return;
         try {
             File dir = directory();
-            if (dir == null) return;
+            if (dir == null) {
+                // guest 输出同样只进内存缓冲：绝不写到共享存储根目录去。
+                spill(level, moduleOf(tag).toUpperCase(Locale.ENGLISH), content);
+                return;
+            }
             Date now = new Date();
             File file = new File(dir, fileNameFor(tag, now));
             String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
@@ -495,7 +516,7 @@ public final class DeviceProfileFileLogger {
         return directory();
     }
 
-    /** 可写的 Download 目录（没有权限时返回 null），导出用。 */
+    /** 可写的 Documents 日志目录（没有权限时返回 null），导出用。 */
     public static File downloadDir() {
         for (String path : new String[]{DIR_PRIMARY, DIR_FALLBACK}) {
             try {
@@ -611,19 +632,24 @@ public final class DeviceProfileFileLogger {
     private static void write(String tag, String level, String content) {
         if (!enabled) return;
         try {
-            File dir = directory();
-            if (dir == null) return;
-
-            Date now = new Date();
-            File file = new File(dir, fileNameFor(tag, now));
-            String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
             String module = moduleOf(tag).toUpperCase(Locale.ENGLISH);
-
             String text = content == null ? "" : content;
             if (selftestMode && !SELFTEST.equalsIgnoreCase(module)) {
                 // 保留原模块名，方便对照真机链路；文件本身固定在 selftest 里。
                 text = "(was " + module + ") " + text;
             }
+
+            File dir = directory();
+            if (dir == null) {
+                // 写不进去：一行都不许落到别处，全部进内存缓冲，等权限/目录好了再补写。
+                spill(level, module, text);
+                return;
+            }
+
+            Date now = new Date();
+            File file = new File(dir, fileNameFor(tag, now));
+            String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(now);
+
             StringBuilder lines = new StringBuilder();
             for (String line : text.split("\n", -1)) {
                 lines.append('[').append(stamp).append("] [").append(level)
@@ -688,9 +714,197 @@ public final class DeviceProfileFileLogger {
         return new SimpleDateFormat("yyyyMMdd", Locale.ENGLISH).format(date);
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // 内存缓冲 spill + 目录准备
+    // ─────────────────────────────────────────────────────────────────────
+
+    /** 记一行到内存缓冲（格式和落盘完全一致，设备适配页里看到的就是将要写进文件的内容）。 */
+    private static void spill(String level, String module, String text) {
+        try {
+            String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ENGLISH).format(new Date());
+            String content = text == null ? "" : text;
+            synchronized (LOCK) {
+                for (String line : content.split("\n", -1)) {
+                    if (SPILL.size() >= SPILL_MAX_LINES) SPILL.removeFirst();
+                    SPILL.addLast("[" + stamp + "] [" + level + "] [" + module + "] " + line);
+                }
+            }
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    /** 缓冲里现有多少行。 */
+    public static int spillCount() {
+        synchronized (LOCK) {
+            return SPILL.size();
+        }
+    }
+
+    /** 取最近 max 行缓冲（最多 500 行，给设备适配页用）。 */
+    public static java.util.List<String> spillSnapshot(int max) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        synchronized (LOCK) {
+            int limit = Math.max(1, Math.min(max, 500));
+            int skip = Math.max(0, SPILL.size() - limit);
+            int i = 0;
+            for (String line : SPILL) {
+                if (i++ < skip) continue;
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    /** 外部日志目录当前可用吗（可用 = Documents/winlatorikunshui 已建好且探针写入成功）。 */
+    public static boolean storageReady() {
+        return directory() != null;
+    }
+
+    /**
+     * 建目录 + 探针验证 + 收拾历史残局 + 补写内存缓冲。
+     *
+     * App 打开时（拿到存储权限之后）和从系统设置页回来时各调一次。
+     * 返回 true 表示 Documents/winlatorikunshui 已经真的能写了。
+     */
+    public static boolean prepareStorage() {
+        try {
+            synchronized (LOCK) {
+                resolvedDir = null;
+            }
+            lastResolveFailAt = 0;
+            File dir = directory();
+            if (dir == null) return false;
+            migrateLegacyLogs(dir);
+            flushSpill(dir);
+            return true;
+        }
+        catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 把内存缓冲里的行一次性补写进当次 SESSION 文件，然后清空缓冲。 */
+    private static void flushSpill(File dir) {
+        if (dir == null) return;
+        java.util.List<String> pending;
+        synchronized (LOCK) {
+            if (SPILL.isEmpty()) return;
+            pending = new java.util.ArrayList<>(SPILL);
+            SPILL.clear();
+        }
+        File file = new File(dir, fileNameFor(SESSION, new Date()));
+        synchronized (LOCK) {
+            FileOutputStream out = null;
+            try {
+                rotateIfNeeded(file);
+                out = new FileOutputStream(file, true);
+                StringBuilder sb = new StringBuilder();
+                sb.append("----- 以下 ").append(pending.size())
+                  .append(" 行是写盘前憋在内存里的缓冲（权限/目录当时不可用）-----\n");
+                for (String line : pending) sb.append(line).append('\n');
+                sb.append("----- 缓冲补写结束 -----\n");
+                out.write(sb.toString().getBytes("UTF-8"));
+                out.flush();
+                try {
+                    out.getFD().sync();
+                }
+                catch (Throwable ignored) {
+                }
+            }
+            catch (Throwable ignored) {
+                // 补写失败就原样放回缓冲，别把证据弄丢。
+                synchronized (LOCK) {
+                    for (int i = pending.size() - 1; i >= 0; i--) SPILL.addFirst(pending.get(i));
+                    while (SPILL.size() > SPILL_MAX_LINES) SPILL.removeFirst();
+                }
+            }
+            finally {
+                if (out != null) {
+                    try {
+                        out.close();
+                    }
+                    catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 搬家：把老位置（Download/winlatorikunshui、以及更老的 Download 根目录）里的日志
+     * 统统挪到 Documents/winlatorikunshui，挪空之后把旧目录删掉。
+     *
+     * 只在目标目录确认可写之后执行；重名加 .moved 后缀，绝不覆盖任何文件。
+     * 用户自己放在 Download 里的其它文件一律不碰。
+     */
+    private static void migrateLegacyLogs(File dir) {
+        if (dir == null) return;
+        try {
+            // 1) 老二级目录里的全部日志文件，整目录搬。
+            File legacyDir = new File(LEGACY_DIR);
+            if (legacyDir.isDirectory() && !legacyDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
+                File[] files = legacyDir.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file == null || !file.isFile()) continue;
+                        if (!file.getName().startsWith("device_profile_")) continue;
+                        moveInto(file, dir);
+                    }
+                }
+                // 目录空了才删，里面还留着用户别的东西就原地不动。
+                try {
+                    String[] left = legacyDir.list();
+                    if (left != null && left.length == 0) legacyDir.delete();
+                }
+                catch (Throwable ignored) {
+                }
+            }
+
+            // 2) 更老的版本把日志直接写在 Download 根目录。
+            File legacyRoot = new File(LEGACY_ROOT);
+            if (legacyRoot.isDirectory()) {
+                File[] files = legacyRoot.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file == null || !file.isFile()) continue;
+                        String name = file.getName();
+                        if (!name.startsWith("device_profile_") || !name.endsWith(".log")) continue;
+                        moveInto(file, dir);
+                    }
+                }
+            }
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    /** 把单个文件搬进目标目录（rename 优先，跨分区时退回复制 + 删除）。 */
+    private static void moveInto(File file, File dir) {
+        if (file == null || dir == null || !file.isFile()) return;
+        try {
+            File target = new File(dir, file.getName());
+            if (target.exists()) target = new File(dir, file.getName() + ".moved");
+            if (target.exists()) return;
+            if (file.renameTo(target)) return;
+            try (java.io.InputStream in = new java.io.FileInputStream(file);
+                 java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                file.delete();
+            }
+        }
+        catch (Throwable ignored) {
+            // 单个文件搬不动就算了，不能因为搬家把启动卡住。
+        }
+    }
+
     private static File directory() {
         File cached = resolvedDir;
         if (cached != null && cached.isDirectory()) return cached;
+        // 已经确认写不进去就别每行都去 mkdir + 写探针：等 prepareStorage() 或 30 秒后再试。
+        if (lastResolveFailAt != 0 && System.currentTimeMillis() - lastResolveFailAt < 30000L) return null;
         synchronized (LOCK) {
             if (resolvedDir != null && resolvedDir.isDirectory()) return resolvedDir;
             for (String path : candidates()) {
@@ -704,21 +918,24 @@ public final class DeviceProfileFileLogger {
                 catch (Throwable ignored) {
                 }
             }
+            lastResolveFailAt = System.currentTimeMillis();
             return null;
         }
     }
 
+    /**
+     * 候选目录只有 Documents/winlatorikunshui 这一处（两条路径指向同一个位置）。
+     *
+     * 故意不再退到 App 私有目录：私有目录用户拿不到，以前的"兜底"实际上等于日志失踪；
+     * 写不进去就进内存缓冲、在设备适配页里给用户看，比写到一个谁都找不到的地方强。
+     */
     private static String[] candidates() {
-        String privateDir = privateDirPath;
-        if (privateDir == null || privateDir.isEmpty()) {
-            return new String[]{DIR_PRIMARY, DIR_FALLBACK};
-        }
-        return new String[]{DIR_PRIMARY, DIR_FALLBACK, privateDir};
+        return new String[]{DIR_PRIMARY, DIR_FALLBACK};
     }
 
     /**
      * 真的写一个文件再删掉。只判断 isDirectory() 会踩坑：
-     * 别人装完没给存储权限时，Download 目录可能仍然存在但不可写，日志会静默全丢。
+     * 别人装完没给存储权限时，目录可能仍然存在但不可写，日志会静默全丢。
      */
     private static boolean isWritable(File dir) {
         File probe = new File(dir, ".probe_" + System.nanoTime());
