@@ -8,8 +8,8 @@ android {
         applicationId 'com.winlator'
         minSdkVersion 26
         targetSdkVersion 28
-        versionCode 49
-        versionName "11.5 Beta"
+        versionCode 50
+        versionName "ikunshuai 1.0 beta"
     }
 
     // 正式签名：凭据在项目根目录 keystore.properties，密钥库 keystore/winlator.jks。

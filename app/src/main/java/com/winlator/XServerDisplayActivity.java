@@ -277,16 +277,31 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
 
+            // 显式关掉 Vulkan（Vulkan=none）：DXVK/D8VK/VKD3D 全部依赖 Vulkan，
+            // 不退回 wined3d 只会黑屏，所以在这里强制改掉并留痕。
+            // 注意：这一段必须在下面 parseConfigs 之前，dxwrapper 最终值决定配置落在第几段。
+            if (GraphicsDrivers.isVulkanDisabled(this.graphicsDriver[0])
+                && !DXWrappers.WINED3D.equals(this.dxwrapper)) {
+                DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+                    "vulkan disabled: dxwrapper " + this.dxwrapper + " -> wined3d (no Vulkan available)");
+                this.dxwrapper = DXWrappers.WINED3D;
+            }
+            this.dxwrapperConfig = DXWrappers.parseConfigs(this.dxwrapper, dxwrapperConfig);
+
             // 显存上限最后一道保险：保存路径、启动路径、规则表都可能把 1GB 覆盖掉，
             // 这里在真正拉起 wine 之前再核一遍并写日志。
             // 老引擎（RenderWare / 早期 2D / Ren'Py）都是按驱动上报的显存来申请表面，
             // 报成 0（无上限）在手机上会直接"爆显存 → c0000005"。
+            // 必须放在 dxwrapperConfig 解析之后：之前放在前面读到的是 null 字段，
+            // 容器一打开就 NPE 直接闪退（2026-12-13 实机踩到，见 device_profile_session 日志）。
             if (GameEraPreset.wantsVideoMemoryCap(launchEra)) {
                 String cap = String.valueOf(GameEraPreset.COMPAT_MAX_DEVICE_MEMORY_MB);
-                String currentDxCap = this.dxwrapperConfig[0].get("maxDeviceMemory", "0");
-                if (DXWrappers.DXVK.equals(this.dxwrapper) && ("0".equals(currentDxCap) || currentDxCap.isEmpty())) {
-                    this.dxwrapperConfig[0].put("maxDeviceMemory", cap);
-                    DeviceProfileFileLogger.step(launchEra + " era: DXVK maxDeviceMemory forced to " + cap + "MB");
+                if (DXWrappers.DXVK.equals(this.dxwrapper)) {
+                    String currentDxCap = this.dxwrapperConfig[0].get("maxDeviceMemory", "0");
+                    if ("0".equals(currentDxCap) || currentDxCap.isEmpty()) {
+                        this.dxwrapperConfig[0].put("maxDeviceMemory", cap);
+                        DeviceProfileFileLogger.step(launchEra + " era: DXVK maxDeviceMemory forced to " + cap + "MB");
+                    }
                 }
                 if (GraphicsDrivers.TURNIP.equals(this.graphicsDriver[0])) {
                     String currentHeap = this.graphicsDriverConfig[0].get("maxDeviceMemory", "0");
@@ -296,16 +311,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     }
                 }
             }
-
-            // 显式关掉 Vulkan（Vulkan=none）：DXVK/D8VK/VKD3D 全部依赖 Vulkan，
-            // 不退回 wined3d 只会黑屏，所以在这里强制改掉并留痕。
-            if (GraphicsDrivers.isVulkanDisabled(this.graphicsDriver[0])
-                && !DXWrappers.WINED3D.equals(this.dxwrapper)) {
-                DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
-                    "vulkan disabled: dxwrapper " + this.dxwrapper + " -> wined3d (no Vulkan available)");
-                this.dxwrapper = DXWrappers.WINED3D;
-            }
-            this.dxwrapperConfig = DXWrappers.parseConfigs(this.dxwrapper, dxwrapperConfig);
         }
 
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("graphics config parsed: driver="
