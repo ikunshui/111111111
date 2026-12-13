@@ -171,6 +171,12 @@ public class ContainerQuickSetupFragment extends Fragment {
                 plan = resolved;
                 fingerprint = fingerprintSnapshot;
                 bigCoreList = cores;
+                // 指纹是异步来的：刚进页面那次同步可能按"未知 SoC"走成了 Adreno 分支，
+                // 拿到真实 GPU 后要按 Mali/Adreno 重新拨一次驱动（用户没手改过才会动）。
+                Spinner eraSpinner = view.findViewById(R.id.SGameEra);
+                if (eraSpinner != null) {
+                    syncGraphicsDriverForEra(ERA_VALUES[eraSpinner.getSelectedItemPosition()]);
+                }
                 renderAdapt(header, detail, fingerprintSnapshot, resolved);
                 updateBigCoreHint();
             });
@@ -337,6 +343,10 @@ public class ContainerQuickSetupFragment extends Fragment {
             return;
         }
 
+        // 驱动矩阵也要当场体现在控件上：预设说骁龙用 Vortek + Gladio，
+        // 下拉框就必须显示 Vortek + Gladio，否则黑名单照着旧值弹窗、用户也以为预设没生效。
+        syncGraphicsDriverForEra(normalized);
+
         // 古董档不再强设分辨率：空串表示保持用户当前选择。
         String eraScreenSize = GameEraPreset.screenSize(normalized);
         if (!eraScreenSize.isEmpty()) ContainerDetailFragment.setScreenSize(view, eraScreenSize);
@@ -355,6 +365,23 @@ public class ContainerQuickSetupFragment extends Fragment {
             .setMessage(warning)
             .setPositiveButton("知道了", null)
             .show();
+    }
+
+    /**
+     * 把年代 × SoC 矩阵写进驱动下拉框。
+     *
+     * 同步完之后要把 initialGraphicsDriver 一起更新：那个字段是"用户有没有手动改过驱动"的基准，
+     * 不更新的话预设自己改的驱动会被当成用户手改，选完预设立刻退回自定义。
+     */
+    private void syncGraphicsDriverForEra(String era) {
+        if (view == null || driverPicker == null) return;
+        String current = driverPicker.getGraphicsDriver();
+        // 用户已经手动改过驱动：预设不能再覆盖（和 selectedEra 的判定同一口径）。
+        if (!current.equals(initialGraphicsDriver)) return;
+        String updated = GameEraPreset.applyDriverMatrix(current, era, socFamily());
+        if (updated.equals(current)) return;
+        driverPicker.setGraphicsDriver(updated);
+        initialGraphicsDriver = driverPicker.getGraphicsDriver();
     }
 
     /** 锁帧开关只属于古董档；预设只负责默认勾上，写不写 30 由用户决定。 */

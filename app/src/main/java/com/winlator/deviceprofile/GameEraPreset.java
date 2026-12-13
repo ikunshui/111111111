@@ -531,6 +531,29 @@ public final class GameEraPreset {
         return sb.length() == 0 ? "保持你自己的驱动设置" : sb.toString();
     }
 
+    /**
+     * 把年代 × SoC 矩阵套到"当前驱动选择"上，得到该显示在界面上的新值。
+     *
+     * 预设会改的段才覆盖：Mali 的 Vulkan 留空 → 保留用户原来的 Vulkan；
+     * 十年前/现代档的 OpenGL 留空 → 保留用户原来的 OpenGL。
+     * 这样界面控件、写进容器的值、黑名单看到的值永远是同一个。
+     */
+    public static String applyDriverMatrix(String current, String era, String soc) {
+        String[] parts = parseDriver(current);
+        String vulkan = vulkanDriver(era, soc);
+        String openGL = openGLDriver(era, soc);
+        return (vulkan.isEmpty() ? parts[0] : vulkan) + "," + (openGL.isEmpty() ? parts[1] : openGL);
+    }
+
+    /** "turnip,gladio" → {"turnip","gladio"}；缺段补默认值。 */
+    public static String[] parseDriver(String graphicsDriver) {
+        String value = graphicsDriver == null ? "" : graphicsDriver.trim();
+        String[] parts = value.split(",");
+        String vulkan = parts.length > 0 && !parts[0].isEmpty() ? parts[0] : VULKAN_VORTEK;
+        String openGL = parts.length > 1 && !parts[1].isEmpty() ? parts[1] : OPENGL_GLADIO;
+        return new String[]{vulkan, openGL};
+    }
+
     /** 驱动标识 → 界面上的写法（大小写按各家官方写法）。 */
     public static String displayName(String driver) {
         if (driver == null) return "";

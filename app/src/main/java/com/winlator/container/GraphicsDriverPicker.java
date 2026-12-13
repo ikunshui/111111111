@@ -45,11 +45,19 @@ public class GraphicsDriverPicker {
     }
 
     public String getGraphicsDriver() {
+        return readGraphicsDriver(container);
+    }
+
+    /** 不建实例也能读：年代预设/黑名单要在现有布局上同步驱动选择。 */
+    public static String readGraphicsDriver(LinearLayout container) {
+        if (container == null) return "";
         StringBuilder graphicsDriver = new StringBuilder();
         for (int i = 0; i < container.getChildCount(); i++) {
-            TaggedSelectionBox taggedSelectionBox = (TaggedSelectionBox)container.getChildAt(i);
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
             if (graphicsDriver.length() > 0) graphicsDriver.append(',');
-            graphicsDriver.append(StringUtils.parseIdentifier(taggedSelectionBox.getSelectedItem()));
+            graphicsDriver.append(StringUtils.parseIdentifier(
+                ((TaggedSelectionBox)child).getSelectedItem()));
         }
         return graphicsDriver.toString();
     }
@@ -59,12 +67,18 @@ public class GraphicsDriverPicker {
      * 只改下拉框显示，不动配置：用户要能看见控件真的变了再点保存。
      */
     public void setGraphicsDriver(String graphicsDriver) {
+        setGraphicsDriver(container, graphicsDriver);
+    }
+
+    /** 不建实例也能写：把 "vulkan,opengl" 直接拨到现有控件的下拉框上。 */
+    public static void setGraphicsDriver(LinearLayout container, String graphicsDriver) {
+        if (container == null) return;
         String[] identifiers = GraphicsDrivers.parseIdentifiers(graphicsDriver);
-        for (int i = 0; i < container.getChildCount() && i < identifiers.length; i++) {
+        int index = 0;
+        for (int i = 0; i < container.getChildCount() && index < identifiers.length; i++) {
             View child = container.getChildAt(i);
             if (!(child instanceof TaggedSelectionBox)) continue;
-            TaggedSelectionBox box = (TaggedSelectionBox) child;
-            box.setSelectedItem(GraphicsDrivers.getName(identifiers[i]));
+            ((TaggedSelectionBox) child).setSelectedItem(GraphicsDrivers.getName(identifiers[index++]));
         }
     }
 

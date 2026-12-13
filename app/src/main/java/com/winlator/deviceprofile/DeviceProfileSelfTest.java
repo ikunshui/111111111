@@ -722,6 +722,24 @@ public final class DeviceProfileSelfTest {
             && GameEraPreset.noteExtra(GameEraPreset.RETRO, GameEraPreset.SOC_MALI).contains("VirGL + WineD3D")
             && GameEraPreset.noteExtra(GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO).isEmpty());
 
+        // 界面控件用的"套矩阵"函数：预设改哪段就换哪段，没改的段保持用户选择
+        check("T87 applyDriverMatrix overwrites the owned segments only",
+            "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+                GameEraPreset.RETRO, GameEraPreset.SOC_ADRENO))
+            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,zink",
+                GameEraPreset.RETRO, GameEraPreset.SOC_MALI))
+            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("zink,gladio",
+                GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
+            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+                GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO))
+            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+                GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO)));
+        check("T87b applyDriverMatrix parses malformed input",
+            "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("", GameEraPreset.RETRO,
+                GameEraPreset.SOC_ADRENO))
+            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip",
+                GameEraPreset.TWO_D, GameEraPreset.SOC_MALI)));
+
         // 未知 SoC 按 Adreno 处理（绝大多数设备），保底不能把 Mali 的判断搞反
         check("T86b unknown SoC falls back to the Adreno matrix",
             "vortek".equals(GameEraPreset.vulkanDriver(GameEraPreset.RETRO, GameEraPreset.SOC_UNKNOWN))

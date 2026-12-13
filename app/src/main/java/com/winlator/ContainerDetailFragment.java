@@ -779,9 +779,18 @@ public class ContainerDetailFragment extends Fragment {
             updateEraNote(view, initial);
             selectWinVersionWhenReady(sWinVersion,
                 com.winlator.deviceprofile.GameEraPreset.winVersion(initial), 20);
+            // 简易页带过来的预设：驱动下拉框也要按矩阵拨好，不然进高级页又回到默认值。
+            syncGraphicsDriverForEra(view, initial);
+            syncDXWrapperForEra(view, initial);
+            syncD8VKCheckBox(view, initial);
         }
         else {
             updateEraNote(view, initial);
+            // 编辑已有容器且存了年代预设：保存时本来就会按矩阵重写驱动，
+            // 这里把控件先拨过去，避免"界面显示 Turnip、实际保存 Vortek"。
+            if (isEditMode() && com.winlator.deviceprofile.GameEraPreset.isPreset(initial)) {
+                syncGraphicsDriverForEra(view, initial);
+            }
         }
     }
 
@@ -868,6 +877,9 @@ public class ContainerDetailFragment extends Fragment {
         syncLockFpsCheckBox(view, normalized, true);
         // 现代档要 VKD3D、2D 档要 WineD3D：控件也得跟着变，否则界面写着 DXVK、实际保存成别的。
         syncDXWrapperForEra(view, normalized);
+        // 年代 × SoC 驱动矩阵同样要落到下拉框：预设说 Vortek + Gladio，界面就不能还停在 Turnip + Gladio，
+        // 否则保存时黑名单拿旧值弹窗、写进容器的也和注释不一致。
+        syncGraphicsDriverForEra(view, normalized);
         applyEraEnvToEnvTab(normalized);
     }
 
@@ -880,6 +892,21 @@ public class ContainerDetailFragment extends Fragment {
         View child = layout.getChildAt(0);
         if (!(child instanceof TaggedSelectionBox)) return;
         ((TaggedSelectionBox)child).setSelectedItem(DXWrappers.getName(wanted));
+    }
+
+    /**
+     * 把年代 × SoC 矩阵写进驱动下拉框（新建和编辑两个页面都走这里）。
+     * 控件、落盘、黑名单校验看到的是同一个值，不会再"注释写 Vortek、控件还是 Turnip"。
+     */
+    private void syncGraphicsDriverForEra(View view, String era) {
+        LinearLayout layout = view.findViewById(R.id.LLGraphicsDriver);
+        if (layout == null) return;
+        String current = com.winlator.container.GraphicsDriverPicker.readGraphicsDriver(layout);
+        if (current.isEmpty()) return;
+        String updated = com.winlator.deviceprofile.GameEraPreset.applyDriverMatrix(
+            current, era, socFamily());
+        if (updated.equals(current)) return;
+        com.winlator.container.GraphicsDriverPicker.setGraphicsDriver(layout, updated);
     }
 
     /** 预设要求关 D8VK 时把开关一起拨过去，保证"界面 = 容器默认值"。 */
