@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.Menu;
@@ -142,6 +144,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private final WinHandler winHandler = new WinHandler(this);
     private float globalCursorSpeed = 1.0f;
     private boolean capturePointerOnExternalMouse = true;
+    /** 首启提前退出的判定上限（秒）：低于它且没出窗口，按"还在初始化"处理。 */
+    private static final int FIRST_LAUNCH_EXIT_GRACE_SECONDS = 90;
+    /** 本次 guest 启动时刻与命令，只用于退出诊断（见 onGuestTerminated）。 */
+    private long guestLaunchTimeMs = 0;
+    private String guestExecLog = "";
+    /** 容器建好后的第一次启动：这一次常常是"前缀/服务还在初始化"，提前退出属于已知现象。 */
+    private boolean firstLaunchOfContainer = false;
+    /** guest 是否已经映射过窗口；没出过窗口就退出＝连画面都没走到。 */
+    private volatile boolean guestWindowMapped = false;
     private MagnifierView magnifierView;
     private DebugDialog debugDialog;
     /** 曾经用来跟踪 HUD 宿主的窗口 id，现在帧率改由 GLRenderer 回调统计，保留字段仅为兼容。 */
@@ -332,6 +343,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (!flags[0] && window.isRenderable() && !window.getClassName().isEmpty()) {
                     // 第一个可见窗口 = 容器真的起来了，这是"闪退"和"只是慢"的分界点。
                     DeviceProfileFileLogger.step("first window mapped: class=" + window.getClassName());
+                    guestWindowMapped = true;
                     xServerView.getRenderer().setCursorVisible(true);
                     preloaderDialog.closeOnUiThread();
                     flags[0] = true;
@@ -540,6 +552,39 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return preferences;
     }
 
+    /**
+     * guest 进程退出。原来这里直接 exit()，日志里就只剩"画面没了、app 自己重启回列表"，
+     * 完全分不清是游戏自己退了、还是启动脚本失败。现在先落一条退出码 + 耗时 + 命令行。
+     *
+     * 另一个已知现象：容器刚建好的第一次启动常常还在初始化（服务/注册表/字体），
+     * 没出窗口就退出。这一趟给用户一句明确提示，而不是让他以为预设又配坏了。
+     */
+    private void onGuestTerminated(int status) {
+        long seconds = guestLaunchTimeMs > 0 ? (System.currentTimeMillis() - guestLaunchTimeMs) / 1000 : -1;
+        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+            "guest exited: status=" + status + " after=" + seconds + "s windowMapped=" + guestWindowMapped
+                + " exec=" + guestExecLog);
+        boolean looksLikeInit = firstLaunchOfContainer && !guestWindowMapped
+            && (seconds < 0 || seconds < FIRST_LAUNCH_EXIT_GRACE_SECONDS);
+        if (looksLikeInit) {
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.LAUNCH,
+                "first launch exited before any window: prefix still initializing, asking user to relaunch");
+            runOnUiThread(() -> {
+                try {
+                    android.widget.Toast.makeText(this, getString(R.string.first_launch_retry_hint),
+                        android.widget.Toast.LENGTH_LONG).show();
+                }
+                catch (Throwable t) {
+                    Log.w("Winlator", "first launch hint toast failed", t);
+                }
+            });
+            // 提示要能看见：先留 2 秒再走原来的重启流程。
+            new Handler(Looper.getMainLooper()).postDelayed(this::exit, 2000L);
+            return;
+        }
+        exit();
+    }
+
     private void exit() {
         DeviceProfileFileLogger.step("exit() called: stopping environment and restarting app");
         winHandler.stop();
@@ -627,6 +672,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             String desktopName = shortcut != null || getIntent().hasExtra("exec_path") ? "nogui" : "shell";
             String guestExecutable = "wine explorer /desktop="+desktopName+","+xServer.screenInfo+" "+getWineStartCommand();
             guestProgramLauncherComponent.setGuestExecutable(guestExecutable);
+            guestExecLog = guestExecutable;
 
             envVars.putAll(container.getEnvVars());
             if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));
@@ -686,7 +732,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+        guestProgramLauncherComponent.setTerminationCallback(this::onGuestTerminated);
+        // 建好容器后的第一次启动：这一趟经常还在初始化（服务/注册表/字体），
+        // 提前退出是已知现象而不是配置错误，记下来好在退出时给出准确提示。
+        if (container != null && !"1".equals(container.getExtra("firstLaunchDone"))) {
+            firstLaunchOfContainer = true;
+            container.putExtra("firstLaunchDone", "1");
+            container.saveData();
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "first launch of container " + container.id + ", early exit will be reported as initialization");
+        }
         environment.addComponent(guestProgramLauncherComponent);
 
         if (isGenerateWineprefix()) {
@@ -706,6 +761,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             + " prefixExists=" + new File(rootPath + RootFS.WINEPREFIX + "/system.reg").isFile()
             + " vortekComponent=" + graphicsDriver[0].equals(GraphicsDrivers.VORTEK));
         environment.startEnvironmentComponents();
+        guestLaunchTimeMs = System.currentTimeMillis();
+        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+            "guest exec: " + guestExecLog + " (d8vk=" + (isD8VKEnabled() ? "1" : "0") + ")");
         DeviceProfileFileLogger.step("environment components started, waiting for guest window");
         startLaunchWatchdog();
 

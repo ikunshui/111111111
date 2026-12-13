@@ -433,4 +433,5 @@
     <string name="device_profile_log_retry">Retry writing</string>
     <string name="device_profile_log_empty">No buffered log lines yet.</string>
     <string name="device_profile_log_note">These lines are not written to a file yet (same format as the file, easy to copy).</string>
+    <string name="first_launch_retry_hint">First start of this container was still initializing and exited before showing anything. Start it again — no settings need changing.</string>
 </resources>

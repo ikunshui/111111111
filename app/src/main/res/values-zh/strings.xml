@@ -284,4 +284,5 @@
     <string name="device_profile_log_retry">重试写入</string>
     <string name="device_profile_log_empty">缓冲里还没有日志。</string>
     <string name="device_profile_log_note">下面就是还没写进文件的日志行（格式与文件内一致，可直接复制）。</string>
+    <string name="first_launch_retry_hint">这个容器是第一次启动，还在初始化就退出了（不是配置错）。请再启动一次，不用改任何设置。</string>
 </resources>
