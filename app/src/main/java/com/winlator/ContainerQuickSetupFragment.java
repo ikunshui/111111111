@@ -234,6 +234,7 @@ public class ContainerQuickSetupFragment extends Fragment {
                 applyEraToUi(ERA_VALUES[position]);
                 updateEraNote(ERA_VALUES[position]);
                 refreshPlanForEra(ERA_VALUES[position]);
+                showEraWarningIfAny(ERA_VALUES[position]);
                 // 用户已经玩过预设，气泡没有价值了。
                 if (GameEraPreset.isPreset(ERA_VALUES[position])) dismissEraTip();
             }
@@ -305,7 +306,14 @@ public class ContainerQuickSetupFragment extends Fragment {
         note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
             eraScreenSize.isEmpty() ? getString(R.string.game_era_keep_screen)
                 : getString(R.string.game_era_screen, eraScreenSize),
-            ContainerDetailFragment.winVersionDescription(GameEraPreset.winVersion(normalized))));
+            ContainerDetailFragment.winVersionDescription(GameEraPreset.winVersion(normalized)))
+            + GameEraPreset.noteExtra(normalized, socFamily()));
+    }
+
+    /** 这台设备是 Adreno 还是 Mali —— 年代预设的驱动矩阵靠它分流。 */
+    private String socFamily() {
+        return fingerprint != null ? GameEraPreset.socFamily(fingerprint)
+            : GameEraPreset.SOC_UNKNOWN;
     }
 
     /**
@@ -332,6 +340,17 @@ public class ContainerQuickSetupFragment extends Fragment {
             GameEraPreset.winVersion(normalized));
         // 锁帧开关只在古董档出现，选了就默认勾上，用户可随时取消。
         syncLockFpsCheckBox(normalized, true);
+    }
+
+    /** Mali 上选了跑不动的档（DX12 / DX10-11）时弹一次警告，别让用户以为能流畅玩。 */
+    private void showEraWarningIfAny(String era) {
+        String warning = GameEraPreset.warning(era, socFamily());
+        if (warning.isEmpty() || getContext() == null) return;
+        new android.app.AlertDialog.Builder(getContext())
+            .setTitle("这台设备跑不动这一档")
+            .setMessage(warning)
+            .setPositiveButton("知道了", null)
+            .show();
     }
 
     /** 锁帧开关只属于古董档；预设只负责默认勾上，写不写 30 由用户决定。 */
@@ -623,7 +642,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
             // 再让设备规则补 env，两边看到的才是同一份结果。
             String era = selectedEra();
-            ContainerProfileHelper.applyEra(data, era, isLockFpsChecked());
+            ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily());
             if (!era.isEmpty()) data.put("gameEra", era);
             // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
             driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));

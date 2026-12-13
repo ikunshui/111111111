@@ -70,10 +70,15 @@ public final class EraConfigText {
      * 同时把旧版本写进去的"毒点"清掉：DXVK 2.3.1、cnc-ddraw、1024MB 显存上限。
      */
     public static String applyPreset(String raw, String era, boolean lockFrameRate) {
+        return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN);
+    }
+
+    public static String applyPreset(String raw, String era, boolean lockFrameRate, String soc) {
         String normalized = GameEraPreset.normalize(era);
         Map<String, String> current = firstSegment(raw);
-        Map<String, String> values = fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate), current);
-        List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
+        Map<String, String> values =
+            fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate, soc), current);
+        List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
         if (GameEraPreset.CLASSIC.equals(normalized) && !lockFrameRate
             && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
@@ -105,12 +110,16 @@ public final class EraConfigText {
 
     /** 切回自定义：清掉该档拥有的键 + 旧版本遗留的毒点。 */
     public static String resetPreset(String raw, String era) {
+        return resetPreset(raw, era, GameEraPreset.SOC_UNKNOWN);
+    }
+
+    public static String resetPreset(String raw, String era, String soc) {
         String normalized = GameEraPreset.normalize(era);
         if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
 
         Map<String, String> current = firstSegment(raw);
-        List<String> remove = new ArrayList<>(legacyKeysToRemove(current));
-        for (String key : GameEraPreset.dxwrapperKeys(normalized)) remove.add(key);
+        List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
+        for (String key : GameEraPreset.dxwrapperKeys(normalized, soc)) remove.add(key);
         // 显存是我们注入的 1024 就撤掉，用户自己设的别动。
         if (GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
             remove.add("maxDeviceMemory");
@@ -122,10 +131,20 @@ public final class EraConfigText {
      * 旧版本预设写进去的值：DXVK 2.3.1、cnc-ddraw、1024MB 显存。
      * 只在值确实等于我们写的那一个时才删，避免误伤用户自己设的其它值。
      */
-    private static List<String> legacyKeysToRemove(Map<String, String> current) {
+    private static List<String> legacyKeysToRemove(Map<String, String> current, String era, String soc) {
         List<String> remove = new ArrayList<>();
-        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))) remove.add("version");
-        if (GameEraPreset.LEGACY_DDRAW_WRAPPER.equals(current.get("ddrawWrapper"))) remove.add("ddrawWrapper");
+        // 2.3.1 和 cnc-ddraw 以前是"毒点"，现在按年代 × SoC 矩阵分档启用：
+        // 这一档自己就要用它们的时候不能再删，否则预设刚写进去的版本/包装器立刻被清掉。
+        List<String> owned = new ArrayList<>();
+        for (String key : GameEraPreset.dxwrapperKeys(era, soc)) owned.add(key);
+        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))
+            && !owned.contains("version")) {
+            remove.add("version");
+        }
+        if (GameEraPreset.LEGACY_DDRAW_WRAPPER.equals(current.get("ddrawWrapper"))
+            && !owned.contains("ddrawWrapper")) {
+            remove.add("ddrawWrapper");
+        }
         return remove;
     }
 

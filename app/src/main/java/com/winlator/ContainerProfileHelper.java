@@ -103,6 +103,16 @@ public final class ContainerProfileHelper {
      * @param lockFrameRate 用户是否勾了"锁 30 帧"（只有古董档有这个开关）
      */
     public static void applyEra(JSONObject data, String era, boolean lockFrameRate) {
+        applyEra(data, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN);
+    }
+
+    /**
+     * 年代预设落地（带 SoC 家族）。
+     *
+     * @param soc {@link GameEraPreset#socFamily(DeviceFingerprint)} 的结果，
+     *            Adreno 和 Mali 会用两套完全不同的驱动矩阵（见 GameEraPreset 里的表）。
+     */
+    public static void applyEra(JSONObject data, String era, boolean lockFrameRate, String soc) {
         if (data == null) return;
         String normalized = GameEraPreset.normalize(era);
         try {
@@ -118,27 +128,35 @@ public final class ContainerProfileHelper {
             // 红警2/CS1.6 这类老游戏直接起不来（用户实测就是这个现象）。
             data.put("winVersion", GameEraPreset.winVersion(normalized));
 
-            String dxwrapper = GameEraPreset.dxwrapper(normalized);
-            // 现代档必须 VKD3D（DXVK 不实现 D3D12）；其它年代不动用户选的包装器。
+            String dxwrapper = GameEraPreset.dxwrapper(normalized, soc);
+            // 现代档必须 VKD3D（DXVK 不实现 D3D12）；Mali 上 D3D 退回 WineD3D。
             if (!dxwrapper.isEmpty()) data.put("dxwrapper", dxwrapper);
 
-            // OpenGL 驱动：这几档各自只有一条能出图的组合（古董→Zink / 怀旧→VirGL / 2D→Gladio）。
+            // 年代 × SoC 驱动矩阵：Vulkan 和 OpenGL 两段都可能被预设改写。
             // 一定要在这里落盘：光靠启动时兜底不够——容器的默认 OpenGL 是 Gladio，
             // 启动逻辑只在"还是 Zink"时才改，结果预设选的和实跑的永远对不上（2026-12-13 实机踩到）。
-            String eraOpenGL = GameEraPreset.openGLDriver(normalized);
-            if (!eraOpenGL.isEmpty()) {
+            String eraVulkan = GameEraPreset.vulkanDriver(normalized, soc);
+            String eraOpenGL = GameEraPreset.openGLDriver(normalized, soc);
+            if (!eraVulkan.isEmpty() || !eraOpenGL.isEmpty()) {
                 String currentDriver = data.optString("graphicsDriver", "");
                 if (currentDriver.isEmpty()) {
                     currentDriver = com.winlator.container.GraphicsDrivers.DEFAULT_VULKAN_DRIVER
                         + "," + com.winlator.container.GraphicsDrivers.DEFAULT_OPENGL_DRIVER;
                 }
-                data.put("graphicsDriver",
-                    com.winlator.container.GraphicsDrivers.replaceOpenGLDriver(currentDriver, eraOpenGL));
+                if (!eraVulkan.isEmpty()) {
+                    currentDriver = com.winlator.container.GraphicsDrivers
+                        .replaceVulkanDriver(currentDriver, eraVulkan);
+                }
+                if (!eraOpenGL.isEmpty()) {
+                    currentDriver = com.winlator.container.GraphicsDrivers
+                        .replaceOpenGLDriver(currentDriver, eraOpenGL);
+                }
+                data.put("graphicsDriver", currentDriver);
             }
 
-            // 预设为主：该档拥有的键直接覆盖，历史遗留的 DXVK 2.3.1 也在这里摘掉。
-            data.put("dxwrapperConfig",
-                EraConfigText.applyPreset(data.optString("dxwrapperConfig", ""), normalized, lockFrameRate));
+            // 预设为主：该档拥有的键（显存上限 / 锁帧 / cnc-ddraw / DXVK 版本）直接覆盖。
+            data.put("dxwrapperConfig", EraConfigText.applyPreset(
+                data.optString("dxwrapperConfig", ""), normalized, lockFrameRate, soc));
 
             // Turnip 显存上限：用户没设过才写 1024（TU_OVERRIDE_HEAP_SIZE）。
             applyTurnipConfig(data, normalized);
@@ -146,7 +164,7 @@ public final class ContainerProfileHelper {
             // 环境变量：关掉 mesa_glthread，删掉 ZINK_* 这类现代变量；D8VK 开关也按预设落。
             data.put("envVars", EraConfigText.applyEnv(
                 data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized));
-            Boolean d8vk = GameEraPreset.d8vk(normalized);
+            Boolean d8vk = GameEraPreset.d8vk(normalized, soc);
             if (d8vk != null) data.put("d8vk", d8vk ? "1" : "0");
 
             // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
@@ -158,7 +176,8 @@ public final class ContainerProfileHelper {
                 data.put("envVars", vars.toString());
             }
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "era applied: era=" + normalized
-                + " summary=" + GameEraPreset.summary(normalized)
+                + " soc=" + (soc == null || soc.isEmpty() ? "unknown" : soc)
+                + " summary=" + GameEraPreset.summary(normalized, soc)
                 + " screen=" + data.optString("screenSize", "")
                 + " dxwrapper=" + data.optString("dxwrapper", "")
                 + " dxwrapperConfig=" + data.optString("dxwrapperConfig", "")

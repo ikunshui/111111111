@@ -248,13 +248,13 @@
     <string name="era_entry_modern">现代游戏 · DX12/Vulkan（2017 至今）</string>
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
-    <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。D3D8 老游戏只保留最少的转译层：关闭 D8VK（用 Wine 自带原生 d3d8）、OpenGL 走 Zink（不用 Gladio）、关掉 mesa_glthread 并删除 ZINK_* 现代变量；显存压到 1GB（DXVK + Turnip，你手设过则以你为准），分辨率 800x600、系统 XP。锁不锁 30 帧由下面的勾选框决定。</string>
-    <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。OpenGL 换成 VirGL、1024x768 / Windows XP；D8VK 开关、显存和 Direct3D 包装器都不碰，保持你自己的设置。2026-12-13 实机对照：Turnip+Gladio 黑屏只剩声音、Vulkan=None+Gladio 只有 3 帧、Turnip+Zink 进游戏直接崩溃、Vortek+Gladio 正常 20~30 帧、Turnip+VirGL 正常 20~25 帧。Gladio 不能和 Turnip 同时开（驱动层冲突），但换成 Vortek 就没问题；D8VK 开或关都不影响能跑通的组合。</string>
-    <string name="game_era_note_2d">2D 游戏 / 文字冒险 / 视觉小说 / galgame（含 Ren\'Py 这类 Python 引擎）。刻意绕开 3D 管线：Direct3D 包装器改 WineD3D（不用 DXVK）、关闭 D8VK、OpenGL 走 Gladio（不用 Zink）、关掉 mesa_glthread 并删除 ZINK_* 变量，另外给 Ren\'Py 加三个优化（降低内存占用、关垂直同步、关手柄检测）；显存压到 1GB，分辨率 1024x768、系统 XP。\n注意：游戏里只要有 3D 场景（3D 过场、3D 人物立绘、3D 背景）就请不要选这一档，否则大概率黑屏或闪退。</string>
-    <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。强制改成 1280x720 / Windows 7，其余参数（含 DXVK 版本）保持你自己的设置。</string>
-    <string name="game_era_note_modern">赛博朋克 2077 / 黑神话。强制换 VKD3D，改成 1280x720 / Windows 10；手机上还是建议云游戏。</string>
+    <string name="game_era_note_classic">古董游戏（DX7–DX8，红警2 / CS 1.6 / GTA 罪恶都市）。骁龙（Adreno）：Vortek + Gladio、关 D8VK、显存压 1GB、800x600、XP；天玑/麒麟（Mali）：VirGL + WineD3D、显存压 1GB、800x600、XP。锁不锁 30 帧由下面的勾选框决定。</string>
+    <string name="game_era_note_retro">怀旧游戏（DX9，GTA 圣安地列斯 / 魔兽 3.3.5）。骁龙（Adreno）：Vortek + Gladio，实机 20~30 帧；天玑/麒麟（Mali）：VirGL + WineD3D。1024x768、Windows XP，D8VK 和显存都不碰。注意 Turnip + Gladio 会黑屏只剩声音，预设已经自动避开这个组合。</string>
+    <string name="game_era_note_2d">2D / 文字 / 视觉小说 / galgame（含 Ren\'Py）。骁龙和 Mali 走同一套：VirGL + WineD3D + cnc-ddraw（DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 的黑屏、花屏、卡顿），再关掉 D8VK 和 mesa_glthread、加三个 Ren\'Py 变量，显存压 1GB、1024x768、XP。\n注意：游戏里只要有 3D 场景（3D 过场、3D 立绘、3D 背景）就不要选这一档，大概率黑屏或闪退。</string>
+    <string name="game_era_note_tens">十年前（DX10/DX11，GTA5 / 上古卷轴5 / 巫师3）。骁龙（Adreno）：Turnip + DXVK 2.3.1（显存占用小、对老 GPU 更宽容）；天玑/麒麟（Mali）：强制 VirGL，能进游戏就算成功，不要指望流畅。1280x720、Windows 7。</string>
+    <string name="game_era_note_modern">现代游戏（DX12，赛博朋克 2077 / 黑神话）。骁龙（Adreno）：Turnip + VKD3D；天玑/麒麟（Mali）：强制 VirGL 并弹窗警告——手机跑 DX12 基本没戏，还是云游戏现实。1280x720、Windows 10。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
-    <string name="game_era_tip">提示：默认是「自定义」。选「古董游戏」会：关掉 D8VK 改走 Wine 原生 d3d8、OpenGL 换 Zink、关掉 mesa_glthread 并清掉 ZINK_* 变量、显存压到 1GB、分辨率 800x600、系统 XP——这正是实机能进游戏的那套。切回「自定义」会还原这些参数。</string>
+    <string name="game_era_tip">提示：默认是「自定义」。选「古董游戏」会：关掉 D8VK 改走 Wine 原生 d3d8、骁龙用 Vortek + Gladio（Mali 用 VirGL + WineD3D）、关掉 mesa_glthread 并清掉 ZINK_* 变量、显存压到 1GB、分辨率 800x600、系统 XP。每个年代都会按这台设备的 SoC 自动选一套驱动，说明里会写清楚最终用的是哪套；切回「自定义」会还原这些参数。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：%2$s · %3$s</string>
     <string name="d8vk_toggle">D3D8 走 D8VK 转译（关闭则用 Wine 自带 d3d8，闪退时先关这个）</string>

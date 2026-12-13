@@ -110,28 +110,27 @@ public final class GameEraPreset {
         return !normalize(era).equals(CUSTOM);
     }
 
-    /** 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键。只剩古董档的可选锁帧。 */
+    /**
+     * 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键：切回自定义时按这些键清场。
+     * 年代 × SoC 矩阵里各档写的东西不同，这里必须跟着矩阵走。
+     */
     public static String[] dxwrapperKeys(String era) {
-        return normalize(era).equals(CLASSIC) ? new String[]{"framerate"} : new String[0];
+        return dxwrapperKeys(era, SOC_UNKNOWN);
+    }
+
+    public static String[] dxwrapperKeys(String era, String soc) {
+        String normalized = normalize(era);
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        if (wantsVideoMemoryCap(normalized)) keys.add("maxDeviceMemory");
+        if (CLASSIC.equals(normalized)) keys.add("framerate");
+        if (!ddrawWrapper(normalized, soc).isEmpty()) keys.add("ddrawWrapper");
+        if (!dxvkVersion(normalized, soc).isEmpty()) keys.add("version");
+        return keys.toArray(new String[0]);
     }
 
     /** 这一档拥有的 Turnip 配置键：预设不再限制显存，一个都没有。 */
     public static String[] turnipKeys(String era) {
         return new String[0];
-    }
-
-    /**
-     * 预设要换掉的 Direct3D 包装器；空字符串表示保持容器当前选择。
-     * 只有 DX12 时代必须换 VKD3D —— DXVK 根本不实现 D3D12。
-     */
-    public static String dxwrapper(String era) {
-        String normalized = normalize(era);
-        // 只有现代档必须换 VKD3D（DXVK 不实现 D3D12）；
-        // 2D 档故意退回 WineD3D：2D/galgame 不吃 Vulkan，少一层 DXVK 就少一类崩溃；
-        // 其它年代保持容器当前的 DXVK，不再强制 WineD3D。
-        if (MODERN.equals(normalized)) return "vkd3d";
-        if (TWO_D.equals(normalized)) return "wined3d";
-        return "";
     }
 
     /**
@@ -174,15 +173,23 @@ public final class GameEraPreset {
         return dxwrapperConfig(era, true);
     }
 
+    public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
+        return dxwrapperConfig(era, lockFrameRate, SOC_UNKNOWN);
+    }
+
     /**
      * 写进 dxwrapperConfig 的键值。调用方按"预设为主"直接覆盖，不再只填空缺。
      *
      * @param lockFrameRate 用户是否勾了"锁 30 帧"；只有勾了才写 framerate。
      *                      DXVK 版本一律不写（2.4.1 兼容性更好）。
      */
-    public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
+    public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate, String soc) {
         Map<String, String> config = new LinkedHashMap<>();
         String normalized = normalize(era);
+        String ddraw = ddrawWrapper(normalized, soc);
+        if (!ddraw.isEmpty()) config.put("ddrawWrapper", ddraw);
+        String version = dxvkVersion(normalized, soc);
+        if (!version.isEmpty()) config.put("version", version);
         if (wantsVideoMemoryCap(normalized)) {
             // RenderWare / 早期 2D 引擎会把显存上限当成可用显存来算表面：
             // 不压到 1GB 就会申请失败（爆显存 / 黑屏 / c0000005）。
@@ -244,28 +251,198 @@ public final class GameEraPreset {
         return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
     }
 
-    /**
-     * 预设不创建的 D3D8 转译：古董档、2D 档关掉 D8VK，一律用 Wine 自带的原生 d3d8。
-     * null 表示"不改容器的 D8VK 开关"。
-     */
-    public static Boolean d8vk(String era) {
-        String normalized = normalize(era);
-        // 怀旧档不碰 D8VK：2026-12-13 实机复测，D8VK 开着也能出图，黑屏的元凶只是 Gladio。
-        // 预设只换 OpenGL 驱动，D8VK 交给用户自己的开关。
-        return CLASSIC.equals(normalized) || TWO_D.equals(normalized) ? Boolean.FALSE : null;
+    // ===================== 年代 × SoC 驱动矩阵 =====================
+    //
+    // 同一个年代在 Adreno 和 Mali 上要用完全不同的驱动组合，这是 2026-12-13 实机穷举出来的：
+    //
+    // | 年代        | Adreno（骁龙）              | Mali（天玑/麒麟）        |
+    // |-------------|-----------------------------|--------------------------|
+    // | 2D / galgame| VirGL + WineD3D + cnc-ddraw | 同左                     |
+    // | 古董 DX7-8  | Vortek + Gladio + D8VK 关   | VirGL + WineD3D          |
+    // | 怀旧 DX9    | Vortek + Gladio（20~30 帧） | VirGL + WineD3D          |
+    // | 十年前 DX11 | Turnip + DXVK 2.3.1         | VirGL（只求能进）        |
+    // | 现代 DX12   | Turnip + VKD3D              | VirGL + 弹窗警告         |
+    //
+    // Gladio 是 OpenGL→GLES 的包装层，只在 Adreno 原生 GLES 上稳；Mali 上出图要靠 VirGL，
+    // 这也是仓库里一直以来的结论（DeviceBlacklist 里 Mali 的相关规则同源）。
+    // Vortek 与 Gladio 同属厂商栈，能共存；Turnip 是 freedreno，和 Gladio 抢 GPU 会黑屏。
+
+    /** 驱动标识：与 com.winlator.container.GraphicsDrivers 的常量值保持一致（本类保持纯 Java）。 */
+    public static final String VULKAN_TURNIP = "turnip";
+    public static final String VULKAN_VORTEK = "vortek";
+    public static final String OPENGL_VIRGL = "virgl";
+    public static final String OPENGL_GLADIO = "gladio";
+
+    /** 骁龙 / Adreno：走原生 GLES 的那一套。 */
+    public static final String SOC_ADRENO = "adreno";
+    /** 天玑 / 麒麟：Mali，Gladio 不可用，只能靠 VirGL。 */
+    public static final String SOC_MALI = "mali";
+    /** 指纹里读不到 GPU：按 Adreno 处理（绝大多数设备），要保底请显式传 SOC_MALI。 */
+    public static final String SOC_UNKNOWN = "";
+
+    /** 从设备指纹判断 SoC 家族（纯 Java，自检里可以直接构造 DeviceFingerprint 验证）。 */
+    public static String socFamily(DeviceFingerprint fingerprint) {
+        if (fingerprint == null) return SOC_UNKNOWN;
+        return socFamily(fingerprint.get(DeviceFingerprint.GL_RENDERER),
+            fingerprint.get(DeviceFingerprint.GL_VENDOR),
+            fingerprint.adrenoModel(),
+            fingerprint.get(DeviceFingerprint.SOC_MODEL));
     }
 
     /**
-     * 强制使用的 OpenGL 驱动：古董档用 Zink，2D 档用 Gladio（原生 GL，不绕 Vulkan）。
-     * 空串表示不动用户的 OpenGL 驱动。
+     * 判断 SoC 家族：先看 GL renderer/vendor，再看 adreno 型号，最后看 SoC 型号。
+     * 判不出来返回 SOC_UNKNOWN，由 {@link #isMali(String)} 决定兜底。
      */
-    public static String openGLDriver(String era) {
+    public static String socFamily(String glRenderer, String glVendor, int adrenoModel, String socModel) {
+        String renderer = glRenderer == null ? "" : glRenderer.toLowerCase(Locale.ENGLISH);
+        String vendor = glVendor == null ? "" : glVendor.toLowerCase(Locale.ENGLISH);
+        String soc = socModel == null ? "" : socModel.toLowerCase(Locale.ENGLISH);
+        if (adrenoModel > 0 || renderer.contains("adreno") || vendor.contains("adreno")
+            || soc.contains("qcom") || soc.contains("qualcomm") || soc.contains("sm7")
+            || soc.contains("sm8") || soc.contains("sdm")) {
+            return SOC_ADRENO;
+        }
+        if (renderer.contains("mali") || renderer.contains("immortalis") || renderer.contains("xclipse")
+            || vendor.contains("arm") || soc.contains("mediatek") || soc.contains("mt6")
+            || soc.contains("mt8") || soc.contains("dimensity") || soc.contains("kirin")
+            || soc.contains("hi6") || soc.contains("hi3")) {
+            return SOC_MALI;
+        }
+        return SOC_UNKNOWN;
+    }
+
+    /** 只有明确判成 Mali 才走 Mali 分支；未知一律按 Adreno 处理。 */
+    public static boolean isMali(String soc) {
+        return SOC_MALI.equals(soc);
+    }
+
+    /** 强制使用的 Vulkan 驱动；空串表示不动用户的选择。 */
+    public static String vulkanDriver(String era) {
+        return vulkanDriver(era, SOC_UNKNOWN);
+    }
+
+    public static String vulkanDriver(String era, String soc) {
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized)) return "zink";
-        // 怀旧档避开 Gladio 换成 VirGL：实机复测（2026-12-13，圣安地列斯）里 Gladio 只出声不出画，
-        // 换 VirGL 后出图 20~25 帧；D8VK 开或关都能跑，所以只换驱动、不动 D8VK。
-        if (RETRO.equals(normalized)) return "virgl";
-        if (TWO_D.equals(normalized)) return "gladio";
+        if (isMali(soc)) {
+            // Mali：Vortek/Turnip 都不是"预设该替你定"的东西，留给设备和用户；
+            // 这几档的活命组合是 OpenGL 侧的 VirGL（见 openGLDriver）。
+            return "";
+        }
+        switch (normalized) {
+            case CLASSIC:
+            case RETRO:
+                // Gladio 只有配 Vortek 才不抢 GPU：Turnip + Gladio 实测黑屏只剩声音。
+                return VULKAN_VORTEK;
+            case TENS:
+            case MODERN:
+                return VULKAN_TURNIP;
+            default:
+                return "";
+        }
+    }
+
+    /** 强制使用的 OpenGL 驱动；空串表示不动用户的 OpenGL 驱动。 */
+    public static String openGLDriver(String era) {
+        return openGLDriver(era, SOC_UNKNOWN);
+    }
+
+    public static String openGLDriver(String era, String soc) {
+        String normalized = normalize(era);
+        boolean mali = isMali(soc);
+        switch (normalized) {
+            case TWO_D:
+                // 2D / galgame：两个家族都走 VirGL（Mali 上这是唯一能出图的 GL 路径）。
+                return OPENGL_VIRGL;
+            case CLASSIC:
+            case RETRO:
+                return mali ? OPENGL_VIRGL
+                            : OPENGL_GLADIO;
+            case TENS:
+            case MODERN:
+                // Adreno 上这两档走 Vulkan（DXVK/VKD3D），GL 驱动留空不动；
+                // Mali 上只能强制 VirGL，进不进得去另说。
+                return mali ? OPENGL_VIRGL : "";
+            default:
+                return "";
+        }
+    }
+
+    /** 预设要换掉的 Direct3D 包装器；空字符串表示保持容器当前选择。 */
+    public static String dxwrapper(String era) {
+        return dxwrapper(era, SOC_UNKNOWN);
+    }
+
+    public static String dxwrapper(String era, String soc) {
+        String normalized = normalize(era);
+        switch (normalized) {
+            case MODERN:
+                // DXVK 根本不实现 D3D12，现代档只能 VKD3D。
+                return "vkd3d";
+            case TWO_D:
+                // 2D/galgame 不吃 Vulkan：少一层 DXVK 就少一类崩溃。
+                return "wined3d";
+            case CLASSIC:
+            case RETRO:
+                // Mali 上没有可用的 DXVK 后端，退回 WineD3D over VirGL。
+                return isMali(soc) ? "wined3d" : "";
+            default:
+                return "";
+        }
+    }
+
+    /** 预设要挂的 DirectDraw 包装器；只有 2D 档挂 cnc-ddraw。 */
+    public static String ddrawWrapper(String era) {
+        return ddrawWrapper(era, SOC_UNKNOWN);
+    }
+
+    public static String ddrawWrapper(String era, String soc) {
+        // cnc-ddraw 是 DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 游戏的黑屏/花屏/卡顿。
+        // 它只影响 DDraw（红警2、galgame 这类），对 3D 游戏无副作用，所以 2D 档两个家族都挂。
+        return TWO_D.equals(normalize(era)) ? "cnc-ddraw" : "";
+    }
+
+    /** 预设要钉的 DXVK 版本；空串表示不钉（用内置默认版本）。 */
+    public static String dxvkVersion(String era) {
+        return dxvkVersion(era, SOC_UNKNOWN);
+    }
+
+    public static String dxvkVersion(String era, String soc) {
+        // 十年前（DX10/11）在 Adreno 上用 2.3.1：显存占用小、对老 GPU 更宽容；
+        // Mali 上 DXVK 这条基本指望不上，不钉版本。
+        return TENS.equals(normalize(era)) && !isMali(soc) ? LEGACY_PINNED_DXVK_VERSION : "";
+    }
+
+    /**
+     * 预设不创建的 D3D8 转译（null = 不改容器的 D8VK 开关）。
+     * 古董档一律关；2D 档关；Mali 的怀旧档走 WineD3D 也关。
+     */
+    public static Boolean d8vk(String era) {
+        return d8vk(era, SOC_UNKNOWN);
+    }
+
+    public static Boolean d8vk(String era, String soc) {
+        String normalized = normalize(era);
+        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)) return Boolean.FALSE;
+        // 怀旧档：Adreno 用 Vortek+Gladio+DXVK，D8VK 开着也能跑（2026-12-13 实机），不动；
+        // Mali 退回 WineD3D，D8VK 没有意义，关掉。
+        if (RETRO.equals(normalized) && isMali(soc)) return Boolean.FALSE;
+        return null;
+    }
+
+    /**
+     * 这一档在这台设备上"注定跑不动"的提示，空串表示没话要说。
+     * 目前只有 Mali 的现代档：DX12 需要 Vulkan 计算/描述符能力，Mali 上 VKD3D 基本起不来。
+     */
+    public static String warning(String era, String soc) {
+        if (!isMali(soc)) return "";
+        if (MODERN.equals(normalize(era))) {
+            return "这台设备是 Mali GPU：DX12 游戏在手机上本来就指望不上，"
+                + "已经强制改成 VirGL，能进桌面就算成功；想玩 3A 请用云游戏。";
+        }
+        if (TENS.equals(normalize(era))) {
+            return "这台设备是 Mali GPU：DX10/11 游戏已经强制改成 VirGL，"
+                + "能进游戏就算成功，不要指望流畅。";
+        }
         return "";
     }
 
@@ -278,21 +455,74 @@ public final class GameEraPreset {
         return new String[]{"mesa_glthread"};
     }
 
-    /** 给日志/预览用的一行摘要。 */
+    /** 给日志/预览用的一行摘要（不含设备信息）。 */
     public static String summary(String era) {
-        switch (normalize(era)) {
+        return summary(era, SOC_UNKNOWN);
+    }
+
+    /** 给日志/预览用的一行摘要：带上这台设备实际会用的驱动组合。 */
+    public static String summary(String era, String soc) {
+        String normalized = normalize(era);
+        String drivers = driverSummary(normalized, soc);
+        switch (normalized) {
             case CLASSIC:
-                return "古董游戏：原生 D3D8、Zink、显存 1GB、800x600、XP";
+                return "古董游戏：D3D8、显存 1GB、800x600、XP（" + drivers + "）";
             case RETRO:
-                return "怀旧游戏：OpenGL 用 VirGL、1024x768、XP（不碰 D8VK、不压显存、不换包装器）";
+                return "怀旧游戏：1024x768、XP（" + drivers + "）";
             case TWO_D:
-                return "2D / 文字 / galgame：WineD3D、关 D8VK、Ren'Py 优化、显存 1GB、1024x768、XP";
+                return "2D / 文字 / galgame：WineD3D + cnc-ddraw、Ren'Py 优化、显存 1GB、1024x768、XP（"
+                    + drivers + "）";
             case TENS:
-                return "十年前：分辨率/系统版本（DXVK 版本保持默认）";
+                return "十年前：DX10/11、1280x720、Win7（" + drivers + "）";
             case MODERN:
-                return "现代游戏：VKD3D";
+                return "现代游戏：DX12、VKD3D、1280x720、Win10（" + drivers + "）";
             default:
                 return "自定义：不套预设";
+        }
+    }
+
+    /**
+     * 预设说明里追加的"这台设备实际会用哪套驱动"，直接贴在年代说明后面。
+     * 空串表示自定义档，不需要多说。
+     */
+    public static String noteExtra(String era, String soc) {
+        String normalized = normalize(era);
+        if (!isPreset(normalized)) return "";
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n\n驱动组合（").append(isMali(soc) ? "Mali · 天玑/麒麟" : "Adreno · 骁龙")
+          .append("）：").append(driverSummary(normalized, soc));
+        String warn = warning(normalized, soc);
+        if (!warn.isEmpty()) sb.append("\n注意：").append(warn);
+        return sb.toString();
+    }
+
+    /** "Vortek + Gladio" / "VirGL + WineD3D" 这种给人看的驱动组合。 */
+    public static String driverSummary(String era, String soc) {
+        String normalized = normalize(era);
+        StringBuilder sb = new StringBuilder();
+        for (String id : new String[]{vulkanDriver(normalized, soc), openGLDriver(normalized, soc),
+                                      dxwrapper(normalized, soc)}) {
+            if (id == null || id.isEmpty()) continue;
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(displayName(id));
+        }
+        return sb.length() == 0 ? "保持你自己的驱动设置" : sb.toString();
+    }
+
+    /** 驱动标识 → 界面上的写法（大小写按各家官方写法）。 */
+    public static String displayName(String driver) {
+        if (driver == null) return "";
+        switch (driver.toLowerCase(Locale.ENGLISH)) {
+            case VULKAN_TURNIP: return "Turnip";
+            case VULKAN_VORTEK: return "Vortek";
+            case OPENGL_VIRGL: return "VirGL";
+            case OPENGL_GLADIO: return "Gladio";
+            case "zink": return "Zink";
+            case "wined3d": return "WineD3D";
+            case "vkd3d": return "VKD3D";
+            case "dxvk": return "DXVK";
+            case "none": return "None";
+            default: return driver;
         }
     }
 }

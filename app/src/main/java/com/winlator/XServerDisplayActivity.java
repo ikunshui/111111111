@@ -254,21 +254,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // 说明他自己试过并选了这条路，不能再被年代预设悄悄改回去——否则界面上写着 Gladio，
             // 实际跑的是 VirGL，测多少轮都看不到变化（2026-12-12 实机踩到）。
             final String launchEra = GameEraPreset.normalize(container.getGameEra());
-            String eraOpenGL = GameEraPreset.openGLDriver(launchEra);
+            // 年代 × SoC 矩阵：Mali 上 Gladio 不可用，统一降到 VirGL（GameEraPreset 内部已按 soc 分流）。
+            final String launchSoc = com.winlator.core.GPUHelper.isMali(this)
+                ? GameEraPreset.SOC_MALI : GameEraPreset.SOC_ADRENO;
+            String eraOpenGL = GameEraPreset.openGLDriver(launchEra, launchSoc);
             if (!eraOpenGL.isEmpty()) {
                 String currentOpenGL = GraphicsDrivers.parseIdentifiers(graphicsDriver)[1];
                 // 只改"还是 Zink"的情况（默认值）。用户明确改成了 Gladio/VirGL，
                 // 说明他试过并选了这条路，预设不能再悄悄改回去（2026-12-12 实机踩过）。
                 if (GraphicsDrivers.ZINK.equals(currentOpenGL)) {
-                    boolean mali = com.winlator.core.GPUHelper.isMali(this);
-                    if (mali && (GraphicsDrivers.ZINK.equals(eraOpenGL)
-                        || GraphicsDrivers.GLADIO.equals(eraOpenGL))) {
-                        // Mali 上 Zink 必崩、Gladio 也不可用，唯一能出图的是 VirGL。
-                        eraOpenGL = GraphicsDrivers.VIRGL;
-                    }
                     graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
                     DeviceProfileFileLogger.step(launchEra + " era: OpenGL driver forced to "
-                        + eraOpenGL + " (from " + currentOpenGL + ")");
+                        + eraOpenGL + " (from " + currentOpenGL + ", soc=" + launchSoc + ")");
                 }
                 else {
                     DeviceProfileFileLogger.step(launchEra + " era: keep user OpenGL driver "

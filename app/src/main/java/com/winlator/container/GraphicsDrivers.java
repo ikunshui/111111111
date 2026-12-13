@@ -41,6 +41,15 @@ public abstract class GraphicsDrivers {
         return identifiers[0] + "," + openGLDriver;
     }
 
+    /**
+     * 只替换 Vulkan 驱动，保留 OpenGL 驱动。
+     * 年代 × SoC 矩阵里 Adreno 的怀旧档要用 Vortek、十年前/现代档要用 Turnip。
+     */
+    public static String replaceVulkanDriver(String graphicsDriver, String vulkanDriver) {
+        String[] identifiers = parseIdentifiers(graphicsDriver);
+        return vulkanDriver + "," + identifiers[1];
+    }
+
     public static boolean isVulkanDriver(String identifier) {
         return identifier != null && (identifier.equals(TURNIP) || identifier.equals(VORTEK) || identifier.equals(NONE));
     }

@@ -364,7 +364,7 @@ public class ContainerDetailFragment extends Fragment {
                             container.putExtra("d8vk", null);
                         }
                         else {
-                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate);
+                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate, socFamily());
                             // 预设关掉的 D8VK 必须真的落到容器上（checkbox 只在编辑时才写）。
                             if (eraData.has("d8vk")) container.putExtra("d8vk", eraData.optString("d8vk"));
                             OptimizationPlan eraPlan = planForNewContainer(context, eraData);
@@ -456,7 +456,7 @@ public class ContainerDetailFragment extends Fragment {
 
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
-                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view));
+                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view), socFamily());
                         // 引擎启动时要按年代选 OpenGL 驱动（古董→Zink / 2D→Gladio），必须落盘。
                         data.put("gameEra", gameEra);
                         // 同上：把预设写入的显存上限回填到驱动配置控件。
@@ -487,6 +487,24 @@ public class ContainerDetailFragment extends Fragment {
                 Log.w(TAG_DEVICE_PROFILE, "fingerprint warm-up failed", e);
             }
         });
+    }
+
+    /**
+     * 这台设备是 Adreno 还是 Mali —— 年代预设的驱动矩阵靠它分流。
+     * 指纹可能还没采完（异步预热），读不到就当未知（按 Adreno 处理）。
+     */
+    private String socFamily() {
+        Context context = getContext();
+        if (context == null) return com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
+        try {
+            Context appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+            return com.winlator.deviceprofile.GameEraPreset.socFamily(
+                com.winlator.deviceprofile.DeviceProfileService.getFingerprint(appContext));
+        }
+        catch (Exception e) {
+            return com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
+        }
     }
 
     /** 新建容器：dry-run 预览 -> 用户确认 -> 备份/应用/审计/回读校验 -> 真正创建。 */
@@ -925,7 +943,8 @@ public class ContainerDetailFragment extends Fragment {
         note.setText(getString(R.string.game_era_note_with_summary, getString(noteRes),
             eraScreenSize.isEmpty() ? getString(R.string.game_era_keep_screen)
                 : getString(R.string.game_era_screen, eraScreenSize),
-            winVersionDescription(com.winlator.deviceprofile.GameEraPreset.winVersion(normalized))));
+            winVersionDescription(com.winlator.deviceprofile.GameEraPreset.winVersion(normalized)))
+            + com.winlator.deviceprofile.GameEraPreset.noteExtra(normalized, socFamily()));
     }
 
     private void createWineConfigurationTab(View view) {
