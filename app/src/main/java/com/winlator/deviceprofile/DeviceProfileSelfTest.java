@@ -639,6 +639,27 @@ public final class DeviceProfileSelfTest {
             && "false".equals(cleanedMap.get("mesa_glthread"))
             && "noconform".equals(cleanedMap.get("TU_DEBUG")));
 
+        // 启动侧兜底（XServerDisplayActivity）：只删不写，覆盖的必须是"完全不碰 Zink"的那几档，
+        // 否则会把用户自己在 3D 档手写的 ZINK_* 也一起清掉。
+        check("T80f legacy env cleanup covers exactly the non-Zink eras",
+            java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.CLASSIC))
+                .contains("ZINK_DEBUG")
+            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.TWO_D))
+                .contains("ZINK_DESCRIPTORS")
+            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.TWO_D_MODERN))
+                .contains("ZINK_DEBUG")
+            && GameEraPreset.envVarsToRemove(GameEraPreset.RETRO).length == 0
+            && GameEraPreset.envVarsToRemove(GameEraPreset.TENS).length == 0
+            && GameEraPreset.envVarsToRemove(GameEraPreset.MODERN).length == 0
+            && GameEraPreset.envVarsToRemove(GameEraPreset.CUSTOM).length == 0);
+
+        // 未知 SoC 的兜底：矩阵仍按 Adreno 算（历史行为，不动），
+        // 真正防"Mali 被当成 Adreno"的是界面层的 GL 探针（ContainerDetailFragment.socFamily）。
+        check("T80g unknown SoC keeps the documented Adreno fallback",
+            GameEraPreset.SOC_UNKNOWN.equals(GameEraPreset.socFamily("", "", 0, ""))
+            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO, GameEraPreset.SOC_UNKNOWN))
+            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO, GameEraPreset.SOC_MALI)));
+
         // ---- T81 年代 × SoC 驱动矩阵 ----
         check("T81 socFamily detects Adreno / Mali / unknown",
             GameEraPreset.SOC_ADRENO.equals(GameEraPreset.socFamily("Adreno (TM) 642L", "", 0, ""))

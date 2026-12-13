@@ -384,7 +384,13 @@ public class ContainerDetailFragment extends Fragment {
                         // 年代预设会指定 OpenGL 驱动（怀旧→VirGL 等），下拉框也得跟着变，
                         // 否则界面写着 Gladio、实际存的是 VirGL，用户又会以为预设没生效。
                         String eraDriver = eraData.optString("graphicsDriver", "");
-                        if (!eraDriver.isEmpty()) graphicsDriverPicker.setGraphicsDriver(eraDriver);
+                        if (!eraDriver.isEmpty()) {
+                            graphicsDriverPicker.setGraphicsDriver(eraDriver);
+                            // 关键：落盘用的是这个方法里的局部变量，之前只刷了下拉框没刷变量，
+                            // 于是"预设改驱动"在编辑模式里永远写不进容器（界面写了 Gladio，
+                            // container.json 还是旧值）。2026-12-13 复查发现。
+                            graphicsDriver = eraDriver;
+                        }
                         // 系统版本只活在容器的 .wine/system.reg，不在 container.json 里：
                         // 这里必须按预设把注册表改掉，否则选了古董档还是 Win10。
                         applyWinVersionIdentifier(container, eraData.optString("winVersion", ""));
@@ -394,8 +400,17 @@ public class ContainerDetailFragment extends Fragment {
                     // D8VK 真值：预设说了算（eraData 已写过 container extra），否则看开关。
                     // 以前这里无条件用 checkbox 覆盖，选了古董档（预设要求关 D8VK）也会被写回 1。
                     String eraD8vk = eraData != null && eraData.has("d8vk") ? eraData.optString("d8vk") : null;
+                    // 预设再改一次驱动，就再验一次黑名单：弹窗发生在套预设之前，
+                    // 预设改出的组合不能绕过"这台设备一开就崩"的判断。
+                    String beforeD8vk = eraD8vk != null ? eraD8vk : d8vkForBlacklist(view);
+                    String[] safe = ContainerProfileHelper.enforceBlacklist(
+                        getContext(), graphicsDriver, beforeD8vk);
+                    graphicsDriver = safe[0];
+                    if (eraD8vk != null) eraD8vk = safe[1];
                     CheckBox cbD8VK = view.findViewById(R.id.CBD8VK);
                     if (cbD8VK != null && cbD8VK.getVisibility() == View.VISIBLE) {
+                        // 黑名单把 D8VK 判死时，开关也得跟着倒，否则下一行又把它写回 1。
+                        if (!safe[1].equals(beforeD8vk)) cbD8VK.setChecked("1".equals(safe[1]));
                         container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
                     }
                     else if (eraD8vk != null) {
@@ -508,8 +523,15 @@ public class ContainerDetailFragment extends Fragment {
         try {
             Context appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
-            return com.winlator.deviceprofile.GameEraPreset.socFamily(
+            String family = com.winlator.deviceprofile.GameEraPreset.socFamily(
                 com.winlator.deviceprofile.DeviceProfileService.getFingerprint(appContext));
+            if (!family.isEmpty()) return family;
+            // 指纹还没预热完（异步采集）：退回 GL 探针。
+            // 不能直接按 Adreno 兜底 —— 那会把 Mali 机器套成 Vortek + Gladio，而 Gladio
+            // 在 Mali 上出不了图，表现为"建完容器一启动就黑屏"。
+            return com.winlator.core.GPUHelper.isMali(appContext)
+                ? com.winlator.deviceprofile.GameEraPreset.SOC_MALI
+                : com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
         }
         catch (Exception e) {
             return com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;

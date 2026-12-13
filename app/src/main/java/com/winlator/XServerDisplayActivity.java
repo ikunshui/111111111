@@ -630,6 +630,16 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             envVars.putAll(container.getEnvVars());
             if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));
+            // 旧版本升级上来的容器可能残留 ZINK_*：这几档（古董 / 2D）已经完全不碰 Zink，
+            // 保存路径会删，但"只启动不保存"的老容器只有这里能兜住 —— 否则 ZINK_DEBUG
+            // 会被 Zink 之外的驱动当成噪声带进环境。只删不写，不动用户自己设的其他变量。
+            for (String legacyKey : GameEraPreset.envVarsToRemove(container.getGameEra())) {
+                if (envVars.has(legacyKey)) {
+                    envVars.remove(legacyKey);
+                    DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                        "legacy env dropped: " + legacyKey + " (era=" + container.getGameEra() + ")");
+                }
+            }
             if (!envVars.has("WINEESYNC")) envVars.put("WINEESYNC", "1");
 
             guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());

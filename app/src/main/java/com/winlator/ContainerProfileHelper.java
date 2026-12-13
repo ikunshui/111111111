@@ -189,6 +189,40 @@ public final class ContainerProfileHelper {
     }
 
     /**
+     * 预设落盘前的最后一道闸：用「预设套完之后的最终值」再过一遍设备黑名单。
+     *
+     * 为什么需要：黑名单弹窗发生在套预设**之前**（用户点的是他看到的那个组合），
+     * 而年代矩阵在这之后还会改 Vulkan/OpenGL 段。预设一旦改出一个本机必崩的组合，
+     * 用户的那次确认就被静默覆盖了（2026-12-13 代码复查发现）。
+     *
+     * 这里不弹窗：该问的已经问过，直接按建议值修正并留痕。
+     *
+     * @return {driver, d8vk}，没有命中就原样返回。
+     */
+    public static String[] enforceBlacklist(Context context, String driver, String d8vk) {
+        String currentDriver = driver == null ? "" : driver;
+        String currentD8vk = d8vk == null ? "0" : d8vk;
+        if (context == null) return new String[]{currentDriver, currentD8vk};
+        try {
+            List<com.winlator.deviceprofile.DeviceBlacklist.Issue> issues =
+                com.winlator.deviceprofile.DeviceBlacklist.check(context, currentDriver, currentD8vk);
+            if (issues.isEmpty()) return new String[]{currentDriver, currentD8vk};
+            String fixedDriver = com.winlator.deviceprofile.DeviceBlacklist
+                .applySuggestions(issues, currentDriver);
+            String fixedD8vk = com.winlator.deviceprofile.DeviceBlacklist
+                .applyD8VK(issues, currentD8vk);
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.UI,
+                "blacklist after preset: driver " + currentDriver + " -> " + fixedDriver
+                    + ", d8vk " + currentD8vk + " -> " + fixedD8vk);
+            return new String[]{fixedDriver, fixedD8vk};
+        }
+        catch (Throwable e) {
+            Log.w(TAG, "cannot enforce blacklist after preset", e);
+            return new String[]{currentDriver, currentD8vk};
+        }
+    }
+
+    /**
      * 切回「自定义」：把上一档预设写进去的参数清掉、恢复默认。
      *
      * - 分辨率回默认、gameEra 清空（Windows 版本由页面/注册表那边一起改）；

@@ -322,8 +322,16 @@ public class ContainerQuickSetupFragment extends Fragment {
 
     /** 这台设备是 Adreno 还是 Mali —— 年代预设的驱动矩阵靠它分流。 */
     private String socFamily() {
-        return fingerprint != null ? GameEraPreset.socFamily(fingerprint)
+        String family = fingerprint != null ? GameEraPreset.socFamily(fingerprint)
             : GameEraPreset.SOC_UNKNOWN;
+        if (!family.isEmpty()) return family;
+        // 指纹还没预热完（异步采集）：退回 GL 探针，别把 Mali 当 Adreno 套 Vortek + Gladio。
+        Context context = getContext();
+        if (context == null) return GameEraPreset.SOC_UNKNOWN;
+        Context appContext = context.getApplicationContext() != null
+            ? context.getApplicationContext() : context;
+        return com.winlator.core.GPUHelper.isMali(appContext)
+            ? GameEraPreset.SOC_MALI : GameEraPreset.SOC_UNKNOWN;
     }
 
     /**
@@ -675,6 +683,12 @@ public class ContainerQuickSetupFragment extends Fragment {
             String era = selectedEra();
             ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily());
             if (!era.isEmpty()) data.put("gameEra", era);
+            // 预设改完驱动之后再过一遍黑名单：弹窗发生在套预设之前，
+            // 预设如果改出一个本机必崩的组合，刚才那次确认就被绕过去了。
+            String[] safe = ContainerProfileHelper.enforceBlacklist(context,
+                data.optString("graphicsDriver", ""), data.optString("d8vk", "0"));
+            data.put("graphicsDriver", safe[0]);
+            if (data.has("d8vk")) data.put("d8vk", safe[1]);
             // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
             driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));
             // 年代预设可能换 OpenGL 驱动（怀旧→VirGL），下拉框也得跟着变，界面和落盘才一致。
