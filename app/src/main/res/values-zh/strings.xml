@@ -253,7 +253,7 @@
     <string name="game_era_note_classic">古董游戏（DX7–DX8，红警2 / CS 1.6 / GTA 罪恶都市）。骁龙（Adreno）：Vortek + Gladio、关 D8VK、显存压 1GB、800x600、XP；天玑/麒麟（Mali）：VirGL + WineD3D、显存压 1GB、800x600、XP。锁不锁 30 帧由下面的勾选框决定。</string>
     <string name="game_era_note_retro">怀旧游戏（DX9，GTA 圣安地列斯 / 魔兽 3.3.5）。骁龙（Adreno）：Vortek + Gladio，实机 20~30 帧；天玑/麒麟（Mali）：VirGL + WineD3D。1024x768、Windows XP，D8VK 和显存都不碰。注意 Turnip + Gladio 会黑屏只剩声音，预设已经自动避开这个组合。</string>
     <string name="game_era_note_2d">2D 老游戏（红警2、老 galgame 这类 DirectDraw 游戏）。骁龙和 Mali 走同一套：VirGL + WineD3D + cnc-ddraw（DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 黑屏、花屏、卡顿），关 D8VK 和 mesa_glthread，显存压 1GB、1024x768、Windows XP。</string>
-    <string name="game_era_note_2d_modern">2D 新游戏（Ren\'Py / 视觉小说，《心跳文学部》这类）。VirGL + WineD3D，不挂 cnc-ddraw（这一代走 SDL2 + OpenGL，不经过 DirectDraw）、不压显存、保留 Ren\'Py 三个兼容变量；系统用 Windows 10、分辨率 1920x1080——这代游戏是 16:9，Ren\'Py 会按窗口尺寸重排 UI，1080p 下中文小字才清晰；2D 渲染成本低，不怕这点像素。</string>
+    <string name="game_era_note_2d_modern">2D 新游戏（Ren\'Py / 视觉小说，《心跳文学部》这类）。VirGL + 保留你自己的 Direct3D 包装器（Ren\'Py 默认只走 OpenGL；如果游戏/你自己选了 ANGLE2，它需要 D3D11，用 DXVK 最稳，改成 WineD3D 会得到一个永远黑着的窗口）、不挂 cnc-ddraw（这一代不经过 DirectDraw）、不压显存、保留 Ren\'Py 三个兼容变量；系统 Windows 10、分辨率 1920x1080。</string>
     <string name="game_era_note_tens">十年前（DX10/DX11，GTA5 / 上古卷轴5 / 巫师3）。骁龙（Adreno）：Turnip + DXVK 2.3.1（显存占用小、对老 GPU 更宽容）；天玑/麒麟（Mali）：强制 VirGL，能进游戏就算成功，不要指望流畅。1280x720、Windows 7。</string>
     <string name="game_era_note_modern">现代游戏（DX12，赛博朋克 2077 / 黑神话）。骁龙（Adreno）：Turnip + VKD3D；天玑/麒麟（Mali）：强制 VirGL 并弹窗警告——手机跑 DX12 基本没戏，还是云游戏现实。1280x720、Windows 10。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>

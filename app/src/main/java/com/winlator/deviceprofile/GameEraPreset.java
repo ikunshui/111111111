@@ -274,7 +274,8 @@ public final class GameEraPreset {
     //
     // | 年代        | Adreno（骁龙）              | Mali（天玑/麒麟）        |
     // |-------------|-----------------------------|--------------------------|
-    // | 2D / galgame| VirGL + WineD3D + cnc-ddraw | 同左                     |
+    // | 2D 老游戏   | VirGL + WineD3D + cnc-ddraw | 同左                     |
+    // | 2D 新游戏   | VirGL（包装器不动）         | 同左                     |
     // | 古董 DX7-8  | Vortek + Gladio + D8VK 关   | VirGL + WineD3D          |
     // | 怀旧 DX9    | Vortek + Gladio（20~30 帧） | VirGL + WineD3D          |
     // | 十年前 DX11 | Turnip + DXVK 2.3.1         | VirGL（只求能进）        |
@@ -397,9 +398,13 @@ public final class GameEraPreset {
                 // DXVK 根本不实现 D3D12，现代档只能 VKD3D。
                 return "vkd3d";
             case TWO_D:
-            case TWO_D_MODERN:
-                // 2D/galgame 不吃 Vulkan：少一层 DXVK 就少一类崩溃。
+                // 老 2D（DirectDraw）不吃 Vulkan：少一层 DXVK 就少一类崩溃。
                 return "wined3d";
+            case TWO_D_MODERN:
+                // 新 2D 不碰包装器：Ren'Py 自己只用 OpenGL，只有选了 ANGLE2 才走 D3D11，
+                // 而 ANGLE 要的 DXGI 交换链由 DXVK 提供最好；强行改成 WineD3D 反而让
+                // ANGLE 建出一个永远不刷新的黑窗口（2026-12-13 实机踩到）。
+                return "";
             case CLASSIC:
             case RETRO:
                 // Mali 上没有可用的 DXVK 后端，退回 WineD3D over VirGL。
@@ -493,7 +498,7 @@ public final class GameEraPreset {
             case TWO_D:
                 return "2D 老游戏：WineD3D + cnc-ddraw、显存 1GB、1024x768、XP（" + drivers + "）";
             case TWO_D_MODERN:
-                return "2D 新游戏（Ren'Py）：WineD3D、Ren'Py 优化、1920x1080、Win10（" + drivers + "）";
+                return "2D 新游戏（Ren'Py）：Ren'Py 优化、1920x1080、Win10（" + drivers + "）";
             case TENS:
                 return "十年前：DX10/11、1280x720、Win7（" + drivers + "）";
             case MODERN:

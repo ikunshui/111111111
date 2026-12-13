@@ -542,7 +542,7 @@ public final class DeviceProfileSelfTest {
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
                 GameEraPreset.SOC_ADRENO).isEmpty()
             && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
-            && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN))
+            && GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN).isEmpty()
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN))
             && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
                 GameEraPreset.SOC_ADRENO)));
@@ -656,9 +656,10 @@ public final class DeviceProfileSelfTest {
         // 2D：两个家族、两个 2D 档都是 VirGL + WineD3D；cnc-ddraw 只给老 2D
         for (String soc : new String[]{GameEraPreset.SOC_ADRENO, GameEraPreset.SOC_MALI}) {
             for (String era2d : new String[]{GameEraPreset.TWO_D, GameEraPreset.TWO_D_MODERN}) {
-                check("T82 " + era2d + " on " + soc + ": VirGL + WineD3D",
+                String expectedWrapper = GameEraPreset.TWO_D.equals(era2d) ? "wined3d" : "";
+                check("T82 " + era2d + " on " + soc + ": VirGL + wrapper " + (expectedWrapper.isEmpty() ? "(untouched)" : expectedWrapper),
                     "virgl".equals(GameEraPreset.openGLDriver(era2d, soc))
-                    && "wined3d".equals(GameEraPreset.dxwrapper(era2d, soc))
+                    && expectedWrapper.equals(GameEraPreset.dxwrapper(era2d, soc))
                     && "".equals(GameEraPreset.vulkanDriver(era2d, soc))
                     && Boolean.FALSE.equals(GameEraPreset.d8vk(era2d, soc)));
             }
