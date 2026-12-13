@@ -21,6 +21,9 @@ import java.util.Map;
  *   不在后台偷偷改用户设置 —— 改不改由用户在弹窗里点。
  *
  * 匹配条件复用 {@link Condition}，facts 就是设备指纹，两条链路的口径完全一致。
+ *
+ * 收录标准（严格）：只有"选了就起不来 / 一开就崩 / 永远出不了图"才进黑名单。
+ * 帧率低、某个具体游戏黑屏、某类游戏跑不动 —— 这些是"不好用"，写进预设说明，不拦人。
  */
 public final class DeviceBlacklist {
 
@@ -110,33 +113,13 @@ public final class DeviceBlacklist {
                 entry.title, entry.detail));
         }
 
-        // 内建规则（不写进 json）：Turnip + Gladio 同时开会黑屏。
-        // 2026-12-13 实机对照，圣安地列斯：
-        //   turnip + gladio + dxvk    → 两个开机 logo 之后全黑，只剩声音
-        //   turnip + gladio + wined3d → 开场能画，之后卡死
-        //   none   + gladio + wined3d → 正常出图，但只有 3 帧（wined3d 路径本身慢）
-        //   vortek + gladio + dxvk    → 正常，20~30 帧
-        //   turnip + virgl  + dxvk    → 正常，20~25 帧
-        // Gladio 走 Adreno 原生 GLES，和 Turnip 的 freedreno 同时往 GPU 提交会互相拖死；
-        // 换成 Vortek 就没事，所以这条只针对 Turnip + Gladio 这个组合，不是"Gladio 不能配 Vulkan"。
-        Issue gladio = gladioWithTurnip(graphicsDriver);
-        if (gladio != null) issues.add(gladio);
+        // 2026-12-13 曾有过一条内建规则「Turnip + Gladio → 黑屏只剩声音」，已删除。原因：
+        // 它来自《圣安地列斯》（老 3D）一轮对照，但那只是"这套组合跑不动这个 3D 游戏"，
+        // 当天用《心跳文学部》（Ren'Py / 2D）实测 Turnip + Gladio 完全正常，能进主菜单。
+        // 黑名单的口径是"这台设备上确定一开就崩、一点都用不了"，
+        // "某个游戏类型下不好用"属于预设/说明的范畴，不能拿去拦所有人的容器保存。
+        // 老 3D 游戏改用 Vortek + Gladio 的建议写在怀旧档的预设说明里（见 strings 的 game_era_note_retro）。
         return issues;
-    }
-
-    /** Turnip + Gladio → 黑屏；建议把 Vulkan 换成 Vortek（实测 20~30 帧），保留 Gladio。 */
-    private static Issue gladioWithTurnip(String graphicsDriver) {
-        String[] parts = GraphicsDrivers.parseIdentifiers(graphicsDriver);
-        if (!GraphicsDrivers.GLADIO.equalsIgnoreCase(parts[1])) return null;
-        if (!GraphicsDrivers.TURNIP.equalsIgnoreCase(parts[0])) return null;
-        return new Issue("gpu.gladio.with.turnip", "graphicsDriver", "vulkan",
-            graphicsDriver, GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO,
-            "Turnip + Gladio 同时开会黑屏只剩声音",
-            "实机对照（2026-12-13，圣安地列斯）：Turnip + Gladio → 两个开机 logo 后全黑只剩声音；"
-                + "同一套设置把 Vulkan 换成 Vortek → 正常进游戏，20~30 帧；"
-                + "Vulkan=None + Gladio → 能出图但只有 3 帧（wined3d 路径慢）；Turnip + VirGL → 20~25 帧。"
-                + "Gladio 用 Adreno 原生 GLES，和 Turnip 的 freedreno 同时向 GPU 提交会互相拖死，"
-                + "改参数绕不开，只能换驱动。建议 Vulkan 换成 Vortek，Gladio 保持不动。");
     }
 
     /** 返回命中的具体取值，没命中返回 null。 */

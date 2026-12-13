@@ -466,7 +466,7 @@ public class ContainerDetailFragment extends Fragment {
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
                         ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view), socFamily());
-                        // 引擎启动时要按年代选 OpenGL 驱动（古董→Zink / 2D→Gladio），必须落盘。
+                        // 引擎启动时要按年代选 OpenGL 驱动（古董/怀旧→Gladio+Vortek / 2D→骁龙 Gladio、Mali VirGL），必须落盘。
                         data.put("gameEra", gameEra);
                         // 同上：把预设写入的显存上限回填到驱动配置控件。
                         graphicsDriverPicker.setGraphicsDriverConfig(

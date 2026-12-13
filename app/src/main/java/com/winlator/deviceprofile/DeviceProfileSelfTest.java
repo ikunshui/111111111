@@ -544,7 +544,7 @@ public final class DeviceProfileSelfTest {
             && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
             && GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN).isEmpty()
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN))
-            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
+            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
                 GameEraPreset.SOC_ADRENO)));
 
         // 升级清理：旧版本写进去的毒点（2.3.1 / cnc-ddraw / 1024MB）必须被摘掉
@@ -653,16 +653,19 @@ public final class DeviceProfileSelfTest {
                 fingerprintWith(DeviceFingerprint.GL_RENDERER, "Mali-G710",
                     DeviceFingerprint.ADRENO_MODEL, "", DeviceFingerprint.GL_VENDOR, "ARM"))));
 
-        // 2D：两个家族、两个 2D 档都是 VirGL + WineD3D；cnc-ddraw 只给老 2D
+        // 2D：老 2D 两个家族都走 VirGL + WineD3D；Ren'Py 档 Adreno 用 Gladio、Mali 用 VirGL
         for (String soc : new String[]{GameEraPreset.SOC_ADRENO, GameEraPreset.SOC_MALI}) {
-            for (String era2d : new String[]{GameEraPreset.TWO_D, GameEraPreset.TWO_D_MODERN}) {
-                String expectedWrapper = GameEraPreset.TWO_D.equals(era2d) ? "wined3d" : "";
-                check("T82 " + era2d + " on " + soc + ": VirGL + wrapper " + (expectedWrapper.isEmpty() ? "(untouched)" : expectedWrapper),
-                    "virgl".equals(GameEraPreset.openGLDriver(era2d, soc))
-                    && expectedWrapper.equals(GameEraPreset.dxwrapper(era2d, soc))
-                    && "".equals(GameEraPreset.vulkanDriver(era2d, soc))
-                    && Boolean.FALSE.equals(GameEraPreset.d8vk(era2d, soc)));
-            }
+            String modernGL = GameEraPreset.isMali(soc) ? "virgl" : "gladio";
+            check("T82 " + soc + " modern 2D uses " + modernGL,
+                modernGL.equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN, soc))
+                && "".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN, soc))
+                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.TWO_D_MODERN, soc))
+                && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN, soc)));
+            check("T82a " + soc + " legacy 2D stays VirGL + WineD3D",
+                "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D, soc))
+                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D, soc))
+                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.TWO_D, soc))
+                && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D, soc)));
             check("T82b cnc-ddraw only for old 2D on " + soc,
                 "cnc-ddraw".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D, soc))
                 && "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, soc)));
@@ -733,7 +736,7 @@ public final class DeviceProfileSelfTest {
                 GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
             && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
                 GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO))
-            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,virgl",
                 GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO)));
         check("T87b applyDriverMatrix parses malformed input",
             "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("", GameEraPreset.RETRO,

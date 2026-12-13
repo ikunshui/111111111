@@ -275,7 +275,7 @@ public final class GameEraPreset {
     // | 年代        | Adreno（骁龙）              | Mali（天玑/麒麟）        |
     // |-------------|-----------------------------|--------------------------|
     // | 2D 老游戏   | VirGL + WineD3D + cnc-ddraw | 同左                     |
-    // | 2D 新游戏   | VirGL（包装器不动）         | 同左                     |
+    // | 2D 新游戏   | Gladio（包装器不动）        | VirGL                    |
     // | 古董 DX7-8  | Vortek + Gladio + D8VK 关   | VirGL + WineD3D          |
     // | 怀旧 DX9    | Vortek + Gladio（20~30 帧） | VirGL + WineD3D          |
     // | 十年前 DX11 | Turnip + DXVK 2.3.1         | VirGL（只求能进）        |
@@ -283,7 +283,9 @@ public final class GameEraPreset {
     //
     // Gladio 是 OpenGL→GLES 的包装层，只在 Adreno 原生 GLES 上稳；Mali 上出图要靠 VirGL，
     // 这也是仓库里一直以来的结论（DeviceBlacklist 里 Mali 的相关规则同源）。
-    // Vortek 与 Gladio 同属厂商栈，能共存；Turnip 是 freedreno，和 Gladio 抢 GPU 会黑屏。
+    // Vortek 与 Gladio 同属厂商栈，能共存；Turnip 是 freedreno，和老 3D 游戏里的 Gladio
+    // 抢 GPU 会黑屏（2026-12-13 圣安地列斯），但 2D / Ren'Py 上 Turnip + Gladio 实测正常
+    // （同日心跳文学部），所以它只写在预设说明里，不进黑名单。
 
     /** 驱动标识：与 com.winlator.container.GraphicsDrivers 的常量值保持一致（本类保持纯 Java）。 */
     public static final String VULKAN_TURNIP = "turnip";
@@ -349,7 +351,8 @@ public final class GameEraPreset {
         switch (normalized) {
             case CLASSIC:
             case RETRO:
-                // Gladio 只有配 Vortek 才不抢 GPU：Turnip + Gladio 实测黑屏只剩声音。
+                // Gladio 只有配 Vortek 才在 3D 游戏里不抢 GPU：Turnip + Gladio 实测黑屏只剩声音
+                // （2026-12-13 圣安地列斯）。这条只影响 3D 档，2D / Ren'Py 上该组合正常。
                 return VULKAN_VORTEK;
             case TENS:
             case MODERN:
@@ -369,9 +372,15 @@ public final class GameEraPreset {
         boolean mali = isMali(soc);
         switch (normalized) {
             case TWO_D:
-            case TWO_D_MODERN:
-                // 2D / galgame：两个家族都走 VirGL（Mali 上这是唯一能出图的 GL 路径）。
+                // 2D 老游戏（DirectDraw）：两个家族都走 VirGL，cnc-ddraw 这条路径在它上面最稳。
                 return OPENGL_VIRGL;
+            case TWO_D_MODERN:
+                // 2D 新游戏（Ren'Py）：Adreno 走 Gladio，Mali 仍只能 VirGL。
+                // 2026-12-13 实机：《心跳文学部》在 VirGL 上是 GL 初始化时原生崩溃
+                // （log 打完扩展列表进程就没了，没有 traceback），同一个容器只把 OpenGL
+                // 换成 Gladio 就正常进到主菜单；当时 Vulkan 仍是 Turnip ——
+                // 也就是旧黑名单拦下来的那个组合，2D 上完全没问题。
+                return mali ? OPENGL_VIRGL : OPENGL_GLADIO;
             case CLASSIC:
             case RETRO:
                 return mali ? OPENGL_VIRGL
