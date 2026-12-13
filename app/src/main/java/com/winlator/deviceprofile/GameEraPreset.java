@@ -41,13 +41,20 @@ public final class GameEraPreset {
      * 3D 游戏套上去大概率黑屏或 c0000005。
      */
     public static final String TWO_D = "2d";
+    /**
+     * 新 2D：Ren'Py / galgame / 视觉小说这一代（《心跳文学部》那类）。
+     *
+     * 和 {@link #TWO_D} 的区别：这代引擎跑在 SDL2 + OpenGL 上，**最低要求 Windows 7**，
+     * 原生分辨率普遍 720p 起步。套老 2D 的 XP + 1024x768 只会得到满屏糊字。
+     */
+    public static final String TWO_D_MODERN = "2d-new";
     /** 十年前的游戏：DX10 / DX11，约 2011-2016。 */
     public static final String TENS = "dx11";
     /** 现代游戏：DX12 / Vulkan，约 2017 至今。 */
     public static final String MODERN = "dx12";
 
     /** 下拉框里的预设顺序，与值为空的自定义项分开维护。 */
-    public static final String[] IDS = {CLASSIC, RETRO, TWO_D, TENS, MODERN};
+    public static final String[] IDS = {CLASSIC, RETRO, TWO_D, TWO_D_MODERN, TENS, MODERN};
 
     /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
@@ -74,6 +81,7 @@ public final class GameEraPreset {
      */
     public static boolean wantsVideoMemoryCap(String era) {
         String normalized = normalize(era);
+        // 新 2D（Ren'Py 这一代）不压显存：它们要的是完整纹理和 720p 帧缓冲，压小了反而糊/闪。
         return CLASSIC.equals(normalized) || TWO_D.equals(normalized);
     }
 
@@ -143,6 +151,9 @@ public final class GameEraPreset {
             case RETRO:
             case TWO_D:
                 return "winxp";
+            case TWO_D_MODERN:
+                // Ren'Py / SDL2 这一代引擎最低就要 Win7，XP 上直接起不来或没声音。
+                return "win7";
             case TENS:
                 return "win7";
             case MODERN:
@@ -162,6 +173,9 @@ public final class GameEraPreset {
             case RETRO:
             case TWO_D:
                 return "1024x768";
+            case TWO_D_MODERN:
+                // 这一代 galgame 原生基本是 1280x720，给 1024x768 会被拉伸成糊字。
+                return "1280x720";
             case TENS:
             case MODERN:
             default:
@@ -229,11 +243,12 @@ public final class GameEraPreset {
     public static Map<String, String> envVars(String era) {
         Map<String, String> env = new LinkedHashMap<>();
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)) {
+        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
+            || TWO_D_MODERN.equals(normalized)) {
             // 老游戏 / 2D 在 GL 多线程渲染下容易死锁：强制关掉 glthread。
             env.put("mesa_glthread", "false");
         }
-        if (TWO_D.equals(normalized)) {
+        if (TWO_D.equals(normalized) || TWO_D_MODERN.equals(normalized)) {
             env.put("RENPY_LESS_MEMORY", "1");
             env.put("RENPY_GL_VSYNC", "0");
             env.put("RENPY_DISABLE_JOYSTICK", "1");
@@ -247,7 +262,8 @@ public final class GameEraPreset {
      */
     public static String[] envVarsToRemove(String era) {
         String normalized = normalize(era);
-        if (!CLASSIC.equals(normalized) && !TWO_D.equals(normalized)) return new String[0];
+        if (!CLASSIC.equals(normalized) && !TWO_D.equals(normalized)
+            && !TWO_D_MODERN.equals(normalized)) return new String[0];
         return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
     }
 
@@ -351,6 +367,7 @@ public final class GameEraPreset {
         boolean mali = isMali(soc);
         switch (normalized) {
             case TWO_D:
+            case TWO_D_MODERN:
                 // 2D / galgame：两个家族都走 VirGL（Mali 上这是唯一能出图的 GL 路径）。
                 return OPENGL_VIRGL;
             case CLASSIC:
@@ -379,6 +396,7 @@ public final class GameEraPreset {
                 // DXVK 根本不实现 D3D12，现代档只能 VKD3D。
                 return "vkd3d";
             case TWO_D:
+            case TWO_D_MODERN:
                 // 2D/galgame 不吃 Vulkan：少一层 DXVK 就少一类崩溃。
                 return "wined3d";
             case CLASSIC:
@@ -397,7 +415,8 @@ public final class GameEraPreset {
 
     public static String ddrawWrapper(String era, String soc) {
         // cnc-ddraw 是 DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 游戏的黑屏/花屏/卡顿。
-        // 它只影响 DDraw（红警2、galgame 这类），对 3D 游戏无副作用，所以 2D 档两个家族都挂。
+        // 只挂"老 2D"（红警2、老 galgame 这类 DirectDraw 游戏）：
+        // 新 2D（Ren'Py / 心跳文学部）走 SDL2 + OpenGL，根本不经过 DirectDraw，挂了纯属多一层。
         return TWO_D.equals(normalize(era)) ? "cnc-ddraw" : "";
     }
 
@@ -422,7 +441,8 @@ public final class GameEraPreset {
 
     public static Boolean d8vk(String era, String soc) {
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)) return Boolean.FALSE;
+        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
+            || TWO_D_MODERN.equals(normalized)) return Boolean.FALSE;
         // 怀旧档：Adreno 用 Vortek+Gladio+DXVK，D8VK 开着也能跑（2026-12-13 实机），不动；
         // Mali 退回 WineD3D，D8VK 没有意义，关掉。
         if (RETRO.equals(normalized) && isMali(soc)) return Boolean.FALSE;
@@ -470,8 +490,9 @@ public final class GameEraPreset {
             case RETRO:
                 return "怀旧游戏：1024x768、XP（" + drivers + "）";
             case TWO_D:
-                return "2D / 文字 / galgame：WineD3D + cnc-ddraw、Ren'Py 优化、显存 1GB、1024x768、XP（"
-                    + drivers + "）";
+                return "2D 老游戏：WineD3D + cnc-ddraw、显存 1GB、1024x768、XP（" + drivers + "）";
+            case TWO_D_MODERN:
+                return "2D 新游戏（Ren'Py）：WineD3D、Ren'Py 优化、1280x720、Win7（" + drivers + "）";
             case TENS:
                 return "十年前：DX10/11、1280x720、Win7（" + drivers + "）";
             case MODERN:

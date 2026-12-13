@@ -530,9 +530,22 @@ public final class DeviceProfileSelfTest {
             "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
             && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS)));
         check("T76d modern keeps Win10", "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN)));
-        check("T76e 2D uses XP 1024x768",
+        check("T76e old 2D uses XP 1024x768",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D))
             && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D)));
+        // 新 2D（Ren'Py / 心跳文学部）：Win7 + 720p，且不挂 cnc-ddraw、不压显存
+        check("T76f modern 2D needs Win7 at 1280x720",
+            "win7".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D_MODERN))
+            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D_MODERN)));
+        check("T76g modern 2D: no cnc-ddraw, no video memory cap",
+            "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO))
+            && GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
+                GameEraPreset.SOC_ADRENO).isEmpty()
+            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
+            && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN))
+            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN))
+            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
+                GameEraPreset.SOC_ADRENO)));
 
         // 升级清理：旧版本写进去的毒点（2.3.1 / cnc-ddraw / 1024MB）必须被摘掉
         String poisoned = "version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,framerate=60,xxx=1";
@@ -640,14 +653,18 @@ public final class DeviceProfileSelfTest {
                 fingerprintWith(DeviceFingerprint.GL_RENDERER, "Mali-G710",
                     DeviceFingerprint.ADRENO_MODEL, "", DeviceFingerprint.GL_VENDOR, "ARM"))));
 
-        // 2D：两个家族都是 VirGL + WineD3D + cnc-ddraw
+        // 2D：两个家族、两个 2D 档都是 VirGL + WineD3D；cnc-ddraw 只给老 2D
         for (String soc : new String[]{GameEraPreset.SOC_ADRENO, GameEraPreset.SOC_MALI}) {
-            check("T82 2D on " + soc + ": VirGL + WineD3D + cnc-ddraw",
-                "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D, soc))
-                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D, soc))
-                && "cnc-ddraw".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D, soc))
-                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.TWO_D, soc))
-                && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D, soc)));
+            for (String era2d : new String[]{GameEraPreset.TWO_D, GameEraPreset.TWO_D_MODERN}) {
+                check("T82 " + era2d + " on " + soc + ": VirGL + WineD3D",
+                    "virgl".equals(GameEraPreset.openGLDriver(era2d, soc))
+                    && "wined3d".equals(GameEraPreset.dxwrapper(era2d, soc))
+                    && "".equals(GameEraPreset.vulkanDriver(era2d, soc))
+                    && Boolean.FALSE.equals(GameEraPreset.d8vk(era2d, soc)));
+            }
+            check("T82b cnc-ddraw only for old 2D on " + soc,
+                "cnc-ddraw".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D, soc))
+                && "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, soc)));
         }
 
         // 古董 / 怀旧：Adreno 用 Vortek + Gladio，Mali 用 VirGL + WineD3D
@@ -696,7 +713,8 @@ public final class DeviceProfileSelfTest {
         check("T85c tens on Mali also warns, other tiers do not",
             !GameEraPreset.warning(GameEraPreset.TENS, GameEraPreset.SOC_MALI).isEmpty()
             && GameEraPreset.warning(GameEraPreset.RETRO, GameEraPreset.SOC_MALI).isEmpty()
-            && GameEraPreset.warning(GameEraPreset.TWO_D, GameEraPreset.SOC_MALI).isEmpty());
+            && GameEraPreset.warning(GameEraPreset.TWO_D, GameEraPreset.SOC_MALI).isEmpty()
+            && GameEraPreset.warning(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_MALI).isEmpty());
 
         // 说明文字里要能看到"这台设备会用哪套驱动"
         check("T86 noteExtra shows the driver combo for the SoC",

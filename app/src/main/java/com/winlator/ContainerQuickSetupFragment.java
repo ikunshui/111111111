@@ -87,7 +87,8 @@ public class ContainerQuickSetupFragment extends Fragment {
     private String bigCoreList = "";
     /** 年代预设下拉框的值；与 Spinner 的 entries 顺序一一对应。 */
     private static final String[] ERA_VALUES = {GameEraPreset.CLASSIC, GameEraPreset.RETRO,
-        GameEraPreset.TWO_D, GameEraPreset.TENS, GameEraPreset.MODERN, GameEraPreset.CUSTOM};
+        GameEraPreset.TWO_D, GameEraPreset.TWO_D_MODERN, GameEraPreset.TENS, GameEraPreset.MODERN,
+        GameEraPreset.CUSTOM};
     private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
     /** 打开页面时的驱动选择；用户自己改过就说明手动接管了，预设要退回自定义。 */
     private String initialGraphicsDriver = "";
@@ -287,6 +288,9 @@ public class ContainerQuickSetupFragment extends Fragment {
                 break;
             case GameEraPreset.TWO_D:
                 noteRes = R.string.game_era_note_2d;
+                break;
+            case GameEraPreset.TWO_D_MODERN:
+                noteRes = R.string.game_era_note_2d_modern;
                 break;
             case GameEraPreset.TENS:
                 noteRes = R.string.game_era_note_tens;

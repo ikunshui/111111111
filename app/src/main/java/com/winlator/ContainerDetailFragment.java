@@ -126,6 +126,7 @@ public class ContainerDetailFragment extends Fragment {
         com.winlator.deviceprofile.GameEraPreset.CLASSIC,
         com.winlator.deviceprofile.GameEraPreset.RETRO,
         com.winlator.deviceprofile.GameEraPreset.TWO_D,
+        com.winlator.deviceprofile.GameEraPreset.TWO_D_MODERN,
         com.winlator.deviceprofile.GameEraPreset.TENS,
         com.winlator.deviceprofile.GameEraPreset.MODERN,
         com.winlator.deviceprofile.GameEraPreset.CUSTOM
@@ -953,6 +954,9 @@ public class ContainerDetailFragment extends Fragment {
                 break;
             case com.winlator.deviceprofile.GameEraPreset.TWO_D:
                 noteRes = R.string.game_era_note_2d;
+                break;
+            case com.winlator.deviceprofile.GameEraPreset.TWO_D_MODERN:
+                noteRes = R.string.game_era_note_2d_modern;
                 break;
             case com.winlator.deviceprofile.GameEraPreset.TENS:
                 noteRes = R.string.game_era_note_tens;
