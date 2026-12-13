@@ -405,6 +405,7 @@
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>
     <string name="game_era_tip">Tip: it starts on Custom. Each era now picks its driver stack from your SoC: Snapdragon (Adreno) gets Vortek + Gladio for DX8/DX9 and Turnip + DXVK/VKD3D for newer titles, while Dimensity/Kirin (Mali) is forced onto VirGL + WineD3D. The note under the picker shows the exact stack chosen. Switching back to Custom restores everything.</string>
     <string name="game_era_tip_ok">Got it</string>
+    <string name="always_show_cursor_toggle">Always draw the cursor on top (off = stock behaviour, cursor only inside windows)</string>
     <string name="d8vk_toggle">Translate D3D8 with D8VK (turn off to use Wine\'s built-in d3d8)</string>
     <string name="game_era_lock_fps">Cap at 30 fps (old games often tie physics to framerate)</string>
     <string name="game_era_note_with_summary">%1$s\nApplies: %2$s · %3$s</string>

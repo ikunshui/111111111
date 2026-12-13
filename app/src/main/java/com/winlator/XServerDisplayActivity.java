@@ -775,13 +775,49 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }, "launch-watchdog").start();
     }
 
+    /**
+     * 鼠标是否始终画在最上层。容器/快捷方式上的 "alwaysShowCursor"（"1"/"0"）说了算，
+     * 默认关：原版 Winlator 的行为，光标只出现在窗口内容里。
+     */
+    private boolean isAlwaysShowCursorEnabled() {
+        try {
+            if (shortcut != null && !shortcut.getExtra("alwaysShowCursor").isEmpty()) {
+                return "1".equals(shortcut.getExtra("alwaysShowCursor"));
+            }
+            if (container != null && !container.getExtra("alwaysShowCursor").isEmpty()) {
+                return "1".equals(container.getExtra("alwaysShowCursor"));
+            }
+        }
+        catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 游戏内设置页勾选后立刻落盘，下次启动保持同一个状态。 */
+    private void setAlwaysShowCursorEnabled(boolean enabled) {
+        String value = enabled ? "1" : "0";
+        try {
+            if (shortcut != null) {
+                shortcut.putExtra("alwaysShowCursor", value);
+                shortcut.saveData();
+            }
+            if (container != null) {
+                container.putExtra("alwaysShowCursor", value);
+                container.saveData();
+            }
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
         xServerView = new XServerView(this, xServer);
         final GLRenderer renderer = xServerView.getRenderer();
         renderer.setCursorVisible(false);
-        // 游戏把系统光标藏起来后，原来就再也没有指针了；默认兜底画内置箭头。
-        renderer.setAlwaysShowCursor(preferences.getBoolean("always_show_cursor", true));
+        // 鼠标始终在最上层：容器级开关，默认关（原版行为：光标只出现在窗口里）。
+        // 开启后即使游戏把系统光标藏了，也硬画一个内置箭头在最上层。
+        renderer.setAlwaysShowCursor(isAlwaysShowCursorEnabled());
         renderer.setCursorColor(preferences.getInt("cursor_color", 0xffffff));
         renderer.setCursorScale(preferences.getFloat("cursor_scale", 1.0f));
         renderer.setForceWindowsFullscreen(shortcut != null && shortcut.getExtra("forceFullscreen", "0").equals("1"));
@@ -860,7 +896,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         cbShowTouchscreenControls.setChecked(inputControlsView.isShowTouchscreenControls());
 
         final CheckBox cbAlwaysShowCursor = dialog.findViewById(R.id.CBAlwaysShowCursor);
-        cbAlwaysShowCursor.setChecked(preferences.getBoolean("always_show_cursor", true));
+        cbAlwaysShowCursor.setChecked(isAlwaysShowCursorEnabled());
 
         dialog.findViewById(R.id.BTSettings).setOnClickListener((v) -> {
             int position = sProfile.getSelectedItemPosition();
@@ -877,7 +913,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         dialog.setOnConfirmCallback(() -> {
             boolean alwaysShowCursor = cbAlwaysShowCursor.isChecked();
-            preferences.edit().putBoolean("always_show_cursor", alwaysShowCursor).apply();
+            // 跟着容器走：同一个容器下次启动还是这个状态，别的容器不受影响。
+            setAlwaysShowCursorEnabled(alwaysShowCursor);
             xServerView.getRenderer().setAlwaysShowCursor(alwaysShowCursor);
             xServer.setRelativeMouseMovement(cbRelativeMouseMovement.isChecked());
             inputControlsView.setShowTouchscreenControls(cbShowTouchscreenControls.isChecked());

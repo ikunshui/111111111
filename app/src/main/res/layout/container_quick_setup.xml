@@ -310,6 +310,14 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 鼠标始终在最上层：默认关（原版行为） -->
+        <CheckBox
+            android:id="@+id/CBAlwaysShowCursor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/always_show_cursor_toggle" />
+
         <CheckBox
             android:id="@+id/CBBigCore"
             android:layout_width="match_parent"

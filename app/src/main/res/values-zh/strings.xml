@@ -257,6 +257,7 @@
     <string name="game_era_tip">提示：默认是「自定义」。选「古董游戏」会：关掉 D8VK 改走 Wine 原生 d3d8、骁龙用 Vortek + Gladio（Mali 用 VirGL + WineD3D）、关掉 mesa_glthread 并清掉 ZINK_* 变量、显存压到 1GB、分辨率 800x600、系统 XP。每个年代都会按这台设备的 SoC 自动选一套驱动，说明里会写清楚最终用的是哪套；切回「自定义」会还原这些参数。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：%2$s · %3$s</string>
+    <string name="always_show_cursor_toggle">鼠标始终显示在最上层（关闭＝原版行为，只在窗口里显示）</string>
     <string name="d8vk_toggle">D3D8 走 D8VK 转译（关闭则用 Wine 自带 d3d8，闪退时先关这个）</string>
     <string name="game_era_lock_fps">锁 30 帧上限（老游戏物理/动画常与帧率绑定）</string>
     <string name="game_era_applied">预设已套用：%1$s · %2$s</string>

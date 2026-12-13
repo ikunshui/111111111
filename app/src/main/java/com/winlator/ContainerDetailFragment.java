@@ -236,6 +236,7 @@ public class ContainerDetailFragment extends Fragment {
         }
         setupGameEra(view, sWinVersion);
         setupD8VKToggle(view);
+        setupAlwaysShowCursorToggle(view);
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         Box64PresetManager.loadSpinner(sBox64Preset, isEditMode() ? container.getBox64Preset() : preferences.getString("box64_preset", Box64Preset.DEFAULT));
@@ -399,6 +400,11 @@ public class ContainerDetailFragment extends Fragment {
                     else if (eraD8vk != null) {
                         container.putExtra("d8vk", eraD8vk);
                     }
+                    // 鼠标开关和 D8VK 无关，编辑容器时无条件落盘。
+                    if (isEditMode() && container != null) {
+                        container.putExtra("alwaysShowCursor",
+                            isAlwaysShowCursorChecked(view) ? "1" : "0");
+                    }
                     container.setName(name);
                     container.setScreenSize(screenSize);
                     container.setEnvVars(envVars);
@@ -453,6 +459,8 @@ public class ContainerDetailFragment extends Fragment {
                     if (wineInfos.size() > 1) {
                         data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
                     }
+
+                    data.put("alwaysShowCursor", isAlwaysShowCursorChecked(view) ? "1" : "0");
 
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
@@ -603,6 +611,10 @@ public class ContainerDetailFragment extends Fragment {
                 // 这两项不在 container.json 里（一个是注册表、一个是 extra），
                 // 建完容器必须补写，否则新建流程里预设永远是"看得见、落不下"。
                 if (!d8vk.isEmpty()) container.putExtra("d8vk", d8vk);
+                if (data != null) {
+                    container.putExtra("alwaysShowCursor",
+                        data.optString("alwaysShowCursor", "0"));
+                }
                 if (!winVersion.isEmpty()) {
                     applyWinVersionIdentifier(container, winVersion);
                     container.saveData();
@@ -782,6 +794,23 @@ public class ContainerDetailFragment extends Fragment {
         CheckBox checkBox = view.findViewById(R.id.CBD8VK);
         if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) return "0";
         return checkBox.isChecked() ? "1" : "0";
+    }
+
+    /**
+     * 鼠标始终在最上层：默认关（原版行为：光标只出现在窗口里）。
+     * 开启 = 老版本那种"系统光标藏了也硬画一个箭头在最上层"。
+     */
+    private void setupAlwaysShowCursorToggle(View view) {
+        CheckBox checkBox = view.findViewById(R.id.CBAlwaysShowCursor);
+        if (checkBox == null) return;
+        checkBox.setChecked(isEditMode() && container != null
+            && "1".equals(container.getExtra("alwaysShowCursor", "0")));
+    }
+
+    /** 新建容器时由 startContainerCreation 补写进容器 extra。 */
+    private boolean isAlwaysShowCursorChecked(View view) {
+        CheckBox checkBox = view.findViewById(R.id.CBAlwaysShowCursor);
+        return checkBox != null && checkBox.isChecked();
     }
 
     private void setupD8VKToggle(View view) {

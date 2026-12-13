@@ -67,7 +67,11 @@ public class GLRenderer implements GLSurfaceView.Renderer, WindowManager.OnWindo
      * 打算自己画准星。但游戏一旦没画、或者画在别处，原来的逻辑就是"什么都不画"，
      * 于是鼠标彻底消失再也回不来。打开这个开关后，任何时刻屏幕上至少有一个箭头。
      */
-    private boolean alwaysShowCursor = true;
+    /**
+     * 鼠标是否始终画在最上层。默认 false = 原版行为（光标只出现在窗口内容里），
+     * 由容器设置里的「鼠标始终显示在最上层」开关打开。
+     */
+    private boolean alwaysShowCursor = false;
     private float cursorScale = 1.0f;
     private int cursorBackColor = 0xffffff;
     private int cursorForeColor = 0x000000;

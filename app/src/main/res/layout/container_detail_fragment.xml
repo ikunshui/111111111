@@ -64,6 +64,14 @@
                 android:visibility="gone"
                 android:text="@string/d8vk_toggle" />
 
+            <!-- 鼠标始终在最上层：默认关（原版行为），只在容器里生效 -->
+            <CheckBox
+                android:id="@+id/CBAlwaysShowCursor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="@string/always_show_cursor_toggle" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

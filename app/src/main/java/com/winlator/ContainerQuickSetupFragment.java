@@ -665,6 +665,9 @@ public class ContainerQuickSetupFragment extends Fragment {
                 if (container != null) {
                     // 年代预设关掉的 D8VK 开关存到容器 extra（容器 JSON 不认这个键）。
                     if (data.has("d8vk")) container.putExtra("d8vk", data.optString("d8vk"));
+                    // 鼠标始终在最上层：默认关，用户勾了才写 1。
+                    container.putExtra("alwaysShowCursor",
+                        isAlwaysShowCursorChecked() ? "1" : "0");
                     // 简易页选了 Windows 版本就直接写进注册表，否则要等用户进高级页才生效。
                     // 按 identifier 而不是下标：applyEra 可能已经改过 data 里的 winVersion。
                     String winVersion = data.optString("winVersion", "");
@@ -687,6 +690,13 @@ public class ContainerQuickSetupFragment extends Fragment {
             String detail = e.getMessage() == null ? e.toString() : e.getMessage();
             Toast.makeText(context, "创建失败：" + detail, Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** 鼠标始终在最上层（默认关＝原版行为）。 */
+    private boolean isAlwaysShowCursorChecked() {
+        if (view == null) return false;
+        CheckBox checkBox = view.findViewById(R.id.CBAlwaysShowCursor);
+        return checkBox != null && checkBox.isChecked();
     }
 
     /** 简易页当前选中的 Windows 版本 identifier。 */
