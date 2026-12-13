@@ -250,10 +250,9 @@ public final class GameEraPreset {
      */
     public static Boolean d8vk(String era) {
         String normalized = normalize(era);
-        // 怀旧档（D3D9，圣安地列斯那类）也关：2026-12-13 本机穷举出来的唯一能出图的组合里，
-        // D8VK 是关着的；开着时 D3D9 游戏只出声不出画。D3D9 游戏本来也不需要 D3D8 转译。
-        return CLASSIC.equals(normalized) || RETRO.equals(normalized) || TWO_D.equals(normalized)
-            ? Boolean.FALSE : null;
+        // 怀旧档不碰 D8VK：2026-12-13 实机复测，D8VK 开着也能出图，黑屏的元凶只是 Gladio。
+        // 预设只换 OpenGL 驱动，D8VK 交给用户自己的开关。
+        return CLASSIC.equals(normalized) || TWO_D.equals(normalized) ? Boolean.FALSE : null;
     }
 
     /**
@@ -263,8 +262,8 @@ public final class GameEraPreset {
     public static String openGLDriver(String era) {
         String normalized = normalize(era);
         if (CLASSIC.equals(normalized)) return "zink";
-        // 怀旧档走 VirGL：实机穷举（2026-12-13 OPPO K9，圣安地列斯）里
-        // Gladio + D8VK 全黑只有声音，VirGL + 关 D8VK 直接出图，稳定 20~25 帧。
+        // 怀旧档避开 Gladio 换成 VirGL：实机复测（2026-12-13，圣安地列斯）里 Gladio 只出声不出画，
+        // 换 VirGL 后出图 20~25 帧；D8VK 开或关都能跑，所以只换驱动、不动 D8VK。
         if (RETRO.equals(normalized)) return "virgl";
         if (TWO_D.equals(normalized)) return "gladio";
         return "";
@@ -285,7 +284,7 @@ public final class GameEraPreset {
             case CLASSIC:
                 return "古董游戏：原生 D3D8、Zink、显存 1GB、800x600、XP";
             case RETRO:
-                return "怀旧游戏：VirGL、关 D8VK、1024x768、XP（不压显存、不换包装器）";
+                return "怀旧游戏：OpenGL 用 VirGL、1024x768、XP（不碰 D8VK、不压显存、不换包装器）";
             case TWO_D:
                 return "2D / 文字 / galgame：WineD3D、关 D8VK、Ren'Py 优化、显存 1GB、1024x768、XP";
             case TENS:

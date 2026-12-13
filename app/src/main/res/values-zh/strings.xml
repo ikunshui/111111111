@@ -249,7 +249,7 @@
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
     <string name="game_era_note_classic">GTA 罪恶都市 / CS 1.6 / 红警2。D3D8 老游戏只保留最少的转译层：关闭 D8VK（用 Wine 自带原生 d3d8）、OpenGL 走 Zink（不用 Gladio）、关掉 mesa_glthread 并删除 ZINK_* 现代变量；显存压到 1GB（DXVK + Turnip，你手设过则以你为准），分辨率 800x600、系统 XP。锁不锁 30 帧由下面的勾选框决定。</string>
-    <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。OpenGL 走 VirGL、关闭 D8VK、1024x768 / Windows XP，显存和 Direct3D 包装器不碰。这套组合是 2026-12-13 在 OPPO K9 上穷举出来的唯一能出图的：Gladio + D8VK 会让圣安地列斯全黑只剩声音，VirGL + 关 D8VK 正常进游戏（20~25 帧）。</string>
+    <string name="game_era_note_retro">GTA 圣安地列斯 / 魔兽世界 3.3.5。OpenGL 换成 VirGL、1024x768 / Windows XP；D8VK 开关、显存和 Direct3D 包装器都不碰，保持你自己的设置。2026-12-13 实机复测：黑屏只剩声音是 Gladio 造成的，换成 VirGL 后无论 D8VK 开或关都能正常进游戏（20~25 帧）。</string>
     <string name="game_era_note_2d">2D 游戏 / 文字冒险 / 视觉小说 / galgame（含 Ren\'Py 这类 Python 引擎）。刻意绕开 3D 管线：Direct3D 包装器改 WineD3D（不用 DXVK）、关闭 D8VK、OpenGL 走 Gladio（不用 Zink）、关掉 mesa_glthread 并删除 ZINK_* 变量，另外给 Ren\'Py 加三个优化（降低内存占用、关垂直同步、关手柄检测）；显存压到 1GB，分辨率 1024x768、系统 XP。\n注意：游戏里只要有 3D 场景（3D 过场、3D 人物立绘、3D 背景）就请不要选这一档，否则大概率黑屏或闪退。</string>
     <string name="game_era_note_tens">GTA5 / 上古卷轴5 / 巫师3。强制改成 1280x720 / Windows 7，其余参数（含 DXVK 版本）保持你自己的设置。</string>
     <string name="game_era_note_modern">赛博朋克 2077 / 黑神话。强制换 VKD3D，改成 1280x720 / Windows 10；手机上还是建议云游戏。</string>

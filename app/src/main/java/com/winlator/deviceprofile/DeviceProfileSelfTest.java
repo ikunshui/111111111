@@ -563,7 +563,7 @@ public final class DeviceProfileSelfTest {
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.CLASSIC))
             && "zink".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC))
             && GameEraPreset.envVars(GameEraPreset.RETRO).isEmpty()
-            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO))
+            && GameEraPreset.d8vk(GameEraPreset.RETRO) == null
             && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO)));
         // 2D / Ren'Py 档：关 3D 管线 + Ren'Py 三个兼容变量
         Map<String, String> twoDEnv = GameEraPreset.envVars(GameEraPreset.TWO_D);
