@@ -489,36 +489,73 @@ public final class DeviceProfileSelfTest {
             "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("maxDeviceMemory"))
             && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).size() == 1);
-        check("T75b 2D caps video memory + cnc-ddraw, retro/modern write nothing",
+        check("T75b 2D caps video memory + cnc-ddraw, every era gets a cap",
             "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
             && "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("ddrawWrapper"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).isEmpty()
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
             && "2.3.1".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS,
                 true, GameEraPreset.SOC_ADRENO).get("version"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS, true, GameEraPreset.SOC_MALI).isEmpty()
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75c classic/2D cap Turnip heap too, retro/tens/modern do not",
+            && "2048".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS,
+                true, GameEraPreset.SOC_MALI).get("maxDeviceMemory"))
+            && "4096".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).get("maxDeviceMemory")));
+        check("T75c the Vulkan side gets the very same number on every era",
             "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && GameEraPreset.turnipConfig(GameEraPreset.RETRO).isEmpty()
+            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
             && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
-            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty()
-            && GameEraPreset.turnipConfig(GameEraPreset.MODERN).isEmpty());
+            && "2048".equals(GameEraPreset.turnipConfig(GameEraPreset.TENS).get("maxDeviceMemory"))
+            && "4096".equals(GameEraPreset.turnipConfig(GameEraPreset.MODERN).get("maxDeviceMemory"))
+            && "4096".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D_MODERN).get("maxDeviceMemory")));
         check("T75d modern changes the wrapper to VKD3D, 2D to WineD3D",
             GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
             && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
             && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D))
             && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty()
             && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CLASSIC)
-            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.RETRO)
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.RETRO)
             && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D)
-            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TENS)
-            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.MODERN));
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TENS)
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.MODERN)
+            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CUSTOM));
         check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
-        check("T75f presets control exactly mesa_glthread",
-            GameEraPreset.controlledKeys().length == 1
-                && "mesa_glthread".equals(GameEraPreset.controlledKeys()[0]));
+        check("T75f presets control mesa_glthread plus the Vulkan heap cap",
+            GameEraPreset.controlledKeys().length == 2
+                && "mesa_glthread".equals(GameEraPreset.controlledKeys()[0])
+                && "TU_OVERRIDE_HEAP_SIZE".equals(GameEraPreset.controlledKeys()[1]));
+        // 显存：年代硬件映射表，一个数都不能错（黑屏/越界的头号开关）
+        check("T75g era memory map: 1G/1G/1G/2G/4G/4G",
+            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CLASSIC) == 1024
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO) == 1024
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TWO_D) == 1024
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TENS) == 2048
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TWO_D_MODERN) == 4096
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.MODERN) == 4096
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CUSTOM) == 0);
+        // 双端严格同步：DXVK 侧、Vulkan 配置侧、环境变量侧三个数必须一模一样
+        boolean bothSidesEqual = true;
+        for (String id : GameEraPreset.IDS) {
+            String dxvk = GameEraPreset.dxwrapperConfig(id, false, GameEraPreset.SOC_ADRENO)
+                .get("maxDeviceMemory");
+            String vk = GameEraPreset.turnipConfig(id).get("maxDeviceMemory");
+            String env = GameEraPreset.envVars(id, GameEraPreset.SOC_ADRENO, 0)
+                .get("TU_OVERRIDE_HEAP_SIZE");
+            if (dxvk == null || !dxvk.equals(vk) || !dxvk.equals(env)) bothSidesEqual = false;
+        }
+        check("T75h DXVK cap == Vulkan cap == TU_OVERRIDE_HEAP_SIZE", bothSidesEqual);
+        // Mali 走 VirGL，没有 Turnip 的 Vulkan 池：只写 D3D 侧，环境变量必须缺席
+        check("T75i Mali keeps the D3D cap but skips TU_OVERRIDE_HEAP_SIZE",
+            GameEraPreset.envVars(GameEraPreset.RETRO, GameEraPreset.SOC_MALI, 0)
+                .get("TU_OVERRIDE_HEAP_SIZE") == null
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, false,
+                GameEraPreset.SOC_MALI).get("maxDeviceMemory")));
+        // 物理内存兜底：小于 1/3 就往下压并取 256MB 整数倍，但绝不低过 512MB
+        check("T75j low RAM clamps the cap, never below 512MB",
+            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO, 2048) == 512
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO, 7396) == 1024
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TENS, 7396) == 2048
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.MODERN, 7396) == 2304
+            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CLASSIC, 0) == 1024);
 
         check("T76 classic locks 800x600 on XP",
             "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
@@ -537,11 +574,13 @@ public final class DeviceProfileSelfTest {
         check("T76f modern 2D runs Win10 at 1920x1080",
             "win10".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D_MODERN))
             && "1920x1080".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D_MODERN)));
-        check("T76g modern 2D: no cnc-ddraw, no video memory cap",
+        check("T76g modern 2D: no cnc-ddraw, only the 4GB ceiling",
             "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO))
+            && "4096".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
+                GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
-                GameEraPreset.SOC_ADRENO).isEmpty()
-            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
+                GameEraPreset.SOC_ADRENO).size() == 1
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
             && GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN).isEmpty()
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN))
             && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
@@ -596,7 +635,8 @@ public final class DeviceProfileSelfTest {
                 GameEraPreset.SOC_ADRENO))
             && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC,
                 GameEraPreset.SOC_MALI))
-            && GameEraPreset.envVars(GameEraPreset.RETRO).isEmpty()
+            && GameEraPreset.envVars(GameEraPreset.RETRO).get("mesa_glthread") == null
+            && GameEraPreset.envVars(GameEraPreset.RETRO).get("TU_OVERRIDE_HEAP_SIZE") != null
             && GameEraPreset.d8vk(GameEraPreset.RETRO,
                 GameEraPreset.SOC_ADRENO) == null
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO,
@@ -613,7 +653,7 @@ public final class DeviceProfileSelfTest {
                 GameEraPreset.SOC_ADRENO))
             && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D,
                 GameEraPreset.SOC_MALI))
-            && GameEraPreset.envVars(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.envVars(GameEraPreset.TENS).get("mesa_glthread") == null
             && GameEraPreset.d8vk(GameEraPreset.TENS) == null);
         String twoDApplied = EraConfigText.applyEnv("RENPY_LESS_MEMORY=0 ZINK_DEBUG=compact TU_DEBUG=noconform",
             GameEraPreset.TWO_D);
@@ -709,11 +749,11 @@ public final class DeviceProfileSelfTest {
                 GameEraPreset.SOC_MALI).get("maxDeviceMemory"))
             && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true,
                 GameEraPreset.SOC_ADRENO).get("maxDeviceMemory")));
-        check("T83d retro never caps video memory",
-            GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
-                GameEraPreset.SOC_ADRENO).isEmpty()
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
-                GameEraPreset.SOC_MALI).isEmpty());
+        check("T83d retro caps 1GB on both families",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
+                GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
+                GameEraPreset.SOC_MALI).get("maxDeviceMemory")));
 
         // 十年前：Adreno Turnip + DXVK 2.3.1，Mali 强制 VirGL 且不钉版本
         check("T84 tens on Adreno: Turnip + DXVK 2.3.1",
@@ -781,9 +821,11 @@ public final class DeviceProfileSelfTest {
         String filled = EraConfigText.applyPreset("", GameEraPreset.CLASSIC, true);
         check("T79b empty container gets the 1GB cap",
             "1024".equals(EraConfigText.firstSegment(filled).get("maxDeviceMemory")));
+        // 0.6.0 起显存是年代映射的一部分：老容器里残留的旧值会被本档的值覆盖，
+        // 否则"那个 1024"会一直压着新档位，DXVK 与 Vulkan 两端也会对不上。
         String kept512 = EraConfigText.applyPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC, true);
-        check("T79c user's own 512 is not overwritten",
-            "512".equals(EraConfigText.firstSegment(kept512).get("maxDeviceMemory")));
+        check("T79c the era cap overwrites a stale value",
+            "1024".equals(EraConfigText.firstSegment(kept512).get("maxDeviceMemory")));
         String zero = EraConfigText.applyPreset("maxDeviceMemory=0", GameEraPreset.CLASSIC, true);
         check("T79d zero means default, so 1024 is written",
             "1024".equals(EraConfigText.firstSegment(zero).get("maxDeviceMemory")));
@@ -792,11 +834,12 @@ public final class DeviceProfileSelfTest {
             "1024".equals(EraConfigText.firstSegment(turnipFilled).get("maxDeviceMemory"))
             && turnipFilled.endsWith("|gl=1"));
         String turnipKept = EraConfigText.applyTurnipPreset("maxDeviceMemory=2048", GameEraPreset.CLASSIC);
-        check("T79f user's turnip heap is kept",
-            "2048".equals(EraConfigText.firstSegment(turnipKept).get("maxDeviceMemory")));
+        check("T79f turnip heap follows the same era cap",
+            "1024".equals(EraConfigText.firstSegment(turnipKept).get("maxDeviceMemory")));
 
-        check("T78d reset keeps a user-set Turnip heap",
-            "512".equals(EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC)).get("maxDeviceMemory")));
+        check("T78d reset keeps a hand-set Turnip heap",
+            "512".equals(EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC)).get("maxDeviceMemory"))
+            && EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=1024", GameEraPreset.CLASSIC)).get("maxDeviceMemory") == null);
     }
 
     private static void runCpuTopologyTests(File temp) throws Exception {

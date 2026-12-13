@@ -113,6 +113,17 @@ public final class ContainerProfileHelper {
      *            Adreno 和 Mali 会用两套完全不同的驱动矩阵（见 GameEraPreset 里的表）。
      */
     public static void applyEra(JSONObject data, String era, boolean lockFrameRate, String soc) {
+        applyEra(data, era, lockFrameRate, soc, 0);
+    }
+
+    /**
+     * 年代预设落地（带 SoC 家族 + 物理内存）。
+     *
+     * @param physicalRamMb 设备物理内存（MB），0 = 未知。显存上限会按"物理内存 1/4"
+     *                      兜底后再同时写进 DXVK 与 Vulkan 两侧，两边数值永远一致。
+     */
+    public static void applyEra(JSONObject data, String era, boolean lockFrameRate, String soc,
+                               int physicalRamMb) {
         if (data == null) return;
         String normalized = GameEraPreset.normalize(era);
         try {
@@ -156,14 +167,16 @@ public final class ContainerProfileHelper {
 
             // 预设为主：该档拥有的键（显存上限 / 锁帧 / cnc-ddraw / DXVK 版本）直接覆盖。
             data.put("dxwrapperConfig", EraConfigText.applyPreset(
-                data.optString("dxwrapperConfig", ""), normalized, lockFrameRate, soc));
+                data.optString("dxwrapperConfig", ""), normalized, lockFrameRate, soc, physicalRamMb));
 
-            // Turnip 显存上限：用户没设过才写 1024（TU_OVERRIDE_HEAP_SIZE）。
-            applyTurnipConfig(data, normalized);
+            // Vulkan 侧显存池：Turnip 的 TU_OVERRIDE_HEAP_SIZE / Vortek 的 maxDeviceMemory，
+            // 与上面 DXVK 侧的 maxDeviceMemory 是同一个数（双端严格同步）。
+            applyVulkanMemoryConfig(data, normalized, soc, physicalRamMb);
 
-            // 环境变量：关掉 mesa_glthread，删掉 ZINK_* 这类现代变量；D8VK 开关也按预设落。
+            // 环境变量：关掉 mesa_glthread、删掉 ZINK_* 这类现代变量，
+            // 并写入 Vulkan 侧显存池（Adreno 走 TU_OVERRIDE_HEAP_SIZE，Mali 跳过）；D8VK 开关也按预设落。
             data.put("envVars", EraConfigText.applyEnv(
-                data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized));
+                data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized, soc, physicalRamMb));
             Boolean d8vk = GameEraPreset.d8vk(normalized, soc);
             if (d8vk != null) data.put("d8vk", d8vk ? "1" : "0");
 
@@ -180,6 +193,8 @@ public final class ContainerProfileHelper {
                 + " summary=" + GameEraPreset.summary(normalized, soc)
                 + " screen=" + data.optString("screenSize", "")
                 + " dxwrapper=" + data.optString("dxwrapper", "")
+                + " vramMb=" + GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb)
+                + " ramMb=" + physicalRamMb
                 + " dxwrapperConfig=" + data.optString("dxwrapperConfig", "")
                 + " graphicsDriverConfig=" + data.optString("graphicsDriverConfig", ""));
         }
@@ -254,7 +269,8 @@ public final class ContainerProfileHelper {
             data.put("dxwrapperConfig",
                 EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));
 
-            if (isTurnip(data)) {
+            // Vulkan 侧的显存池两个驱动都有（Turnip / Vortek 共用 maxDeviceMemory 键）。
+            if (isTurnip(data) || isVortek(data)) {
                 data.put("graphicsDriverConfig",
                     EraConfigText.resetTurnipPreset(data.optString("graphicsDriverConfig", ""), previous));
             }
@@ -275,12 +291,25 @@ public final class ContainerProfileHelper {
         return drivers.length > 0 && GraphicsDrivers.TURNIP.equals(drivers[0].trim());
     }
 
-    private static void applyTurnipConfig(JSONObject data, String era) throws JSONException {
-        // 注意：这里不能因为"这一档不压显存"就提前 return，
-        // 否则老预设留下的 1024 会一直赖在 Turnip 配置里（圣安地列斯全黑那次就是它）。
-        if (!isTurnip(data)) return;
+    private static boolean isVortek(JSONObject data) {
+        String[] drivers = GraphicsDrivers.parseIdentifiers(data.optString("graphicsDriver", ""));
+        return drivers.length > 0 && GraphicsDrivers.VORTEK.equals(drivers[0].trim());
+    }
+
+    /**
+     * Vulkan 侧显存池。Turnip 读 maxDeviceMemory 出 TU_OVERRIDE_HEAP_SIZE，
+     * Vortek 读同一段配置自己的 maxDeviceMemory（VortekRendererComponent）。
+     *
+     * 注意：这里不能因为"这一档不压显存"就提前 return，否则老预设留下的 1024
+     * 会一直赖在配置里（2026-12-13 圣安地列斯全黑那次就是它）。
+     * Mali 走 VirGL，没有 Vulkan 池可压，直接跳过。
+     */
+    private static void applyVulkanMemoryConfig(JSONObject data, String era, String soc,
+                                               int physicalRamMb) throws JSONException {
+        if (GameEraPreset.isMali(soc)) return;
+        if (!isTurnip(data) && !isVortek(data)) return;
         data.put("graphicsDriverConfig",
-            EraConfigText.applyTurnipPreset(data.optString("graphicsDriverConfig", ""), era));
+            EraConfigText.applyTurnipPreset(data.optString("graphicsDriverConfig", ""), era, physicalRamMb));
     }
 
     /**

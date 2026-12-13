@@ -366,7 +366,7 @@ public class ContainerDetailFragment extends Fragment {
                             container.putExtra("d8vk", null);
                         }
                         else {
-                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate, socFamily());
+                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate, socFamily(), physicalRamMb());
                             // 预设关掉的 D8VK 必须真的落到容器上（checkbox 只在编辑时才写）。
                             if (eraData.has("d8vk")) container.putExtra("d8vk", eraData.optString("d8vk"));
                             OptimizationPlan eraPlan = planForNewContainer(context, eraData);
@@ -480,7 +480,7 @@ public class ContainerDetailFragment extends Fragment {
 
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
-                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view), socFamily());
+                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view), socFamily(), physicalRamMb());
                         // 引擎启动时要按年代选 OpenGL 驱动（古董/怀旧→Gladio+Vortek / 2D→骁龙 Gladio、Mali VirGL），必须落盘。
                         data.put("gameEra", gameEra);
                         // 同上：把预设写入的显存上限回填到驱动配置控件。
@@ -511,6 +511,27 @@ public class ContainerDetailFragment extends Fragment {
                 Log.w(TAG_DEVICE_PROFILE, "fingerprint warm-up failed", e);
             }
         });
+    }
+
+    /**
+     * 设备物理内存（MB），0 = 指纹还没采到。
+     * 显存上限按它兜底：物理内存吃紧时取"物理内存 1/4"与年代值里更小的那个。
+     */
+    private int physicalRamMb() {
+        Context context = getContext();
+        if (context == null) return 0;
+        try {
+            Context appContext = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+            com.winlator.deviceprofile.DeviceFingerprint fp =
+                com.winlator.deviceprofile.DeviceProfileService.getFingerprint(appContext);
+            if (fp == null) return 0;
+            return Integer.parseInt(fp.get(
+                com.winlator.deviceprofile.DeviceFingerprint.RAM_MB).trim());
+        }
+        catch (RuntimeException e) {
+            return 0;
+        }
     }
 
     /**

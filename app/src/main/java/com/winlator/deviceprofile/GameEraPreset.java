@@ -59,30 +59,103 @@ public final class GameEraPreset {
     /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
 
-    /**
-     * 老游戏显存上限：RenderWare 按显存值申请表面，报多了会创建失败（黑屏只有声音）。
-     * 1GB 是实机验证过的值；用户自己设过显存则一律以用户为准。
-     */
-    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = 1024;
+    // ===================== 显存：年代硬件映射 =====================
+    //
+    // 显存上限是"老游戏黑屏 / 内存越界"的第一号开关：当年 64~128MB 显卡的游戏会拿
+    // 可用显存去算能不能分配表面，报多了就创建失败（黑屏只剩声音），报少了纹理被挤掉
+    // （贴图糊、模型消失）。现代 Wine/DXVK 自己有基础开销，不能真给当年的几十兆，
+    // 所以这里按年代给"安全放大"后的值：
+    //
+    // | 年代        | 显存上限 | 依据                                      |
+    // |-------------|----------|-------------------------------------------|
+    // | 古董 98-03  | 1GB      | 实机跑通罪恶都市                          |
+    // | 怀旧 04-10  | 1GB      | D3D9 时代纹理不大，DXVK 自己还要留后缓冲   |
+    // | 2D 老游戏   | 1GB      | DirectDraw / cnc-ddraw，同上               |
+    // | 十年前 11-16| 2GB      | D3D10/11 纹理翻倍                         |
+    // | 现代 / 新2D | 4GB 天花 | 不主动压，只挡住"无限申请"                 |
+    //
+    // **两端必须写同一个数**（DXVK 的 dxgi/d3d9.maxDeviceMemory 与 Vulkan 侧的
+    // TU_OVERRIDE_HEAP_SIZE / Vortek maxDeviceMemory）：只写一边就会出现"游戏以为有 1GB、
+    // 驱动其实给了 3GB"这种错位，交换链和后缓冲对不上，画面直接黑。
 
-    /** 只有这两种键是"用户没设过才写"：显存上限以用户为准。 */
+    /** 古董（1998-2003）：D3D7/8 + RenderWare，1GB 实测跑通罪恶都市。 */
+    public static final int CAP_CLASSIC_MB = 1024;
+    /** 怀旧（2004-2010）：D3D9。 */
+    public static final int CAP_RETRO_MB = 1024;
+    /** 十年前（2011-2016）：D3D10/11 纹理更大。 */
+    public static final int CAP_TENS_MB = 2048;
+    /** 现代 / 新 2D：不主动压，只留 4GB 天花板防止无限申请。 */
+    public static final int CAP_MODERN_MB = 4096;
+    /** 兼容旧名：古董档的显存上限。 */
+    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = CAP_CLASSIC_MB;
+    /** 物理内存兜底下限：低于它连交换链和后缓冲都建不出来，宁可少给也不能给到 0。 */
+    public static final int MIN_DEVICE_MEMORY_MB = 512;
+    /** 物理内存兜底系数：显存池最多占物理内存的 1/3，剩下的留给安卓系统和游戏本体的堆。 */
+    public static final int RAM_BUDGET_DIVISOR = 3;
+    /** 兜底结果的取整粒度：配置里出现 2304MB 这种数比 2465MB 好排查。 */
+    public static final int MEMORY_ROUNDING_MB = 256;
+
+    /**
+     * "用户没设过才写"的键。0.6.0 起显存上限不再算在这里：
+     * 它现在是年代硬件映射的一部分（每档一个固定值），而且必须和 Vulkan 侧同值，
+     * 只填空缺会导致"旧容器里那个 1024 永远压着新档位"，两端还会对不上。
+     */
     public static boolean isFillOnlyKey(String key) {
-        return "maxDeviceMemory".equals(key);
+        return false;
     }
 
     /**
-     * 这一档是否要按 1GB 压显存。
+     * 这一档的显存上限（MB）。0 = 自定义档，什么都不写。
      *
-     * 只有古董（D3D8 / RenderWare 早期，GTA VC 那类）和 2D 两档压 1GB。
-     *
-     * 怀旧档（D3D9，如圣安地列斯）**不能压**：2026-12-13 实机给 2005 预设加上 1GB 之后，
-     * 圣安地列斯从 R 星标到序章全黑、只有声音——D3D9 走 DXVK 时把显存上限报小，
-     * 交换链/后缓冲分配不出来，画面就是一片黑。这一档恢复成"不碰显存"。
+     * 2026-12-13 起废弃"怀旧档不压显存"的旧结论：那次全黑是因为只压了 DXVK 一侧、
+     * Vulkan 池没跟着压，两端数值对不上；现在两端强制同值（见 {@link #envVars}），
+     * 显存上限反而成了 D3D9 老游戏不黑屏的命门。
      */
+    public static int maxDeviceMemoryMb(String era) {
+        switch (normalize(era)) {
+            case CLASSIC: return CAP_CLASSIC_MB;
+            case RETRO: return CAP_RETRO_MB;
+            case TWO_D: return CAP_CLASSIC_MB;
+            case TENS: return CAP_TENS_MB;
+            case TWO_D_MODERN:
+            case MODERN: return CAP_MODERN_MB;
+            default: return 0;
+        }
+    }
+
+    /**
+     * 带宽底后的显存上限：物理内存吃紧时按物理内存的 1/4 往下压，但绝不低于
+     * {@link #MIN_DEVICE_MEMORY_MB}。物理内存未知（0 / 负数）时按年代值原样给。
+     *
+     * 目的很直接：显存池只是驱动侧的"账本"，真分配失败时安卓会直接把进程 OOM 干掉，
+     * 所以宁可给游戏报一个偏小的数，也不能让它把手机顶爆。
+     */
+    public static int maxDeviceMemoryMb(String era, int physicalRamMb) {
+        int cap = maxDeviceMemoryMb(era);
+        if (cap <= 0) return 0;
+        if (physicalRamMb > 0) {
+            int budget = Math.max(MIN_DEVICE_MEMORY_MB, physicalRamMb / RAM_BUDGET_DIVISOR);
+            budget = Math.max(MIN_DEVICE_MEMORY_MB,
+                (budget / MEMORY_ROUNDING_MB) * MEMORY_ROUNDING_MB);
+            cap = Math.min(cap, budget);
+        }
+        return cap;
+    }
+
+    /** 这一档是否需要写显存上限（自定义档不写）。 */
     public static boolean wantsVideoMemoryCap(String era) {
-        String normalized = normalize(era);
-        // 新 2D（Ren'Py 这一代）不压显存：它们要的是完整纹理和 720p 帧缓冲，压小了反而糊/闪。
-        return CLASSIC.equals(normalized) || TWO_D.equals(normalized);
+        return maxDeviceMemoryMb(era) > 0;
+    }
+
+    /** 显存上限的界面写法："1GB" / "2GB" / "4GB"；自定义档返回空串。 */
+    public static String memoryLabel(String era) {
+        return memoryLabel(era, 0);
+    }
+
+    public static String memoryLabel(String era, int physicalRamMb) {
+        int mb = maxDeviceMemoryMb(era, physicalRamMb);
+        if (mb <= 0) return "";
+        return (mb % 1024 == 0) ? (mb / 1024) + "GB" : mb + "MB";
     }
 
     /*
@@ -136,9 +209,9 @@ public final class GameEraPreset {
         return keys.toArray(new String[0]);
     }
 
-    /** 这一档拥有的 Turnip 配置键：预设不再限制显存，一个都没有。 */
+    /** 这一档拥有的 Vulkan 侧配置键（Turnip / Vortek 共用 maxDeviceMemory）。 */
     public static String[] turnipKeys(String era) {
-        return new String[0];
+        return wantsVideoMemoryCap(era) ? new String[]{"maxDeviceMemory"} : new String[0];
     }
 
     /**
@@ -199,16 +272,29 @@ public final class GameEraPreset {
      *                      DXVK 版本一律不写（2.4.1 兼容性更好）。
      */
     public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate, String soc) {
+        return dxwrapperConfig(era, lockFrameRate, soc, 0);
+    }
+
+    /**
+     * 写进 dxwrapperConfig 的键值（带物理内存兜底）。
+     *
+     * maxDeviceMemory 会被 DXVKConfigDialog 展开成
+     * {@code dxgi.maxDeviceMemory / dxgi.maxSharedMemory / d3d9.maxDeviceMemory / d3d11.maxDeviceMemory}
+     * ——Direct3D 侧"骗游戏"的那一半，另一半在 Vulkan 侧（{@link #envVars}）。
+     */
+    public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate, String soc,
+                                                     int physicalRamMb) {
         Map<String, String> config = new LinkedHashMap<>();
         String normalized = normalize(era);
         String ddraw = ddrawWrapper(normalized, soc);
         if (!ddraw.isEmpty()) config.put("ddrawWrapper", ddraw);
         String version = dxvkVersion(normalized, soc);
         if (!version.isEmpty()) config.put("version", version);
-        if (wantsVideoMemoryCap(normalized)) {
+        int cap = maxDeviceMemoryMb(normalized, physicalRamMb);
+        if (cap > 0) {
             // RenderWare / 早期 2D 引擎会把显存上限当成可用显存来算表面：
-            // 不压到 1GB 就会申请失败（爆显存 / 黑屏 / c0000005）。
-            config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
+            // 不压就会申请失败（爆显存 / 黑屏 / c0000005）。
+            config.put("maxDeviceMemory", String.valueOf(cap));
         }
         if (CLASSIC.equals(normalized) && lockFrameRate) {
             config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
@@ -224,10 +310,13 @@ public final class GameEraPreset {
      *   预设再写一遍会和用户手改的配置打架。
      */
     public static Map<String, String> turnipConfig(String era) {
+        return turnipConfig(era, 0);
+    }
+
+    public static Map<String, String> turnipConfig(String era, int physicalRamMb) {
         Map<String, String> config = new LinkedHashMap<>();
-        if (wantsVideoMemoryCap(normalize(era))) {
-            config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
-        }
+        int cap = maxDeviceMemoryMb(normalize(era), physicalRamMb);
+        if (cap > 0) config.put("maxDeviceMemory", String.valueOf(cap));
         return Collections.unmodifiableMap(config);
     }
 
@@ -242,6 +331,20 @@ public final class GameEraPreset {
      * - RENPY_DISABLE_JOYSTICK=1 防止手柄被识别成鼠标乱点（Ren'Py 的经典问题）。
      */
     public static Map<String, String> envVars(String era) {
+        return envVars(era, SOC_UNKNOWN, 0);
+    }
+
+    /**
+     * 预设写的环境变量（含 Vulkan 侧显存池）。
+     *
+     * TU_OVERRIDE_HEAP_SIZE 是 Turnip（freedreno）用来限制 Vulkan 堆大小的开关，
+     * 这里写的值和 DXVK 侧 maxDeviceMemory **是同一个数**，两边必须一致：
+     * 只压一边 = 游戏以为有 X、驱动其实给了 Y，交换链/后缓冲分配直接失败（黑屏）。
+     *
+     * Mali（天玑/麒麟）不走 Turnip 的 Vulkan 池（VirGL 是 GL 直通，Vortek 有自己的
+     * maxDeviceMemory 配置项），所以这一支不写这个环境变量，只保留 D3D 侧的显存上限。
+     */
+    public static Map<String, String> envVars(String era, String soc, int physicalRamMb) {
         Map<String, String> env = new LinkedHashMap<>();
         String normalized = normalize(era);
         if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
@@ -253,6 +356,10 @@ public final class GameEraPreset {
             env.put("RENPY_LESS_MEMORY", "1");
             env.put("RENPY_GL_VSYNC", "0");
             env.put("RENPY_DISABLE_JOYSTICK", "1");
+        }
+        int cap = maxDeviceMemoryMb(normalized, physicalRamMb);
+        if (cap > 0 && !isMali(soc)) {
+            env.put("TU_OVERRIDE_HEAP_SIZE", String.valueOf(cap));
         }
         return Collections.unmodifiableMap(env);
     }
@@ -487,7 +594,7 @@ public final class GameEraPreset {
      * 环境变量全部交给设备规则表，预设只碰容器配置。
      */
     public static String[] controlledKeys() {
-        return new String[]{"mesa_glthread"};
+        return new String[]{"mesa_glthread", "TU_OVERRIDE_HEAP_SIZE"};
     }
 
     /** 给日志/预览用的一行摘要（不含设备信息）。 */
@@ -501,17 +608,20 @@ public final class GameEraPreset {
         String drivers = driverSummary(normalized, soc);
         switch (normalized) {
             case CLASSIC:
-                return "古董游戏：D3D8、显存 1GB、800x600、XP（" + drivers + "）";
+                return "古董游戏：D3D8、显存 " + memoryLabel(normalized) + "、800x600、XP（" + drivers + "）";
             case RETRO:
-                return "怀旧游戏：1024x768、XP（" + drivers + "）";
+                return "怀旧游戏：D3D9、显存 " + memoryLabel(normalized) + "、1024x768、XP（" + drivers + "）";
             case TWO_D:
-                return "2D 老游戏：WineD3D + cnc-ddraw、显存 1GB、1024x768、XP（" + drivers + "）";
+                return "2D 老游戏：WineD3D + cnc-ddraw、显存 " + memoryLabel(normalized)
+                    + "、1024x768、XP（" + drivers + "）";
             case TWO_D_MODERN:
-                return "2D 新游戏（Ren'Py）：Ren'Py 优化、1920x1080、Win10（" + drivers + "）";
+                return "2D 新游戏（Ren'Py）：Ren'Py 优化、显存上限 " + memoryLabel(normalized)
+                    + "、1920x1080、Win10（" + drivers + "）";
             case TENS:
-                return "十年前：DX10/11、1280x720、Win7（" + drivers + "）";
+                return "十年前：DX10/11、显存 " + memoryLabel(normalized) + "、1280x720、Win7（" + drivers + "）";
             case MODERN:
-                return "现代游戏：DX12、VKD3D、1280x720、Win10（" + drivers + "）";
+                return "现代游戏：DX12、VKD3D、显存上限 " + memoryLabel(normalized)
+                    + "、1280x720、Win10（" + drivers + "）";
             default:
                 return "自定义：不套预设";
         }

@@ -91,8 +91,13 @@ public class DXVKConfigDialog extends ContentDialog {
 
         String maxDeviceMemory = config.get("maxDeviceMemory");
         if (!maxDeviceMemory.isEmpty() && !maxDeviceMemory.equals("0")) {
+            // 显存上限必须四行齐下：D3D9/D3D11 申请资源走的是 d3d9/d3d11 的预算，
+            // 只写 dxgi 那两行的话，老游戏（罪恶都市 / 圣安地列斯）拿到的还是真实显存，
+            // 一申请就是越界崩溃或整片黑屏。四行同值，和 Vulkan 侧 TU_OVERRIDE_HEAP_SIZE 一致。
             content += "dxgi.maxDeviceMemory = "+maxDeviceMemory+"\n";
             content += "dxgi.maxSharedMemory = "+maxDeviceMemory+"\n";
+            content += "d3d9.maxDeviceMemory = "+maxDeviceMemory+"\n";
+            content += "d3d11.maxDeviceMemory = "+maxDeviceMemory+"\n";
         }
 
         String framerate = config.get("framerate");

@@ -70,24 +70,27 @@ public final class EraConfigText {
      * 同时把旧版本写进去的"毒点"清掉：DXVK 2.3.1、cnc-ddraw、1024MB 显存上限。
      */
     public static String applyPreset(String raw, String era, boolean lockFrameRate) {
-        return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN);
+        return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN, 0);
     }
 
     public static String applyPreset(String raw, String era, boolean lockFrameRate, String soc) {
+        return applyPreset(raw, era, lockFrameRate, soc, 0);
+    }
+
+    /**
+     * @param physicalRamMb 设备物理内存（MB），0 = 未知。用于把显存上限压到
+     *                      "物理内存 1/4"以内，防止显存池把安卓顶到 OOM。
+     */
+    public static String applyPreset(String raw, String era, boolean lockFrameRate, String soc,
+                                     int physicalRamMb) {
         String normalized = GameEraPreset.normalize(era);
         Map<String, String> current = firstSegment(raw);
         Map<String, String> values =
-            fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate, soc), current);
+            fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate, soc, physicalRamMb), current);
         List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
         if (GameEraPreset.CLASSIC.equals(normalized) && !lockFrameRate
             && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
-        }
-        // 这一档本来就不该压显存（怀旧/十年前/现代），但容器里还留着老预设写进去的 1024：
-        // 必须撤掉，否则重选一次预设也救不回来（2026-12-13 圣安地列斯全黑就是这条残留导致的）。
-        if (!GameEraPreset.wantsVideoMemoryCap(normalized)
-            && GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
-            remove.add("maxDeviceMemory");
         }
         return mergeFirstSegment(raw, values, remove.toArray(new String[0]));
     }
@@ -120,8 +123,9 @@ public final class EraConfigText {
         Map<String, String> current = firstSegment(raw);
         List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
         for (String key : GameEraPreset.dxwrapperKeys(normalized, soc)) remove.add(key);
-        // 显存是我们注入的 1024 就撤掉，用户自己设的别动。
-        if (GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+        // 显存撤掉"这一档预设写进去的那个值"；用户自己设的其它值保留。
+        if (String.valueOf(GameEraPreset.maxDeviceMemoryMb(normalized))
+            .equals(current.get("maxDeviceMemory"))) {
             remove.add("maxDeviceMemory");
         }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), remove.toArray(new String[0]));
@@ -149,27 +153,39 @@ public final class EraConfigText {
     }
 
     /**
-     * Turnip 侧显存上限（TU_OVERRIDE_HEAP_SIZE）：用户没设过才写 1024，设过就保留。
+     * Vulkan 侧显存上限（Turnip 的 TU_OVERRIDE_HEAP_SIZE / Vortek 的 maxDeviceMemory）。
      */
     public static String applyTurnipPreset(String raw, String era) {
+        return applyTurnipPreset(raw, era, 0);
+    }
+
+    /**
+     * Vulkan 侧（Turnip / Vortek 的 maxDeviceMemory）：必须和 DXVK 侧同值，
+     * 所以物理内存兜底也要用同一个参数算。
+     */
+    public static String applyTurnipPreset(String raw, String era, int physicalRamMb) {
         String normalized = GameEraPreset.normalize(era);
         Map<String, String> current = firstSegment(raw);
-        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(normalized), current);
-        // 这一档不压显存时，顺手把老预设留下的 1024 撤掉（只撤我们自己写的那个值）。
-        if (!GameEraPreset.wantsVideoMemoryCap(normalized)
-            && GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
-            return mergeFirstSegment(raw, new LinkedHashMap<String, String>(),
-                new String[]{"maxDeviceMemory"});
-        }
+        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(normalized, physicalRamMb), current);
         if (values.isEmpty()) return raw == null ? "" : raw;
         return mergeFirstSegment(raw, values, new String[0]);
     }
 
-    /** 切回自定义：只撤回我们自己写的 1024，用户自己设的显存上限保留。 */
+    /**
+     * 切回自定义：只撤回"这一档预设写进去的那个值"，用户自己设的其它值保留。
+     * 预设值是年代映射出来的（1G/2G/4G 或物理内存兜底后的数），不是我们写的一律不动。
+     */
     public static String resetTurnipPreset(String raw, String era) {
-        if (!GameEraPreset.isPreset(GameEraPreset.normalize(era))) return raw == null ? "" : raw;
+        return resetTurnipPreset(raw, era, 0);
+    }
+
+    public static String resetTurnipPreset(String raw, String era, int physicalRamMb) {
+        String normalized = GameEraPreset.normalize(era);
+        if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
         Map<String, String> current = firstSegment(raw);
-        if (!GameEraPreset.LEGACY_MAX_DEVICE_MEMORY_MB.equals(current.get("maxDeviceMemory"))) {
+        String written = String.valueOf(GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb));
+        if (GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb) <= 0
+            || !written.equals(current.get("maxDeviceMemory"))) {
             return raw == null ? "" : raw;
         }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), new String[]{"maxDeviceMemory"});
@@ -179,8 +195,12 @@ public final class EraConfigText {
 
     /** 把预设的 env 强制写进去（同名键覆盖），删掉现代变量，其它键原样保留。 */
     public static String applyEnv(String rawEnv, String era) {
+        return applyEnv(rawEnv, era, GameEraPreset.SOC_UNKNOWN, 0);
+    }
+
+    public static String applyEnv(String rawEnv, String era, String soc, int physicalRamMb) {
         String normalized = GameEraPreset.normalize(era);
-        Map<String, String> values = GameEraPreset.envVars(normalized);
+        Map<String, String> values = GameEraPreset.envVars(normalized, soc, physicalRamMb);
         String[] remove = GameEraPreset.envVarsToRemove(normalized);
         if (values.isEmpty() && remove.length == 0) return rawEnv == null ? "" : rawEnv;
         Map<String, String> env = parseEnv(rawEnv);
@@ -191,7 +211,11 @@ public final class EraConfigText {
 
     /** 切回自定义：把预设写过、且值仍是预设值的 env 摘掉，用户改过的值保留。 */
     public static String resetEnv(String rawEnv, String era) {
-        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era));
+        return resetEnv(rawEnv, era, GameEraPreset.SOC_UNKNOWN, 0);
+    }
+
+    public static String resetEnv(String rawEnv, String era, String soc, int physicalRamMb) {
+        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era), soc, physicalRamMb);
         if (values.isEmpty()) return rawEnv == null ? "" : rawEnv;
         Map<String, String> env = parseEnv(rawEnv);
         for (Map.Entry<String, String> entry : values.entrySet()) {

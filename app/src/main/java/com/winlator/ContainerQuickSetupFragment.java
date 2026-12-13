@@ -335,6 +335,21 @@ public class ContainerQuickSetupFragment extends Fragment {
     }
 
     /**
+     * 设备物理内存（MB），0 = 指纹还没采到。
+     * 显存上限要按它兜底：物理内存吃紧时给得比年代值小，避免显存池把安卓顶到 OOM。
+     */
+    private int physicalRamMb() {
+        if (fingerprint == null) return 0;
+        try {
+            return Integer.parseInt(fingerprint.get(
+                com.winlator.deviceprofile.DeviceFingerprint.RAM_MB).trim());
+        }
+        catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
      * 预设必须"看得见"：选中就把分辨率、Windows 版本这些可见控件改掉，
      * 用户看到的就是最终写进容器的值，也能随手再改回去。
      */
@@ -681,7 +696,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
             // 再让设备规则补 env，两边看到的才是同一份结果。
             String era = selectedEra();
-            ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily());
+            ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily(), physicalRamMb());
             if (!era.isEmpty()) data.put("gameEra", era);
             // 预设改完驱动之后再过一遍黑名单：弹窗发生在套预设之前，
             // 预设如果改出一个本机必崩的组合，刚才那次确认就被绕过去了。
