@@ -392,12 +392,14 @@
     <string name="game_era">Game era preset</string>
     <string name="era_entry_classic">Classic · DX7–DX8 (1998–2003)</string>
     <string name="era_entry_retro">Retro · DX9 (2004–2010)</string>
+    <string name="era_entry_2d">2D / text / visual novel (Ren\'Py, galgame)</string>
     <string name="era_entry_tens">Ten years ago · DX10/DX11 (2011–2016)</string>
     <string name="era_entry_modern">Modern · DX12/Vulkan (2017+)</string>
     <string name="era_entry_custom">Custom</string>
     <string name="game_era_note_custom">Custom: no preset, everything follows the device rules and your own settings.</string>
     <string name="game_era_note_classic">GTA Vice City / CS 1.6 / Red Alert 2. Keeps the fewest possible translation layers for D3D8: D8VK off (Wine builtin d3d8), OpenGL via Zink instead of Gladio, mesa_glthread off and ZINK_* vars removed. Video memory capped at 1 GB (DXVK + Turnip, your own value wins), 800x600 on Windows XP. The 30 fps cap is up to the checkbox below.</string>
     <string name="game_era_note_retro">GTA San Andreas / WoW 3.3.5. Forces 1024x768 and Windows XP, caps video memory at 1 GB so it is not reclaimed while loading; DXVK version untouched.</string>
+    <string name="game_era_note_2d">2D games, text adventures, visual novels and galgame (Ren\'Py / Python engines included). Skips the 3D pipeline: WineD3D instead of DXVK, D8VK off, no Zink, mesa_glthread off, plus Ren\'Py tuning (less memory, no VSYNC, joystick off). Caps video memory at 1 GB, 1024x768 on Windows XP.\nWARNING: do NOT pick this if the game has any 3D scene (3D cutscene, 3D sprite or 3D background) - it will most likely show a black screen or crash.</string>
     <string name="game_era_note_tens">GTA V / Skyrim / The Witcher 3. Forces 1280x720 and Windows 7; everything else (including DXVK version) keeps your own settings.</string>
     <string name="game_era_note_modern">Cyberpunk 2077 / Black Myth. Forces VKD3D, 1280x720 and Windows 10; cloud streaming is still the realistic option on phones.</string>
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>

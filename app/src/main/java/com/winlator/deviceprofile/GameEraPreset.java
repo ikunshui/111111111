@@ -17,6 +17,10 @@ import java.util.Map;
  * 2. **锁帧是用户的选择**：预设只负责把勾选框默认勾上，勾不勾由用户在 UI 决定。
  * 3. **选了预设就以预设为主**：这些键直接覆盖容器里的旧值，不再"只填空缺"。
  *
+ * 11.5 起新增「2D 游戏」档（TWO_D）：2D / 文字 / 视觉小说 / galgame，不按年代细分。
+ * **警告：游戏里只要有 3D 场景（哪怕只是 3D 过场或 3D 人物立绘）就不要选这一档**，
+ * 它刻意绕开 3D 管线：WineD3D + OpenGL、关 D8VK、关 Zink，3D 游戏选了会黑屏或直接崩。
+ *
  * 数据来源：用户 OPPO K9（Snapdragon 768G）容器 2 的实测配置，其它设备可能要按年代微调，
  * 所以这里的数值都留成常量，方便按机型覆盖。
  *
@@ -29,13 +33,21 @@ public final class GameEraPreset {
     public static final String CLASSIC = "dx8";
     /** 怀旧游戏：DX9 时代，约 2004-2010。 */
     public static final String RETRO = "dx9";
+    /**
+     * 2D / 文字 / 视觉小说 / galgame（含 Ren'Py 这类 Python 引擎），不按年代细分。
+     *
+     * **游戏里只要有 3D 场景（3D 过场、3D 人物立绘、3D 背景）就不要选这一档**：
+     * 这一档故意绕开 3D 管线（WineD3D + OpenGL、关 D8VK、不用 Zink），
+     * 3D 游戏套上去大概率黑屏或 c0000005。
+     */
+    public static final String TWO_D = "2d";
     /** 十年前的游戏：DX10 / DX11，约 2011-2016。 */
     public static final String TENS = "dx11";
     /** 现代游戏：DX12 / Vulkan，约 2017 至今。 */
     public static final String MODERN = "dx12";
 
     /** 下拉框里的预设顺序，与值为空的自定义项分开维护。 */
-    public static final String[] IDS = {CLASSIC, RETRO, TENS, MODERN};
+    public static final String[] IDS = {CLASSIC, RETRO, TWO_D, TENS, MODERN};
 
     /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
     public static final int CLASSIC_FRAME_RATE = 30;
@@ -49,6 +61,18 @@ public final class GameEraPreset {
     /** 只有这两种键是"用户没设过才写"：显存上限以用户为准。 */
     public static boolean isFillOnlyKey(String key) {
         return "maxDeviceMemory".equals(key);
+    }
+
+    /**
+     * 这一档是否要按 1GB 压显存。
+     *
+     * 古董、怀旧、2D 三档都压：这些年代的游戏（RenderWare / 早期 2D 引擎 / Ren'Py）
+     * 都会按驱动报告的显存值来决定纹理与表面大小，手机上不压就会出现"爆显存 → 越界"。
+     * 十年前、现代两档不压：它们能自己处理大显存，压了反而会缺纹理。
+     */
+    public static boolean wantsVideoMemoryCap(String era) {
+        String normalized = normalize(era);
+        return CLASSIC.equals(normalized) || RETRO.equals(normalized) || TWO_D.equals(normalized);
     }
 
     /*
@@ -99,9 +123,13 @@ public final class GameEraPreset {
      * 只有 DX12 时代必须换 VKD3D —— DXVK 根本不实现 D3D12。
      */
     public static String dxwrapper(String era) {
+        String normalized = normalize(era);
         // 只有现代档必须换 VKD3D（DXVK 不实现 D3D12）；
-        // 古董档保持容器当前的 DXVK，不再强制 WineD3D。
-        return normalize(era).equals(MODERN) ? "vkd3d" : "";
+        // 2D 档故意退回 WineD3D：2D/galgame 不吃 Vulkan，少一层 DXVK 就少一类崩溃；
+        // 其它年代保持容器当前的 DXVK，不再强制 WineD3D。
+        if (MODERN.equals(normalized)) return "vkd3d";
+        if (TWO_D.equals(normalized)) return "wined3d";
+        return "";
     }
 
     /**
@@ -112,6 +140,7 @@ public final class GameEraPreset {
         switch (normalize(era)) {
             case CLASSIC:
             case RETRO:
+            case TWO_D:
                 return "winxp";
             case TENS:
                 return "win7";
@@ -130,6 +159,7 @@ public final class GameEraPreset {
             case CLASSIC:
                 return "800x600";
             case RETRO:
+            case TWO_D:
                 return "1024x768";
             case TENS:
             case MODERN:
@@ -151,10 +181,13 @@ public final class GameEraPreset {
     public static Map<String, String> dxwrapperConfig(String era, boolean lockFrameRate) {
         Map<String, String> config = new LinkedHashMap<>();
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized)) {
-            // RenderWare 会把显存上限当成可用显存来算表面：不压到 1GB 就会申请失败、黑屏。
+        if (wantsVideoMemoryCap(normalized)) {
+            // RenderWare / 早期 2D 引擎会把显存上限当成可用显存来算表面：
+            // 不压到 1GB 就会申请失败（爆显存 / 黑屏 / c0000005）。
             config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
-            if (lockFrameRate) config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
+        }
+        if (CLASSIC.equals(normalized) && lockFrameRate) {
+            config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
         }
         return Collections.unmodifiableMap(config);
     }
@@ -162,62 +195,75 @@ public final class GameEraPreset {
     /**
      * 要写进 Turnip 驱动配置（graphicsDriverConfig 第一段）的键值。
      *
-     * - 不再写任何显存上限：强制 1GB 会让老游戏分配失败；
+     * - 古董 / 怀旧 / 2D 压到 1GB（TU_OVERRIDE_HEAP_SIZE），和 DXVK 的 dxgi.maxDeviceMemory 保持一致；
      * - 呈现模式（presentMode）故意不动：它由 TurnipConfigDialog 统一管理，
      *   预设再写一遍会和用户手改的配置打架。
      */
     public static Map<String, String> turnipConfig(String era) {
         Map<String, String> config = new LinkedHashMap<>();
-        // Turnip 侧的同一个开关：TU_OVERRIDE_HEAP_SIZE，必须和 DXVK 的 dxgi.maxDeviceMemory 一致。
-        if (normalize(era).equals(CLASSIC)) {
+        if (wantsVideoMemoryCap(normalize(era))) {
             config.put("maxDeviceMemory", String.valueOf(COMPAT_MAX_DEVICE_MEMORY_MB));
         }
         return Collections.unmodifiableMap(config);
     }
 
     /**
-     * 预设写的环境变量：0.6.1 起又回到"一个都不写"。
+     * 预设写的环境变量。
      *
-     * 实机定论：黑屏不是 DXVK 死锁，而是 RenderWare 这类老引擎在启动时
-     * 按错误的显存值申请超大表面，创建失败后只有声音没有画面。
-     * 解法是限制显存上限（见 dxwrapperConfig / turnipConfig），跟环境变量无关。
+     * 古董档只关 mesa_glthread（GL 多线程在老游戏上容易死锁）。
+     * 2D 档额外塞三个 Ren'Py 变量：它们对非 Ren'Py 游戏完全无害（没人读），
+     * 但对 galgame 是最有效的兼容开关：
+     * - RENPY_LESS_MEMORY=1    降低纹理/内存占用，手机上"爆显存"主要靠它；
+     * - RENPY_GL_VSYNC=0       关垂直同步，模拟器里强制 60Hz 等待只会让画面更卡；
+     * - RENPY_DISABLE_JOYSTICK=1 防止手柄被识别成鼠标乱点（Ren'Py 的经典问题）。
      */
     public static Map<String, String> envVars(String era) {
         Map<String, String> env = new LinkedHashMap<>();
-        if (normalize(era).equals(CLASSIC)) {
-            // 老游戏在 GL 多线程渲染下容易死锁：强制关掉 glthread。
+        String normalized = normalize(era);
+        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)) {
+            // 老游戏 / 2D 在 GL 多线程渲染下容易死锁：强制关掉 glthread。
             env.put("mesa_glthread", "false");
+        }
+        if (TWO_D.equals(normalized)) {
+            env.put("RENPY_LESS_MEMORY", "1");
+            env.put("RENPY_GL_VSYNC", "0");
+            env.put("RENPY_DISABLE_JOYSTICK", "1");
         }
         return Collections.unmodifiableMap(env);
     }
 
     /**
-     * 需要从容器环境变量里删掉的键（"现代变量"）：只有古董档删。
+     * 需要从容器环境变量里删掉的键（"现代变量"）：古董档和 2D 档删。
      * mesa_glthread 不在这里：它由 envVars() 直接改成 false，保留这个键更好排查。
      */
     public static String[] envVarsToRemove(String era) {
-        if (!normalize(era).equals(CLASSIC)) return new String[0];
+        String normalized = normalize(era);
+        if (!CLASSIC.equals(normalized) && !TWO_D.equals(normalized)) return new String[0];
         return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
     }
 
     /**
-     * 预设不创建的 D3D8 转译：古董档关掉 D8VK，一律用 Wine 自带的原生 d3d8。
+     * 预设不创建的 D3D8 转译：古董档、2D 档关掉 D8VK，一律用 Wine 自带的原生 d3d8。
      * null 表示"不改容器的 D8VK 开关"。
      */
     public static Boolean d8vk(String era) {
-        return normalize(era).equals(CLASSIC) ? Boolean.FALSE : null;
+        String normalized = normalize(era);
+        return CLASSIC.equals(normalized) || TWO_D.equals(normalized) ? Boolean.FALSE : null;
     }
 
     /**
-     * 强制使用的 OpenGL 驱动：古董档用 Zink（避免 Gladio 这条额外的 GL 路径）。
+     * 强制使用的 OpenGL 驱动：古董档用 Zink，2D 档用 Gladio（原生 GL，不绕 Vulkan）。
      * 空串表示不动用户的 OpenGL 驱动。
      */
     public static String openGLDriver(String era) {
-        return normalize(era).equals(CLASSIC) ? "zink" : "";
+        String normalized = normalize(era);
+        if (CLASSIC.equals(normalized)) return "zink";
+        if (TWO_D.equals(normalized)) return "gladio";
+        return "";
     }
 
     /**
-     * 预设会碰到的环境变量：**一个都没有**。
+     * 预设会碰到的环境变量：只有 mesa_glthread（2D 档还包含 RENPY_*）。
      * 0.4.1 起 K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 在 SM7250 上会让 GTA VC page fault，
      * 环境变量全部交给设备规则表，预设只碰容器配置。
      */
@@ -231,7 +277,9 @@ public final class GameEraPreset {
             case CLASSIC:
                 return "古董游戏：原生 D3D8、Zink、显存 1GB、800x600、XP";
             case RETRO:
-                return "怀旧游戏：分辨率/系统版本（其余不动）";
+                return "怀旧游戏：显存 1GB、1024x768、XP";
+            case TWO_D:
+                return "2D / 文字 / galgame：WineD3D、关 D8VK、Ren'Py 优化、显存 1GB、1024x768、XP";
             case TENS:
                 return "十年前：分辨率/系统版本（DXVK 版本保持默认）";
             case MODERN:

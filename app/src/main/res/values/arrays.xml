@@ -19,6 +19,7 @@
     <string-array name="era_entries">
         <item>@string/era_entry_classic</item>
         <item>@string/era_entry_retro</item>
+        <item>@string/era_entry_2d</item>
         <item>@string/era_entry_tens</item>
         <item>@string/era_entry_modern</item>
         <item>@string/era_entry_custom</item>

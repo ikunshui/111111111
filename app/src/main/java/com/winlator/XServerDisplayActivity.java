@@ -251,27 +251,51 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // 关键：这里只改"还是 Zink"的情况。用户在容器里明确改成了 Gladio/VirGL 时，
             // 说明他自己试过并选了这条路，不能再被年代预设悄悄改回去——否则界面上写着 Gladio，
             // 实际跑的是 VirGL，测多少轮都看不到变化（2026-12-12 实机踩到）。
-            if (GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(container.getGameEra()))) {
-                String eraOpenGL = GameEraPreset.openGLDriver(GameEraPreset.CLASSIC);
+            final String launchEra = GameEraPreset.normalize(container.getGameEra());
+            String eraOpenGL = GameEraPreset.openGLDriver(launchEra);
+            if (!eraOpenGL.isEmpty()) {
                 String currentOpenGL = GraphicsDrivers.parseIdentifiers(graphicsDriver)[1];
+                // 只改"还是 Zink"的情况（默认值）。用户明确改成了 Gladio/VirGL，
+                // 说明他试过并选了这条路，预设不能再悄悄改回去（2026-12-12 实机踩过）。
                 if (GraphicsDrivers.ZINK.equals(currentOpenGL)) {
-                    if (GraphicsDrivers.ZINK.equals(eraOpenGL)
-                        && com.winlator.core.GPUHelper.isMali(this)) {
+                    boolean mali = com.winlator.core.GPUHelper.isMali(this);
+                    if (mali && (GraphicsDrivers.ZINK.equals(eraOpenGL)
+                        || GraphicsDrivers.GLADIO.equals(eraOpenGL))) {
+                        // Mali 上 Zink 必崩、Gladio 也不可用，唯一能出图的是 VirGL。
                         eraOpenGL = GraphicsDrivers.VIRGL;
-                        DeviceProfileFileLogger.step("classic era: Mali cannot run zink, OpenGL driver forced to virgl");
                     }
                     graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
-                    DeviceProfileFileLogger.step("classic era: OpenGL driver forced to "
-                        + eraOpenGL + " (from era)");
+                    DeviceProfileFileLogger.step(launchEra + " era: OpenGL driver forced to "
+                        + eraOpenGL + " (from " + currentOpenGL + ")");
                 }
                 else {
-                    DeviceProfileFileLogger.step("classic era: keep user OpenGL driver "
+                    DeviceProfileFileLogger.step(launchEra + " era: keep user OpenGL driver "
                         + currentOpenGL + ", era override skipped");
                 }
             }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
+
+            // 显存上限最后一道保险：保存路径、启动路径、规则表都可能把 1GB 覆盖掉，
+            // 这里在真正拉起 wine 之前再核一遍并写日志。
+            // 老引擎（RenderWare / 早期 2D / Ren'Py）都是按驱动上报的显存来申请表面，
+            // 报成 0（无上限）在手机上会直接"爆显存 → c0000005"。
+            if (GameEraPreset.wantsVideoMemoryCap(launchEra)) {
+                String cap = String.valueOf(GameEraPreset.COMPAT_MAX_DEVICE_MEMORY_MB);
+                String currentDxCap = this.dxwrapperConfig[0].get("maxDeviceMemory", "0");
+                if (DXWrappers.DXVK.equals(this.dxwrapper) && ("0".equals(currentDxCap) || currentDxCap.isEmpty())) {
+                    this.dxwrapperConfig[0].put("maxDeviceMemory", cap);
+                    DeviceProfileFileLogger.step(launchEra + " era: DXVK maxDeviceMemory forced to " + cap + "MB");
+                }
+                if (GraphicsDrivers.TURNIP.equals(this.graphicsDriver[0])) {
+                    String currentHeap = this.graphicsDriverConfig[0].get("maxDeviceMemory", "0");
+                    if ("0".equals(currentHeap) || currentHeap.isEmpty()) {
+                        this.graphicsDriverConfig[0].put("maxDeviceMemory", cap);
+                        DeviceProfileFileLogger.step(launchEra + " era: TU_OVERRIDE_HEAP_SIZE forced to " + cap + "MB");
+                    }
+                }
+            }
 
             // 显式关掉 Vulkan（Vulkan=none）：DXVK/D8VK/VKD3D 全部依赖 Vulkan，
             // 不退回 wined3d 只会黑屏，所以在这里强制改掉并留痕。

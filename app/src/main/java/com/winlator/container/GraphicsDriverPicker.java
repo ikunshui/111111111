@@ -78,6 +78,22 @@ public class GraphicsDriverPicker {
         return graphicsDriverConfig.toString();
     }
 
+    /**
+     * 回填驱动配置（年代预设写入显存上限后用）。
+     *
+     * 不刷新这一步的话，预设已经把 1GB 写进容器的 graphicsDriverConfig，
+     * 但页面里 TaggedSelectionBox 的 tag 还是旧值 —— 用户点开 Turnip 配置
+     * 仍然看到"0 (No limit)"，会以为预设根本没生效（2026-12-13 OPPO 实机就是这个问题）。
+     */
+    public void setGraphicsDriverConfig(String graphicsDriverConfig) {
+        KeyValueSet[] configs = GraphicsDrivers.parseConfigs(getGraphicsDriver(), graphicsDriverConfig);
+        for (int i = 0; i < container.getChildCount() && i < configs.length; i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
+            ((TaggedSelectionBox) child).setTag(configs[i].toString());
+        }
+    }
+
     private static void showGraphicsDriverConfigDialog(String graphicsDriver, View anchor) {
         switch (graphicsDriver) {
             case GraphicsDrivers.TURNIP:

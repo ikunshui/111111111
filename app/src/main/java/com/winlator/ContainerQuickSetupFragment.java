@@ -87,7 +87,7 @@ public class ContainerQuickSetupFragment extends Fragment {
     private String bigCoreList = "";
     /** 年代预设下拉框的值；与 Spinner 的 entries 顺序一一对应。 */
     private static final String[] ERA_VALUES = {GameEraPreset.CLASSIC, GameEraPreset.RETRO,
-        GameEraPreset.TENS, GameEraPreset.MODERN, GameEraPreset.CUSTOM};
+        GameEraPreset.TWO_D, GameEraPreset.TENS, GameEraPreset.MODERN, GameEraPreset.CUSTOM};
     private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
     /** 打开页面时的驱动选择；用户自己改过就说明手动接管了，预设要退回自定义。 */
     private String initialGraphicsDriver = "";
@@ -283,6 +283,9 @@ public class ContainerQuickSetupFragment extends Fragment {
                 break;
             case GameEraPreset.RETRO:
                 noteRes = R.string.game_era_note_retro;
+                break;
+            case GameEraPreset.TWO_D:
+                noteRes = R.string.game_era_note_2d;
                 break;
             case GameEraPreset.TENS:
                 noteRes = R.string.game_era_note_tens;
@@ -622,6 +625,8 @@ public class ContainerQuickSetupFragment extends Fragment {
             String era = selectedEra();
             ContainerProfileHelper.applyEra(data, era, isLockFpsChecked());
             if (!era.isEmpty()) data.put("gameEra", era);
+            // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
+            driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: era applied era=" + era);
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);

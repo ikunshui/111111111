@@ -470,33 +470,40 @@ public final class DeviceProfileSelfTest {
         OptimizationPlan custom = matcher.resolve(device, customFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
         check("T74 custom keeps the same device rules", custom.actionsJoined().equals(classic.actionsJoined()));
 
-        // 容器级配置：预设只剩"Windows 版本 + 古董档可选锁帧"，别的都不许写。
+        // 容器级配置：预设写"显存上限 + 古董档可选锁帧"，别的都不许写。
         boolean anyPoison = false;
         for (String id : GameEraPreset.IDS) {
             for (boolean lock : new boolean[]{true, false}) {
                 Map<String, String> cfg = GameEraPreset.dxwrapperConfig(id, lock);
-                if (cfg.containsKey("version") || cfg.containsKey("ddrawWrapper")
-                    || cfg.containsKey("maxDeviceMemory")) anyPoison = true;
-                if (!GameEraPreset.turnipConfig(id).isEmpty()) anyPoison = true;
+                if (cfg.containsKey("version") || cfg.containsKey("ddrawWrapper")) anyPoison = true;
             }
         }
-        check("T75 no preset pins DXVK version / cnc-ddraw / video memory", !anyPoison);
+        check("T75 no preset pins DXVK version / cnc-ddraw", !anyPoison);
         check("T75a classic caps video memory (and optional 30fps)",
             "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("maxDeviceMemory"))
             && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).size() == 1);
-        check("T75b retro/tens/modern write no dxwrapper config",
-            GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).isEmpty()
+        check("T75b retro and 2D cap video memory, tens/modern write nothing",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
             && GameEraPreset.dxwrapperConfig(GameEraPreset.TENS).isEmpty()
             && GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).isEmpty());
-        check("T75c classic caps Turnip heap too, other eras do not",
+        check("T75c classic/retro/2D cap Turnip heap too, tens/modern do not",
             "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && GameEraPreset.turnipConfig(GameEraPreset.RETRO).isEmpty()
-            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty());
-        check("T75d only modern changes the wrapper (VKD3D)",
+            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
+            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
+            && GameEraPreset.turnipConfig(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.turnipConfig(GameEraPreset.MODERN).isEmpty());
+        check("T75d modern changes the wrapper to VKD3D, 2D to WineD3D",
             GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
             && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
-            && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty());
+            && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D))
+            && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CLASSIC)
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.RETRO)
+            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D)
+            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TENS)
+            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.MODERN));
         check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
             && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
@@ -514,14 +521,17 @@ public final class DeviceProfileSelfTest {
             "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
             && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS)));
         check("T76d modern keeps Win10", "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN)));
+        check("T76e 2D uses XP 1024x768",
+            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D))
+            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D)));
 
         // 升级清理：旧版本写进去的毒点（2.3.1 / cnc-ddraw / 1024MB）必须被摘掉
         String poisoned = "version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,framerate=60,xxx=1";
         Map<String, String> cleaned = EraConfigText.firstSegment(
             EraConfigText.applyPreset(poisoned, GameEraPreset.CLASSIC, false));
-        check("T77 preset removes the old poison keys",
+        check("T77 preset removes the old poison keys (1GB is now the wanted cap)",
             cleaned.get("version") == null && cleaned.get("ddrawWrapper") == null
-            && cleaned.get("maxDeviceMemory") == null && "1".equals(cleaned.get("xxx")));
+            && "1024".equals(cleaned.get("maxDeviceMemory")) && "1".equals(cleaned.get("xxx")));
         check("T77b unchecked lock leaves the user's fps cap alone", "60".equals(cleaned.get("framerate")));
         Map<String, String> locked = EraConfigText.firstSegment(
             EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, true));
@@ -533,7 +543,7 @@ public final class DeviceProfileSelfTest {
         String segmented = EraConfigText.applyPreset("maxDeviceMemory=1024|version=1.1.0",
             GameEraPreset.CLASSIC, true);
         check("T77e only the first segment is rewritten",
-            EraConfigText.firstSegment(segmented).get("maxDeviceMemory") == null
+            "1024".equals(EraConfigText.firstSegment(segmented).get("maxDeviceMemory"))
             && segmented.endsWith("|version=1.1.0"));
 
         // 切回自定义：把预设写过的键和毒点一起清掉，用户自己的键保留
@@ -555,6 +565,31 @@ public final class DeviceProfileSelfTest {
             && GameEraPreset.envVars(GameEraPreset.RETRO).isEmpty()
             && GameEraPreset.d8vk(GameEraPreset.RETRO) == null
             && GameEraPreset.openGLDriver(GameEraPreset.RETRO).isEmpty());
+        // 2D / Ren'Py 档：关 3D 管线 + Ren'Py 三个兼容变量
+        Map<String, String> twoDEnv = GameEraPreset.envVars(GameEraPreset.TWO_D);
+        check("T80c 2D disables glthread/D8VK, uses Gladio, adds Ren'Py vars",
+            "false".equals(twoDEnv.get("mesa_glthread"))
+            && "1".equals(twoDEnv.get("RENPY_LESS_MEMORY"))
+            && "0".equals(twoDEnv.get("RENPY_GL_VSYNC"))
+            && "1".equals(twoDEnv.get("RENPY_DISABLE_JOYSTICK"))
+            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D))
+            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D))
+            && GameEraPreset.envVars(GameEraPreset.TENS).isEmpty()
+            && GameEraPreset.d8vk(GameEraPreset.TENS) == null);
+        String twoDApplied = EraConfigText.applyEnv("RENPY_LESS_MEMORY=0 ZINK_DEBUG=compact TU_DEBUG=noconform",
+            GameEraPreset.TWO_D);
+        Map<String, String> twoDMap = EraConfigText.parseEnv(twoDApplied);
+        check("T80d 2D env overrides Ren'Py values, drops zink vars, keeps TU_DEBUG",
+            "1".equals(twoDMap.get("RENPY_LESS_MEMORY"))
+            && twoDMap.get("ZINK_DEBUG") == null
+            && "noconform".equals(twoDMap.get("TU_DEBUG"))
+            && "false".equals(twoDMap.get("mesa_glthread")));
+        Map<String, String> twoDReset = EraConfigText.parseEnv(
+            EraConfigText.resetEnv(twoDApplied, GameEraPreset.TWO_D));
+        check("T80e back to custom removes the Ren'Py vars",
+            twoDReset.get("RENPY_LESS_MEMORY") == null
+            && twoDReset.get("RENPY_GL_VSYNC") == null
+            && "noconform".equals(twoDReset.get("TU_DEBUG")));
         String cleanedEnv = EraConfigText.applyEnv(
             "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact mesa_glthread=true TU_DEBUG=noconform",
             GameEraPreset.CLASSIC);
@@ -731,7 +766,7 @@ public final class DeviceProfileSelfTest {
     private static void runNewContainerFactTests(RuleSet ruleSet, RuleMatcher matcher) {
         // 用一台有内存信息的设备，避免 ram 规则本来就 UNKNOWN 干扰断言
         DeviceFingerprint device = fingerprintWith(DeviceFingerprint.RAM_MB, "7396",
-            DeviceFingerprint.SOC_MODEL, "SM7325");
+            DeviceFingerprint.SOC_MODEL, "SM7325", DeviceFingerprint.BOARD, "kona");
 
         // 新建容器：driver 缺省必须是 turnip，dxvk 版本缺省取组件默认，否则两条规则永远 UNKNOWN
         Map<String, String> defaults = new LinkedHashMap<>();
@@ -778,6 +813,11 @@ public final class DeviceProfileSelfTest {
     }
 
     private static DeviceFingerprint fingerprintWith(String k1, String v1, String k2, String v2) {
+        return fingerprintWith(k1, v1, k2, v2, null, null);
+    }
+
+    private static DeviceFingerprint fingerprintWith(String k1, String v1, String k2, String v2,
+                                                     String k3, String v3) {
         Map<String, String> facts = new LinkedHashMap<>();
         facts.put(DeviceFingerprint.ABI, "arm64-v8a");
         facts.put(DeviceFingerprint.ADRENO_MODEL, "620");
@@ -785,6 +825,7 @@ public final class DeviceProfileSelfTest {
         facts.put(DeviceFingerprint.PRIMARY_DRIVER, "turnip");
         facts.put(k1, v1);
         facts.put(k2, v2);
+        if (k3 != null) facts.put(k3, v3);
         return new DeviceFingerprint(facts, 1700000000000L);
     }
 

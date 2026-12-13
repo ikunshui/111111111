@@ -48,7 +48,9 @@ import com.winlator.contentdialog.ContentDialog;
 import com.winlator.contentdialog.VortekConfigDialog;
 import com.winlator.core.AppUtils;
 import com.winlator.core.Callback;
+import com.winlator.widget.TaggedSelectionBox;
 import com.winlator.container.DXWrapperPicker;
+import com.winlator.container.DXWrappers;
 import com.winlator.core.EnvVars;
 import com.winlator.core.FileUtils;
 import com.winlator.container.GraphicsDriverPicker;
@@ -123,6 +125,7 @@ public class ContainerDetailFragment extends Fragment {
     private static final String[] ERA_VALUES = {
         com.winlator.deviceprofile.GameEraPreset.CLASSIC,
         com.winlator.deviceprofile.GameEraPreset.RETRO,
+        com.winlator.deviceprofile.GameEraPreset.TWO_D,
         com.winlator.deviceprofile.GameEraPreset.TENS,
         com.winlator.deviceprofile.GameEraPreset.MODERN,
         com.winlator.deviceprofile.GameEraPreset.CUSTOM
@@ -373,6 +376,9 @@ public class ContainerDetailFragment extends Fragment {
                         graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
                         dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
                         dxwrapper = eraData.optString("dxwrapper", dxwrapper);
+                        // 预设写进去的显存上限必须同步到驱动配置控件上：
+                        // 否则用户点开 Turnip 配置还看到旧的 0，会以为预设没生效。
+                        graphicsDriverPicker.setGraphicsDriverConfig(graphicsDriverConfig);
                         // 系统版本只活在容器的 .wine/system.reg，不在 container.json 里：
                         // 这里必须按预设把注册表改掉，否则选了古董档还是 Win10。
                         applyWinVersionIdentifier(container, eraData.optString("winVersion", ""));
@@ -447,8 +453,11 @@ public class ContainerDetailFragment extends Fragment {
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
                         ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view));
-                        // 引擎启动时要按年代选 OpenGL 驱动（古董→Zink），必须落盘。
+                        // 引擎启动时要按年代选 OpenGL 驱动（古董→Zink / 2D→Gladio），必须落盘。
                         data.put("gameEra", gameEra);
+                        // 同上：把预设写入的显存上限回填到驱动配置控件。
+                        graphicsDriverPicker.setGraphicsDriverConfig(
+                            data.optString("graphicsDriverConfig", graphicsDriverConfig));
                     }
                     createContainerWithDeviceProfile(data);
                 }
@@ -805,7 +814,20 @@ public class ContainerDetailFragment extends Fragment {
         syncD8VKCheckBox(view, normalized);
         // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
         syncLockFpsCheckBox(view, normalized, true);
+        // 现代档要 VKD3D、2D 档要 WineD3D：控件也得跟着变，否则界面写着 DXVK、实际保存成别的。
+        syncDXWrapperForEra(view, normalized);
         applyEraEnvToEnvTab(normalized);
+    }
+
+    /** 预设要换 Direct3D 包装器时，把下拉框一起拨过去（现代→VKD3D，2D→WineD3D）。 */
+    private static void syncDXWrapperForEra(View view, String era) {
+        String wanted = com.winlator.deviceprofile.GameEraPreset.dxwrapper(era);
+        if (wanted.isEmpty()) return;
+        LinearLayout layout = view.findViewById(R.id.LLDXWrapper);
+        if (layout == null || layout.getChildCount() == 0) return;
+        View child = layout.getChildAt(0);
+        if (!(child instanceof TaggedSelectionBox)) return;
+        ((TaggedSelectionBox)child).setSelectedItem(DXWrappers.getName(wanted));
     }
 
     /** 预设要求关 D8VK 时把开关一起拨过去，保证"界面 = 容器默认值"。 */
@@ -843,7 +865,10 @@ public class ContainerDetailFragment extends Fragment {
         try {
             data.put("gameEra", era);
             String current = envVarsView.getEnvVars();
-            String merged = ContainerProfileHelper.mergePlanEnv(current,
+            // 预设自己写的那几行（mesa_glthread / Ren'Py 变量）也要立刻显示出来，
+            // 否则用户切到 2D 档后 env 页看着没变化，会以为预设没生效。
+            String withPreset = com.winlator.deviceprofile.EraConfigText.applyEnv(current, era);
+            String merged = ContainerProfileHelper.mergePlanEnv(withPreset,
                 planForNewContainer(context, data));
             if (!merged.equals(current)) envVarsView.setEnvVars(new EnvVars(merged));
         }
@@ -874,6 +899,9 @@ public class ContainerDetailFragment extends Fragment {
                 break;
             case com.winlator.deviceprofile.GameEraPreset.RETRO:
                 noteRes = R.string.game_era_note_retro;
+                break;
+            case com.winlator.deviceprofile.GameEraPreset.TWO_D:
+                noteRes = R.string.game_era_note_2d;
                 break;
             case com.winlator.deviceprofile.GameEraPreset.TENS:
                 noteRes = R.string.game_era_note_tens;
