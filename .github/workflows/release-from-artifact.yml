@@ -30,7 +30,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           mkdir -p dist
-          gh run download "$RUN_ID" -n Winlator-Debug-APK -D dist
+          gh run download "$RUN_ID" -n Winlator-Debug-APK -D dist -R "$GITHUB_REPOSITORY"
           find dist -type f -name '*.apk' -print
 
       - name: Overwrite release asset
@@ -42,5 +42,5 @@ jobs:
           APK=$(find dist -type f -name '*.apk' | head -n 1)
           test -n "$APK"
           cp "$APK" "$ASSET_NAME"
-          gh release upload "$TAG" "$ASSET_NAME" --clobber
-          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
+          gh release upload "$TAG" "$ASSET_NAME" --clobber -R "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"' -R "$GITHUB_REPOSITORY"
