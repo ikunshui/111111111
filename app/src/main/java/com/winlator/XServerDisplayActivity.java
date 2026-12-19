@@ -35,6 +35,7 @@ import com.winlator.container.AudioDrivers;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 import com.winlator.container.DXWrappers;
+import com.winlator.container.Drive;
 import com.winlator.container.GraphicsDrivers;
 import com.winlator.container.Shortcut;
 import com.winlator.contentdialog.ActiveWindowsDialog;
@@ -56,6 +57,7 @@ import com.winlator.core.KeyValueSet;
 import com.winlator.core.LocaleHelper;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.ProcessHelper;
+import com.winlator.core.RenpyCompatFix;
 import com.winlator.core.StringUtils;
 import com.winlator.core.TarCompressorUtils;
 import com.winlator.core.Win32AppWorkarounds;
@@ -632,6 +634,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container, true);
+        // Ren'Py 7.x SDK 的 Python 2.7 在 Wine 下会因 SocketServer/socketserver 大小写冲突
+        // 在启动器 import webserver 时崩溃。启动容器时就修好，双保险。
+        for (Drive drive : container.drivesIterator()) RenpyCompatFix.fixDriveRoot(new File(drive.path));
 
         String startupSelection = String.valueOf(container.getStartupSelection());
         if (!startupSelection.equals(container.getExtra("startupSelection")) || wineprefixWasUpdated) {

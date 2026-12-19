@@ -210,6 +210,17 @@ public class Win32AppWorkarounds implements OnPreExecListener {
                 return (WindowWorkaround) (window) -> AppUtils.runDelayed(() -> winHandler.bringToFront(window.getClassName(), window.getHandle()), 1000);
             case "launcher.exe":
                 return (PreExecWorkaround) (path) -> runGameExecutable(null, path);
+            // Ren'Py 7.x SDK 的 launcher 在 Wine 下会因 SocketServer/socketserver 大小写冲突
+            // 在 import webserver 时崩溃。启动前先修 SDK；不是 Ren'Py 7 SDK 时什么都不做。
+            case "renpy.exe":
+            case "renpyw.exe":
+            case "python.exe":
+            case "pythonw.exe":
+                return (PreExecWorkaround) (path) -> {
+                    String unixPath = WineUtils.dosToUnixPath(path, activity.getContainer());
+                    if (!unixPath.isEmpty()) RenpyCompatFix.applyForExecutable(new File(unixPath));
+                    return false;
+                };
             case "steam.exe":
                 return (PreExecWorkaround) (path) -> {
                     if (activity.getPreferences().getBoolean("save_mem_on_run_from_steam", true)) {
