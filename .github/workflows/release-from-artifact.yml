@@ -1,0 +1,46 @@
+name: Publish built APK to existing release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '包含 Winlator-Debug-APK 产物的 Actions run id'
+        required: true
+        default: '50452159232'
+      tag:
+        description: '要覆盖的 Release tag'
+        required: true
+        default: 'v1.1-beta'
+      asset_name:
+        description: 'Release 里要覆盖的 APK 文件名'
+        required: true
+        default: 'Winlatorikun1.1Beta.apk'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built APK from Actions artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          mkdir -p dist
+          gh run download "$RUN_ID" -n Winlator-Debug-APK -D dist
+          find dist -type f -name '*.apk' -print
+
+      - name: Overwrite release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ASSET_NAME: ${{ inputs.asset_name }}
+        run: |
+          APK=$(find dist -type f -name '*.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" "$ASSET_NAME"
+          gh release upload "$TAG" "$ASSET_NAME" --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"'
