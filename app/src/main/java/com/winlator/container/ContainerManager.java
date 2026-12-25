@@ -115,6 +115,10 @@ public class ContainerManager {
                 return null;
             }
 
+            // 本地运行库包（VC++ / d3dx9 / d3dcompiler / OpenAL / 中文字体）。
+            // 只读 APK 里的 assets，不联网；缺失或解压失败只记日志，容器照常创建。
+            ContainerAddonsAndroid.installIfNeeded(context, containerDir);
+
             container.saveData();
             maxContainerId++;
             containers.add(container);

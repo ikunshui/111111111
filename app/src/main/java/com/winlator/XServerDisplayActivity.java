@@ -33,6 +33,7 @@ import com.google.android.material.navigation.NavigationView;
 import com.winlator.alsaserver.ALSAClient;
 import com.winlator.container.AudioDrivers;
 import com.winlator.container.Container;
+import com.winlator.container.ContainerAddonsAndroid;
 import com.winlator.container.ContainerManager;
 import com.winlator.container.DXWrappers;
 import com.winlator.container.Drive;
@@ -604,6 +605,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     private void setupWineSystemFiles() {
+        // 本地运行库包：新建容器时已经装过；这里补一次只为兼容旧容器和"后来才打进 APK"的包。
+        // 幂等（版本标记命中就直接返回），失败只记日志，不影响启动。
+        ContainerAddonsAndroid.installIfNeeded(this, container.getRootDir());
+
         String appVersion = String.valueOf(AppUtils.getVersionCode(this));
         String rfsVersion = String.valueOf(rootFS.getVersion());
         boolean containerDataChanged = false;
