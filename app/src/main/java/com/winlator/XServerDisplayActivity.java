@@ -106,6 +106,7 @@ import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
+import com.winlator.xserver.extensions.GLXExtension;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -774,6 +775,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
+        // 稳定模式关掉 D8VK 后，D3D8 走 Wine 自带 D3D8/OpenGL；DXVK 的 maxFrameRate
+        // 不会作用到这条链路。这里在 host 的 swap ack 前限速，让“锁 30 帧”对
+        // D3D8 也真正生效，避免老游戏在高帧率下出现时序/对象生命周期崩溃。
+        int hostFpsLimit = 0;
+        String frameRateText = dxwrapperConfig != null && dxwrapperConfig.length > 0
+            ? dxwrapperConfig[0].get("framerate", "0") : "0";
+        try {
+            hostFpsLimit = Integer.parseInt(frameRateText.trim());
+        }
+        catch (NumberFormatException ignored) { }
+        if (isD8VKEnabled() || dxwrapper.equals(DXWrappers.WINED3D)) hostFpsLimit = 0;
+        GLXExtension.setFrameRateLimit(hostFpsLimit);
+        int appliedHostFpsLimit = GLXExtension.getFrameRateLimit();
+        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+            "host frame limiter: " + (appliedHostFpsLimit > 0 ? appliedHostFpsLimit + " fps" : "off")
+                + " (framerate=" + frameRateText + ", d8vk=" + (isD8VKEnabled() ? "1" : "0") + ")");
         // 启动前把真正生效的图形链路写进日志：闪退时这几行就是全部线索。
         DeviceProfileFileLogger.step("launch env: vulkan=" + graphicsDriver[0]
             + " opengl=" + graphicsDriver[1]
