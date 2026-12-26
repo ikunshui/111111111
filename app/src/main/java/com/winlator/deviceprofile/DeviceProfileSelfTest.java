@@ -346,7 +346,7 @@ public final class DeviceProfileSelfTest {
         check("T49b FallbackPolicy class is gone", policyClassRemoved);
     }
 
-    // ---- CPU 拓扑 / 大核亲和性 ----
+    // ---- CPU 拓扑 / 4 核亲和性 ----
 
     // ---- 展锐 / 三星 分档 + Xclipse 警告 ----
 

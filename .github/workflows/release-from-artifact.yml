@@ -6,7 +6,7 @@ on:
       run_id:
         description: '包含 Winlator-Debug-APK 产物的 Actions run id'
         required: true
-        default: '51942269623'
+        default: '51961115585'
       tag:
         description: '要覆盖的 Release tag'
         required: true
