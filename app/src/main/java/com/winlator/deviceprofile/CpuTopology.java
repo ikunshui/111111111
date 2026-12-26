@@ -5,131 +5,135 @@ import java.io.File;
 import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * CPU 拓扑：读 sysfs 的每核最大主频，把核心分成"大核 / 小核"。
+ * CPU 拓扑与 4 核亲和性选择。
  *
- * 不维护任何 SoC 型号表 —— 同一颗 SoC 在不同厂商手里频率和核数都能改，
- * 按实测主频分簇才是唯一对全设备通用的做法。
+ * 规则：优先凑够 4 个性能核；没有 4 个可凑的核心时选全部核心；不硬编码核心号。
+ * 主频 / cpu_capacity 只用于“实际拓扑”分类，不是 SoC 型号表。
  *
- * 判定规则（刻意保守）：
- *   - 只读取得到的核才算数，读不到的核不猜；
- *   - 阈值 = 最高主频的 80%，低于它的算小核（768G：2.4GHz 大核 vs 1.8GHz 小核能分开）；
- *   - **全部核都过线时再按频率分组，把最低的一组踢出去**：麒麟 710A 这类
- *     2.0GHz(A73) / 1.7GHz(A53) 的 SoC，低频比是 0.85，光靠 80% 阈值会把 8 个核
- *     全判成大核，"只开大核"于是变成"全开"（MatePad SE 实测就是这个 bug）；
- *   - 大核少于 2 个就当拓扑不清晰，不输出亲和性建议（避免把单核设备锁死）；
- *   - 全部同频（单簇 SoC 与模拟器里常见）时分不出大小核，直接不输出建议。
+ * 选择策略：
+ * - 2 核或 4 核：全部核心；
+ * - 同构（只有一个性能层）或检测失败：全核，不限制；
+ * - 纯小核 / <=2 核：全核硬跑，并返回 {@link #LOW_PERF_WARNING}；
+ * - 有三层（超大核/大核/小核）：优先 2 个超大核（不足用大核顶），再取到 4 个；
+ * - 只有大核+小核（没有超大核层）：从大核层开始取到 4 个，不够再用小核补；
+ * - 没有小核：优先 2 个超大核（不足用大核顶），再取大核，凑够 4 个。
  *
- * 纯 java.io，可离线自检。
+ * 所有返回的核心编号都来自实际读到的核心列表，保证不会越界。
  */
 public final class CpuTopology {
 
     public static final String SYSFS_CPU_ROOT = "/sys/devices/system/cpu";
 
-    /** 一个大核的编号与主频（KHz）。 */
+    public static final int TARGET_CORES = 4;
+    /** capacity 是 Android 归一化相对性能值；低于最高核这个比例视为小核。 */
+    private static final double LITTLE_CAPACITY_RATIO = 0.65;
+    /** 没有 cpu_capacity 时退回主频；低频簇低于最高主频这个比例视为小核。 */
+    private static final double LITTLE_FREQ_RATIO = 0.80;
+    /** 最高主频不超过它时，按低性能/纯小核处理（下发 WARN）。 */
+    private static final long LOW_PERF_MAX_KHZ = 2_000_000L;
+
+    public static final String LOW_PERF_WARNING =
+        "你嘞个仙人手机性能好㞗卵低哟，嘞个卵烂板板想耍3D游戏还低不到找个矮东摔了";
+
+    /** 一个核心的编号、主频与可选的 cpu_capacity。 */
     public static final class Core {
         public final int index;
         public final long maxFreqKhz;
+        /** 0 = sysfs 没提供 cpu_capacity。 */
+        public final int capacity;
 
-        Core(int index, long maxFreqKhz) {
+        Core(int index, long maxFreqKhz, int capacity) {
             this.index = index;
             this.maxFreqKhz = maxFreqKhz;
+            this.capacity = capacity;
+        }
+
+        long metric(boolean useCapacity) {
+            return useCapacity ? capacity : maxFreqKhz;
         }
 
         @Override
         public String toString() {
-            return "cpu" + index + "@" + (maxFreqKhz / 1000) + "MHz";
+            return "cpu" + index + "@" + (maxFreqKhz / 1000) + "MHz"
+                + (capacity > 0 ? "/cap" + capacity : "");
+        }
+    }
+
+    private static final class Tier {
+        final long metric;
+        final List<Core> cores = new ArrayList<>();
+
+        Tier(long metric) {
+            this.metric = metric;
         }
     }
 
     private final List<Core> cores;
-    private final List<Core> bigCores;
+    private final List<Core> selected;
+    private final List<Tier> tiers;
+    private final boolean useCapacity;
+    private final boolean lowPerformance;
 
     private CpuTopology(List<Core> cores) {
         this.cores = Collections.unmodifiableList(new ArrayList<>(cores));
-        this.bigCores = Collections.unmodifiableList(selectBig(this.cores));
+        boolean allCap = !cores.isEmpty();
+        for (Core core : cores) if (core.capacity <= 0) { allCap = false; break; }
+        this.useCapacity = allCap;
+        this.tiers = buildTiers(this.cores, useCapacity);
+        this.lowPerformance = !this.cores.isEmpty()
+            && (this.cores.size() <= 2 || maxFreqKhz(this.cores) <= LOW_PERF_MAX_KHZ);
+        this.selected = Collections.unmodifiableList(lowPerformance
+            ? new ArrayList<>(this.cores)
+            : select(this.cores, this.tiers, useCapacity));
     }
 
     public static CpuTopology empty() {
-        return new CpuTopology(new ArrayList<Core>());
+        return new CpuTopology(new ArrayList<>());
     }
 
-    /** 生产入口：读真实 sysfs，任何异常都退化为空拓扑。 */
     public static CpuTopology read() {
         return read(new File(SYSFS_CPU_ROOT), 64);
     }
 
-    /** 测试入口：任意根目录 + 核数上限。 */
     public static CpuTopology read(File cpuRoot, int maxCores) {
         List<Core> found = new ArrayList<>();
         if (cpuRoot == null || !cpuRoot.isDirectory()) return empty();
-
         int limit = Math.max(1, Math.min(maxCores, 256));
         for (int i = 0; i < limit; i++) {
-            File freq = new File(new File(new File(cpuRoot, "cpu" + i), "cpufreq"), "cpuinfo_max_freq");
-            long khz = readLong(freq);
-            if (khz > 0) found.add(new Core(i, khz));
+            File dir = new File(cpuRoot, "cpu" + i);
+            long khz = readLong(new File(new File(dir, "cpufreq"), "cpuinfo_max_freq"));
+            if (khz <= 0) continue;
+            int capacity = (int)Math.min(Integer.MAX_VALUE, readLong(new File(dir, "cpu_capacity")));
+            found.add(new Core(i, khz, Math.max(0, capacity)));
         }
         return new CpuTopology(found);
     }
 
-    /** 全部核心（按编号升序）。 */
     public List<Core> cores() {
         return cores;
-    }
-
-    public List<Core> bigCores() {
-        return bigCores;
     }
 
     public int coreCount() {
         return cores.size();
     }
 
-    public int bigCoreCount() {
-        return bigCores.size();
+    public int selectedCoreCount() {
+        return selected.size();
     }
 
     public long maxFreqMhz() {
-        long max = 0;
-        for (Core core : cores) max = Math.max(max, core.maxFreqKhz);
-        return max / 1000;
+        return maxFreqKhz(cores) / 1000;
     }
 
-    /** 大核编号，升序，逗号分隔；不足两个大核时返回空串。 */
-    public String bigCoreCsv() {
-        if (bigCores.size() < 2) return "";
-        StringBuilder sb = new StringBuilder();
-        for (Core core : bigCores) {
-            if (sb.length() > 0) sb.append(',');
-            sb.append(core.index);
-        }
-        return sb.toString();
-    }
-
-    /**
-     * 至少 {@code minCount} 个高性能核的编号（按主频取最高的几个，输出按核编号升序）。
-     *
-     * 768G 这种 6 小 + 2 大核：只给 6,7 会让 D8VK/音频线程在双核上打架；
-     * 这里放宽到 4,5,6,7（4 个最高频核）。分不出大小核时仍返回空串，避免在
-     * 全同频 / 单簇 SoC 上胡乱锁核。
-     */
-    public String performanceCoreCsv(int minCount) {
-        if (bigCores.size() < 2 || cores.isEmpty()) return "";
-        int wanted = Math.max(Math.max(1, minCount), bigCores.size());
-        if (wanted > cores.size()) wanted = cores.size();
-
-        List<Core> sorted = new ArrayList<>(cores);
-        Collections.sort(sorted, (a, b) -> {
-            int byFreq = Long.compare(b.maxFreqKhz, a.maxFreqKhz);
-            return byFreq != 0 ? byFreq : Integer.compare(b.index, a.index);
-        });
-        List<Core> selected = new ArrayList<>(sorted.subList(0, wanted));
-        Collections.sort(selected, (a, b) -> Integer.compare(a.index, b.index));
-
+    /** 这一段是目标亲和性列表，按核编号升序；读不到拓扑时返回空串。 */
+    public String affinityCoreCsv() {
+        if (selected.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
         for (Core core : selected) {
             if (sb.length() > 0) sb.append(',');
@@ -138,53 +142,124 @@ public final class CpuTopology {
         return sb.toString();
     }
 
-    /** 日志/UI 用的一行摘要。 */
+    /** 相对拓扑的“全核”列表（不包含读不到的核）。 */
+    public String allCoreCsv() {
+        if (cores.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Core core : cores) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(core.index);
+        }
+        return sb.toString();
+    }
+
+    /** 纯小核 / <=2 核时返回原文 WARN，否则返回空串。 */
+    public String lowPerformanceWarning() {
+        return lowPerformance ? LOW_PERF_WARNING : "";
+    }
+
+    public boolean isLowPerformance() {
+        return lowPerformance;
+    }
+
+    /** 日志/UI 摘要。 */
     public String describe() {
         if (cores.isEmpty()) return "cpu topology: unavailable (sysfs not readable)";
         StringBuilder sb = new StringBuilder("cpu topology: cores=").append(cores.size())
-            .append(" big=").append(bigCores.size())
+            .append(" tiers=").append(tiers.size())
+            .append(" selected=").append(affinityCoreCsv())
             .append(" maxMhz=").append(maxFreqMhz())
             .append(" layout=[");
         for (int i = 0; i < cores.size(); i++) {
             if (i > 0) sb.append(' ');
             sb.append(cores.get(i));
         }
-        return sb.append(']').toString();
+        sb.append(']');
+        if (lowPerformance) sb.append(" lowPerformance=true");
+        return sb.toString();
     }
 
-    private static List<Core> selectBig(List<Core> cores) {
-        List<Core> result = new ArrayList<>();
-        if (cores.isEmpty()) return result;
-
+    private static long maxFreqKhz(List<Core> cores) {
         long max = 0;
-        long min = Long.MAX_VALUE;
-        for (Core core : cores) {
-            max = Math.max(max, core.maxFreqKhz);
-            min = Math.min(min, core.maxFreqKhz);
-        }
-        if (max <= 0) return result;
-        // 全部同频：没有可区分的簇，硬分会把整个 CPU 锁成"就是全部核"，没有意义。
-        if (max == min) return result;
+        for (Core core : cores) max = Math.max(max, core.maxFreqKhz);
+        return max;
+    }
 
-        long threshold = (long)(max * 0.8);
-        for (Core core : cores) {
-            if (core.maxFreqKhz >= threshold) result.add(core);
+    private static List<Tier> buildTiers(List<Core> cores, boolean useCapacity) {
+        List<Core> sorted = new ArrayList<>(cores);
+        Collections.sort(sorted, (a, b) -> {
+            int byMetric = Long.compare(b.metric(useCapacity), a.metric(useCapacity));
+            if (byMetric != 0) return byMetric;
+            return Integer.compare(b.index, a.index);
+        });
+        List<Tier> result = new ArrayList<>();
+        for (Core core : sorted) {
+            long metric = core.metric(useCapacity);
+            Tier last = result.isEmpty() ? null : result.get(result.size() - 1);
+            // 同一簇内的轻微频率差（如 2.76/2.8GHz）合并；不同性能层保留。
+            if (last == null || metric < last.metric * 0.95) {
+                last = new Tier(metric);
+                result.add(last);
+            }
+            last.cores.add(core);
+        }
+        return result;
+    }
+
+    /**
+     * 只从实读核心中选，返回数量最多 {@link #TARGET_CORES} 的列表。
+     * 选择顺序最终会按核编号排序，避免 UI 和日志乱序。
+     */
+    private static List<Core> select(List<Core> all, List<Tier> tiers, boolean useCapacity) {
+        if (all.isEmpty()) return new ArrayList<>();
+        if (all.size() <= TARGET_CORES || tiers.size() <= 1) return new ArrayList<>(all);
+
+        long maxMetric = tiers.get(0).metric;
+        double littleRatio = useCapacity ? LITTLE_CAPACITY_RATIO : LITTLE_FREQ_RATIO;
+        List<Tier> performance = new ArrayList<>();
+        List<Tier> little = new ArrayList<>();
+        for (Tier tier : tiers) {
+            if (tier.metric < maxMetric * littleRatio) little.add(tier);
+            else performance.add(tier);
         }
 
-        // 全部核都过阈值 = 这颗 SoC 的低频核与高频核差得不够多（麒麟 710A：1.7GHz vs 2.0GHz，
-        // 低频是高频的 85%），此时"过阈值"等于没判。退一步按频率分组，把最低的一组剔除，
-        // 剩下的才是大核簇。5% 容差用来吃掉同簇内的频率微差（如 2.2/2.4GHz 同属大核）。
-        if (result.size() == cores.size()) {
-            long cutoff = (long)(min * 1.05);
-            result.clear();
-            for (Core core : cores) {
-                if (core.maxFreqKhz > cutoff) result.add(core);
+        Set<Integer> picked = new HashSet<>();
+        List<Core> out = new ArrayList<>();
+        if (!performance.isEmpty()) {
+            if (!little.isEmpty() && performance.size() == 1) {
+                // 只有一层性能核 + 小核：没有可区分的超大核，直接先挑这一层。
+                addTier(out, picked, performance.get(0), TARGET_CORES);
+            }
+            else {
+                // 有超大核层时最多取 2 个；大核/超大核补足到 4 个。
+                addTier(out, picked, performance.get(0), Math.min(2, TARGET_CORES));
+                for (int i = 1; i < performance.size() && out.size() < TARGET_CORES; i++) {
+                    addTier(out, picked, performance.get(i), TARGET_CORES - out.size());
+                }
             }
         }
+        for (Tier tier : little) {
+            if (out.size() >= TARGET_CORES) break;
+            addTier(out, picked, tier, TARGET_CORES - out.size());
+        }
+        // 极端情况下（拓扑有缺口）再把所有还没选中的核心补齐，绝不硬编码编号。
+        for (Tier tier : tiers) {
+            if (out.size() >= TARGET_CORES) break;
+            addTier(out, picked, tier, TARGET_CORES - out.size());
+        }
+        Collections.sort(out, (a, b) -> Integer.compare(a.index, b.index));
+        return out;
+    }
 
-        // 分完还是"全部核"或"不够两个"，说明拓扑没法用，宁可不出建议。
-        if (result.size() < 2 || result.size() == cores.size()) result.clear();
-        return result;
+    private static void addTier(List<Core> out, Set<Integer> picked, Tier tier, int max) {
+        int added = 0;
+        for (Core core : tier.cores) {
+            if (added >= max || out.size() >= TARGET_CORES) break;
+            if (picked.add(core.index)) {
+                out.add(core);
+                added++;
+            }
+        }
     }
 
     private static long readLong(File file) {

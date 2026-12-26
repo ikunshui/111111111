@@ -55,14 +55,23 @@
                 android:visibility="gone"
                 android:text="@string/game_era_lock_fps" />
 
-            <!-- D3D8 转译开关：D8VK 出问题时可以关掉，改用 Wine 自带 d3d8 -->
+            <!-- 实验性高帧开关：默认关闭，用户自己决定是否用 D8VK 转译 D3D8 -->
             <CheckBox
                 android:id="@+id/CBD8VK"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:text="@string/d8vk_toggle" />
+
+            <TextView
+                android:id="@+id/TVD8VKWarning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:textColor="?attr/colorPrimaryText"
                 android:layout_marginBottom="8dp"
                 android:visibility="gone"
-                android:text="@string/d8vk_toggle" />
+                android:text="@string/d8vk_warning" />
 
             <!-- 鼠标始终在最上层：默认关（原版行为），只在容器里生效 -->
             <CheckBox

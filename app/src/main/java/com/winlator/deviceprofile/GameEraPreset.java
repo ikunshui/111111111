@@ -6,20 +6,19 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 游戏年代预设：把"这个年代的游戏在手机上要怎么跑"翻译成容器级配置。
+ * 游戏预设：把"这类游戏在手机上要怎么跑"翻译成容器级配置。
  *
- * 只负责规则表表达不了的部分（Direct3D 包装器 / 帧率上限 / DirectDraw / 最大显存），
- * 环境变量交给 assets/deviceprofile/rules.json 里的设备规则，预设本身不碰 env。
+ * 负责驱动矩阵、显存 / 系统 / 分辨率、DirectDraw、DXVK 帧率上限以及少量兼容 env；
+ * 其它设备优化仍由 assets/deviceprofile/rules.json 的设备规则补充。
  *
- * 三条铁律（0.5.0 起）：
- * 1. **不动 DXVK 版本**：DXVK 2.4.1 兼容性最好，无脑降 2.3.1 会让别的游戏花屏/闪退；
- *    只有「现代」档会强制换 VKD3D，因为 DXVK 根本不实现 D3D12。
- * 2. **锁帧是用户的选择**：预设只负责把勾选框默认勾上，勾不勾由用户在 UI 决定。
- * 3. **选了预设就以预设为主**：这些键直接覆盖容器里的旧值，不再"只填空缺"。
+ * 2026-12 合并为 3 个核心预设 + 自定义：
+ *   old3d  = 老 3D（DX7–DX9）
+ *   2d     = 任何 2D（DirectDraw / Ren'Py）
+ *   new3d  = 新 3D（DX10/11/12）
+ * 旧 era id（dx8/dx9/2d-new/dx11/dx12）必须继续归一化到新预设，已有容器不破坏。
  *
- * 11.5 起新增「2D 游戏」档（TWO_D）：2D / 文字 / 视觉小说 / galgame，不按年代细分。
- * **警告：游戏里只要有 3D 场景（哪怕只是 3D 过场或 3D 人物立绘）就不要选这一档**，
- * 它刻意绕开 3D 管线：WineD3D + OpenGL、关 D8VK、关 Zink，3D 游戏选了会黑屏或直接崩。
+ * D8VK 不再是预设的一部分：它是默认关闭的实验性高帧开关，由用户在新建/容器界面决定。
+ * 30fps 只写 DXVK maxFrameRate，不再有 GLX swap 阻塞限速。
  *
  * 数据来源：用户 OPPO K9（Snapdragon 768G）容器 2 的实测配置，其它设备可能要按年代微调，
  * 所以这里的数值都留成常量，方便按机型覆盖。
@@ -29,35 +28,20 @@ import java.util.Map;
 public final class GameEraPreset {
     /** 自定义：不套预设，完全按用户/设备规则走。 */
     public static final String CUSTOM = "";
-    /** 古董游戏：DX7 ~ DX8 早期，约 1998-2003。 */
-    public static final String CLASSIC = "dx8";
-    /** 怀旧游戏：DX9 时代，约 2004-2010。 */
-    public static final String RETRO = "dx9";
-    /**
-     * 2D / 文字 / 视觉小说 / galgame（含 Ren'Py 这类 Python 引擎），不按年代细分。
-     *
-     * **游戏里只要有 3D 场景（3D 过场、3D 人物立绘、3D 背景）就不要选这一档**：
-     * 这一档故意绕开 3D 管线（WineD3D + OpenGL、关 D8VK、不用 Zink），
-     * 3D 游戏套上去大概率黑屏或 c0000005。
-     */
-    public static final String TWO_D = "2d";
-    /**
-     * 新 2D：Ren'Py / galgame / 视觉小说这一代（《心跳文学部》那类）。
-     *
-     * 和 {@link #TWO_D} 的区别：这代引擎跑在 SDL2 + OpenGL 上，**最低要求 Windows 7**，
-     * 原生分辨率普遍 720p 起步。套老 2D 的 XP + 1024x768 只会得到满屏糊字。
-     */
-    public static final String TWO_D_MODERN = "2d-new";
-    /** 十年前的游戏：DX10 / DX11，约 2011-2016。 */
-    public static final String TENS = "dx11";
-    /** 现代游戏：DX12 / Vulkan，约 2017 至今。 */
-    public static final String MODERN = "dx12";
+    /** 老 3D：DX7–DX9。原 dx8 / dx9 两档合并到这里。 */
+    public static final String OLD_3D = "old3d";
+    /** 任何 2D：DirectDraw 与 Ren'Py 共用，原 2d / 2d-new 两档合并到这里。 */
+    public static final String ANY_2D = "2d";
+    /** 新 3D：DX10/11 + DX12。原 dx11 / dx12 两档合并到这里。 */
+    public static final String NEW_3D = "new3d";
 
     /** 下拉框里的预设顺序，与值为空的自定义项分开维护。 */
-    public static final String[] IDS = {CLASSIC, RETRO, TWO_D, TWO_D_MODERN, TENS, MODERN};
+    public static final String[] IDS = {OLD_3D, ANY_2D, NEW_3D};
 
-    /** 古董游戏建议的锁帧值：老游戏物理/动画常与帧率绑定，跑 60 反而会出错。 */
-    public static final int CLASSIC_FRAME_RATE = 30;
+    /** 老 3D 可选的锁帧值，只通过 DXVK maxFrameRate 生效。 */
+    public static final int OLD_3D_FRAME_RATE = 30;
+    /** 新建容器的 D8VK 默认值：实验性开关默认关闭。 */
+    public static final boolean DEFAULT_D8VK_ENABLED = false;
 
     // ===================== 显存：年代硬件映射 =====================
     //
@@ -78,16 +62,12 @@ public final class GameEraPreset {
     // TU_OVERRIDE_HEAP_SIZE / Vortek maxDeviceMemory）：只写一边就会出现"游戏以为有 1GB、
     // 驱动其实给了 3GB"这种错位，交换链和后缓冲对不上，画面直接黑。
 
-    /** 古董（1998-2003）：D3D7/8 + RenderWare，1GB 实测跑通罪恶都市。 */
-    public static final int CAP_CLASSIC_MB = 1024;
-    /** 怀旧（2004-2010）：D3D9。 */
-    public static final int CAP_RETRO_MB = 1024;
-    /** 十年前（2011-2016）：D3D10/11 纹理更大。 */
-    public static final int CAP_TENS_MB = 2048;
-    /** 现代 / 新 2D：不主动压，只留 4GB 天花板防止无限申请。 */
-    public static final int CAP_MODERN_MB = 4096;
-    /** 兼容旧名：古董档的显存上限。 */
-    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = CAP_CLASSIC_MB;
+    /** 老 3D / 任何 2D：显存 1GB。 */
+    public static final int CAP_OLD_3D_MB = 1024;
+    /** 新 3D：不压 1GB，保留 4GB 天花板防止无限申请。 */
+    public static final int CAP_NEW_3D_MB = 4096;
+    /** 兼容旧名：老 3D 档的显存上限。 */
+    public static final int COMPAT_MAX_DEVICE_MEMORY_MB = CAP_OLD_3D_MB;
     /** 物理内存兜底下限：低于它连交换链和后缓冲都建不出来，宁可少给也不能给到 0。 */
     public static final int MIN_DEVICE_MEMORY_MB = 512;
     /** 物理内存兜底系数：显存池最多占物理内存的 1/3，剩下的留给安卓系统和游戏本体的堆。 */
@@ -113,12 +93,9 @@ public final class GameEraPreset {
      */
     public static int maxDeviceMemoryMb(String era) {
         switch (normalize(era)) {
-            case CLASSIC: return CAP_CLASSIC_MB;
-            case RETRO: return CAP_RETRO_MB;
-            case TWO_D: return CAP_CLASSIC_MB;
-            case TENS: return CAP_TENS_MB;
-            case TWO_D_MODERN:
-            case MODERN: return CAP_MODERN_MB;
+            case OLD_3D:
+            case ANY_2D: return CAP_OLD_3D_MB;
+            case NEW_3D: return CAP_NEW_3D_MB;
             default: return 0;
         }
     }
@@ -167,13 +144,13 @@ public final class GameEraPreset {
      */
     /** 旧版本钉过的 DXVK 版本。 */
     public static final String LEGACY_PINNED_DXVK_VERSION = "2.3.1";
+    /** 老 3D 档固定使用的 DXVK。 */
+    public static final String OLD_3D_DXVK_VERSION = "1.10.3";
     /** 旧版本强加过的显存上限。 */
     public static final String LEGACY_MAX_DEVICE_MEMORY_MB = "1024";
     /** 旧版本强挂的 DirectDraw 包装器。 */
     public static final String LEGACY_DDRAW_WRAPPER = "cnc-ddraw";
 
-    /** 预设会写入 dxwrapperConfig 的全部键（切回自定义时按这些键清理）。 */
-    private static final String[] DXVK_KEYS = {"framerate", "ddrawWrapper", "maxDeviceMemory"};
     /** 预设会写入 Turnip graphicsDriverConfig 的键。 */
     private static final String[] TURNIP_KEYS = {"maxDeviceMemory"};
 
@@ -184,17 +161,34 @@ public final class GameEraPreset {
         if (era == null) return CUSTOM;
         String value = era.trim().toLowerCase(Locale.ENGLISH);
         for (String id : IDS) if (id.equals(value)) return id;
-        return CUSTOM;
+        switch (value) {
+            // 兼容旧容器 / 旧快捷方式里的 era id。
+            case "dx8":
+            case "dx9":
+            case "classic":
+            case "retro":
+                return OLD_3D;
+            case "2d-new":
+                return ANY_2D;
+            case "dx10":
+            case "dx11":
+            case "dx12":
+            case "tens":
+            case "modern":
+                return NEW_3D;
+            default:
+                return CUSTOM;
+        }
     }
 
     public static boolean isPreset(String era) {
         return !normalize(era).equals(CUSTOM);
     }
 
-    /** 32 位老游戏关注的 DX7–DX9 两档（稳定/流畅模式）。 */
-    public static boolean isOldGameEra(String era) {
+    /** 老 3D 与任何 2D 都关闭 Mesa GL 多线程。 */
+    public static boolean needsGlThreadDisabled(String era) {
         String normalized = normalize(era);
-        return CLASSIC.equals(normalized) || RETRO.equals(normalized);
+        return OLD_3D.equals(normalized) || ANY_2D.equals(normalized);
     }
 
     /**
@@ -209,7 +203,7 @@ public final class GameEraPreset {
         String normalized = normalize(era);
         java.util.List<String> keys = new java.util.ArrayList<>();
         if (wantsVideoMemoryCap(normalized)) keys.add("maxDeviceMemory");
-        if (CLASSIC.equals(normalized)) keys.add("framerate");
+        if (OLD_3D.equals(normalized)) keys.add("framerate");
         if (!ddrawWrapper(normalized, soc).isEmpty()) keys.add("ddrawWrapper");
         if (!dxvkVersion(normalized, soc).isEmpty()) keys.add("version");
         return keys.toArray(new String[0]);
@@ -226,16 +220,11 @@ public final class GameEraPreset {
      */
     public static String winVersion(String era) {
         switch (normalize(era)) {
-            case CLASSIC:
-            case RETRO:
-            case TWO_D:
+            case OLD_3D:
                 return "winxp";
-            case TWO_D_MODERN:
-                // Ren'Py 7/8 这一代在 Win7 上够用，但用户实测过 Win10 更稳（中文字体渲染/SDL2 音频都更少毛病）。
-                return "win10";
-            case TENS:
+            case ANY_2D:
                 return "win7";
-            case MODERN:
+            case NEW_3D:
             default:
                 return "win10";
         }
@@ -247,17 +236,11 @@ public final class GameEraPreset {
      */
     public static String screenSize(String era) {
         switch (normalize(era)) {
-            case CLASSIC:
+            case OLD_3D:
                 return "800x600";
-            case RETRO:
-            case TWO_D:
+            case ANY_2D:
                 return "1024x768";
-            case TWO_D_MODERN:
-                // 这一代 galgame 原生基本 16:9（720p 起步）。给 1080p 让 Ren'Py 自己重排 UI，
-                // 中文小字在高分屏上才不糊；2D 场景渲染成本极低，多出来的像素不心疼。
-                return "1920x1080";
-            case TENS:
-            case MODERN:
+            case NEW_3D:
             default:
                 return "1280x720";
         }
@@ -302,8 +285,9 @@ public final class GameEraPreset {
             // 不压就会申请失败（爆显存 / 黑屏 / c0000005）。
             config.put("maxDeviceMemory", String.valueOf(cap));
         }
-        if (CLASSIC.equals(normalized) && lockFrameRate) {
-            config.put("framerate", String.valueOf(CLASSIC_FRAME_RATE));
+        if (OLD_3D.equals(normalized) && lockFrameRate) {
+            // 只走 DXVK 的 dxgi/d3d9.maxFrameRate；不再有 GLX swap 阻塞限速。
+            config.put("framerate", String.valueOf(OLD_3D_FRAME_RATE));
         }
         return Collections.unmodifiableMap(config);
     }
@@ -353,12 +337,15 @@ public final class GameEraPreset {
     public static Map<String, String> envVars(String era, String soc, int physicalRamMb) {
         Map<String, String> env = new LinkedHashMap<>();
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized) || RETRO.equals(normalized)
-            || TWO_D.equals(normalized) || TWO_D_MODERN.equals(normalized)) {
-            // 老游戏 / 2D 在 GL 多线程渲染下容易死锁：强制关掉 glthread。
+        if (needsGlThreadDisabled(normalized)) {
+            // 老 3D / 2D 在 GL 多线程渲染下容易死锁：强制关掉 glthread。
             env.put("mesa_glthread", "false");
         }
-        if (TWO_D.equals(normalized) || TWO_D_MODERN.equals(normalized)) {
+        if (OLD_3D.equals(normalized) || ANY_2D.equals(normalized)) {
+            // Turnip 的兼容开关由预设统一注入；老 3D / 2D 的设备规则也保留。
+            env.put("TU_DEBUG", "noconform");
+        }
+        if (ANY_2D.equals(normalized)) {
             env.put("RENPY_LESS_MEMORY", "1");
             env.put("RENPY_GL_VSYNC", "0");
             env.put("RENPY_DISABLE_JOYSTICK", "1");
@@ -371,13 +358,12 @@ public final class GameEraPreset {
     }
 
     /**
-     * 需要从容器环境变量里删掉的键（"现代变量"）：古董/怀旧/2D 档删。
+     * 需要从容器环境变量里删掉的键（"现代变量"）：老 3D / 2D 档删。
      * mesa_glthread 不在这里：它由 envVars() 直接改成 false，保留这个键更好排查。
      */
     public static String[] envVarsToRemove(String era) {
         String normalized = normalize(era);
-        if (!CLASSIC.equals(normalized) && !RETRO.equals(normalized)
-            && !TWO_D.equals(normalized) && !TWO_D_MODERN.equals(normalized)) return new String[0];
+        if (!OLD_3D.equals(normalized) && !ANY_2D.equals(normalized)) return new String[0];
         return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
     }
 
@@ -385,14 +371,11 @@ public final class GameEraPreset {
     //
     // 同一个年代在 Adreno 和 Mali 上要用完全不同的驱动组合，这是 2026-12-13 实机穷举出来的：
     //
-    // | 年代        | Adreno（骁龙）              | Mali（天玑/麒麟）        |
-    // |-------------|-----------------------------|--------------------------|
-    // | 2D 老游戏   | VirGL + WineD3D + cnc-ddraw | 同左                     |
-    // | 2D 新游戏   | Gladio（包装器不动）        | VirGL                    |
-    // | 古董 DX7-8  | Vortek + Gladio + D8VK 关   | VirGL + WineD3D          |
-    // | 怀旧 DX9    | Vortek + Gladio（20~30 帧） | VirGL + WineD3D          |
-    // | 十年前 DX11 | Turnip + DXVK 2.3.1         | VirGL（只求能进）        |
-    // | 现代 DX12   | Turnip + VKD3D              | VirGL + 弹窗警告         |
+    // | 预设        | Adreno（骁龙）                          | Mali（天玑/麒麟）        |
+    // |-------------|-----------------------------------------|--------------------------|
+    // | 老 3D       | Vortek + Gladio + DXVK 1.10.3           | VirGL + WineD3D          |
+    // | 任何 2D     | Vortek + Gladio + DXVK + cnc-ddraw      | VirGL + WineD3D + cnc-ddraw |
+    // | 新 3D       | Turnip + DXVK 2.3.1 + VKD3D             | VirGL + WineD3D          |
     //
     // Gladio 是 OpenGL→GLES 的包装层，只在 Adreno 原生 GLES 上稳；Mali 上出图要靠 VirGL，
     // 这也是仓库里一直以来的结论（DeviceBlacklist 里 Mali 的相关规则同源）。
@@ -462,13 +445,10 @@ public final class GameEraPreset {
             return "";
         }
         switch (normalized) {
-            case CLASSIC:
-            case RETRO:
-                // Gladio 只有配 Vortek 才在 3D 游戏里不抢 GPU：Turnip + Gladio 实测黑屏只剩声音
-                // （2026-12-13 圣安地列斯）。这条只影响 3D 档，2D / Ren'Py 上该组合正常。
+            case OLD_3D:
+            case ANY_2D:
                 return VULKAN_VORTEK;
-            case TENS:
-            case MODERN:
+            case NEW_3D:
                 return VULKAN_TURNIP;
             default:
                 return "";
@@ -484,24 +464,11 @@ public final class GameEraPreset {
         String normalized = normalize(era);
         boolean mali = isMali(soc);
         switch (normalized) {
-            case TWO_D:
-                // 2D 老游戏（DirectDraw）：两个家族都走 VirGL，cnc-ddraw 这条路径在它上面最稳。
-                return OPENGL_VIRGL;
-            case TWO_D_MODERN:
-                // 2D 新游戏（Ren'Py）：Adreno 走 Gladio，Mali 仍只能 VirGL。
-                // 2026-12-13 实机：《心跳文学部》在 VirGL 上是 GL 初始化时原生崩溃
-                // （log 打完扩展列表进程就没了，没有 traceback），同一个容器只把 OpenGL
-                // 换成 Gladio 就正常进到主菜单；当时 Vulkan 仍是 Turnip ——
-                // 也就是旧黑名单拦下来的那个组合，2D 上完全没问题。
+            case OLD_3D:
+            case ANY_2D:
                 return mali ? OPENGL_VIRGL : OPENGL_GLADIO;
-            case CLASSIC:
-            case RETRO:
-                return mali ? OPENGL_VIRGL
-                            : OPENGL_GLADIO;
-            case TENS:
-            case MODERN:
-                // Adreno 上这两档走 Vulkan（DXVK/VKD3D），GL 驱动留空不动；
-                // Mali 上只能强制 VirGL，进不进得去另说。
+            case NEW_3D:
+                // Adreno 走 Turnip + DXVK/VKD3D，OpenGL 保持默认；Mali 只能 VirGL。
                 return mali ? OPENGL_VIRGL : "";
             default:
                 return "";
@@ -515,22 +482,16 @@ public final class GameEraPreset {
 
     public static String dxwrapper(String era, String soc) {
         String normalized = normalize(era);
+        if (!isPreset(normalized)) return "";
+        // Mali 没有可用的 DXVK 后端，统一退回 WineD3D；Adreno 上新 3D / 老 3D
+        // 明确使用 DXVK，2D 档保留用户/容器现有包装器（Ren'Py 的 ANGLE2 也需要 DXVK）。
+        if (isMali(soc)) return "wined3d";
         switch (normalized) {
-            case MODERN:
-                // DXVK 根本不实现 D3D12，现代档只能 VKD3D。
-                return "vkd3d";
-            case TWO_D:
-                // 老 2D（DirectDraw）不吃 Vulkan：少一层 DXVK 就少一类崩溃。
-                return "wined3d";
-            case TWO_D_MODERN:
-                // 新 2D 不碰包装器：Ren'Py 自己只用 OpenGL，只有选了 ANGLE2 才走 D3D11，
-                // 而 ANGLE 要的 DXGI 交换链由 DXVK 提供最好；强行改成 WineD3D 反而让
-                // ANGLE 建出一个永远不刷新的黑窗口（2026-12-13 实机踩到）。
+            case OLD_3D:
+            case NEW_3D:
+                return "dxvk";
+            case ANY_2D:
                 return "";
-            case CLASSIC:
-            case RETRO:
-                // Mali 上没有可用的 DXVK 后端，退回 WineD3D over VirGL。
-                return isMali(soc) ? "wined3d" : "";
             default:
                 return "";
         }
@@ -542,10 +503,8 @@ public final class GameEraPreset {
     }
 
     public static String ddrawWrapper(String era, String soc) {
-        // cnc-ddraw 是 DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 游戏的黑屏/花屏/卡顿。
-        // 只挂"老 2D"（红警2、老 galgame 这类 DirectDraw 游戏）：
-        // 新 2D（Ren'Py / 心跳文学部）走 SDL2 + OpenGL，根本不经过 DirectDraw，挂了纯属多一层。
-        return TWO_D.equals(normalize(era)) ? "cnc-ddraw" : "";
+        // 任何 2D 都统一挂 cnc-ddraw；DirectDraw 游戏靠它，Ren'Py/OpenGL 游戏不经过它也无害。
+        return ANY_2D.equals(normalize(era)) ? "cnc-ddraw" : "";
     }
 
     /** 预设要钉的 DXVK 版本；空串表示不钉（用内置默认版本）。 */
@@ -554,44 +513,22 @@ public final class GameEraPreset {
     }
 
     public static String dxvkVersion(String era, String soc) {
-        // 十年前（DX10/11）在 Adreno 上用 2.3.1：显存占用小、对老 GPU 更宽容；
-        // Mali 上 DXVK 这条基本指望不上，不钉版本。
-        return TENS.equals(normalize(era)) && !isMali(soc) ? LEGACY_PINNED_DXVK_VERSION : "";
-    }
-
-    /**
-     * 预设不创建的 D3D8 转译（null = 不改容器的 D8VK 开关）。
-     * 稳定模式（古董）一律关；2D 档关；流畅模式（怀旧）在 Adreno 上强制开，
-     * 让两个模式有明确区别；Mali 的怀旧档走 WineD3D 仍然关。
-     */
-    public static Boolean d8vk(String era) {
-        return d8vk(era, SOC_UNKNOWN);
-    }
-
-    public static Boolean d8vk(String era, String soc) {
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
-            || TWO_D_MODERN.equals(normalized)) return Boolean.FALSE;
-        if (RETRO.equals(normalized)) {
-            // 流畅模式：明确打开 D8VK，配合音频/亲和性保护复测 D8VK→Vulkan 路径。
-            return isMali(soc) ? Boolean.FALSE : Boolean.TRUE;
-        }
-        return null;
+        if (isMali(soc)) return "";
+        if (OLD_3D.equals(normalized)) return OLD_3D_DXVK_VERSION;
+        if (NEW_3D.equals(normalized)) return LEGACY_PINNED_DXVK_VERSION;
+        return "";
     }
 
     /**
      * 这一档在这台设备上"注定跑不动"的提示，空串表示没话要说。
-     * 目前只有 Mali 的现代档：DX12 需要 Vulkan 计算/描述符能力，Mali 上 VKD3D 基本起不来。
+     * 目前只有 Mali 的新 3D（DX10/11/12）档：VirGL 只能求能进，DX12 建议云游戏。
      */
     public static String warning(String era, String soc) {
         if (!isMali(soc)) return "";
-        if (MODERN.equals(normalize(era))) {
-            return "这台设备是 Mali GPU：DX12 游戏在手机上本来就指望不上，"
-                + "已经强制改成 VirGL，能进桌面就算成功；想玩 3A 请用云游戏。";
-        }
-        if (TENS.equals(normalize(era))) {
-            return "这台设备是 Mali GPU：DX10/11 游戏已经强制改成 VirGL，"
-                + "能进游戏就算成功，不要指望流畅。";
+        if (NEW_3D.equals(normalize(era))) {
+            return "这台设备是 Mali GPU：DX10/11/12 已强制改成 VirGL，"
+                + "能进游戏就算成功，不要指望流畅；DX12 请用云游戏。";
         }
         return "";
     }
@@ -602,7 +539,8 @@ public final class GameEraPreset {
      * 环境变量全部交给设备规则表，预设只碰容器配置。
      */
     public static String[] controlledKeys() {
-        return new String[]{"mesa_glthread", "TU_OVERRIDE_HEAP_SIZE"};
+        return new String[]{"mesa_glthread", "TU_OVERRIDE_HEAP_SIZE", "TU_DEBUG",
+            "RENPY_LESS_MEMORY", "RENPY_GL_VSYNC", "RENPY_DISABLE_JOYSTICK"};
     }
 
     /** 给日志/预览用的一行摘要（不含设备信息）。 */
@@ -615,22 +553,14 @@ public final class GameEraPreset {
         String normalized = normalize(era);
         String drivers = driverSummary(normalized, soc);
         switch (normalized) {
-            case CLASSIC:
-                return "稳定模式（古董 DX7–DX8）：D8VK 关、显存 " + memoryLabel(normalized)
-                    + "、800x600（可调）、XP（" + drivers + "）";
-            case RETRO:
-                return "流畅模式（怀旧 DX9）：D8VK 开、显存 " + memoryLabel(normalized)
-                    + "、1024x768、XP（" + drivers + "）";
-            case TWO_D:
-                return "2D 老游戏：WineD3D + cnc-ddraw、显存 " + memoryLabel(normalized)
-                    + "、1024x768、XP（" + drivers + "）";
-            case TWO_D_MODERN:
-                return "2D 新游戏（Ren'Py）：Ren'Py 优化、显存上限 " + memoryLabel(normalized)
-                    + "、1920x1080、Win10（" + drivers + "）";
-            case TENS:
-                return "十年前：DX10/11、显存 " + memoryLabel(normalized) + "、1280x720、Win7（" + drivers + "）";
-            case MODERN:
-                return "现代游戏：DX12、VKD3D、显存上限 " + memoryLabel(normalized)
+            case OLD_3D:
+                return "老3D游戏：DX7–DX9、D8VK 默认关、显存 " + memoryLabel(normalized)
+                    + "、800x600、XP（" + drivers + "）";
+            case ANY_2D:
+                return "任何2D游戏：cnc-ddraw、显存 " + memoryLabel(normalized)
+                    + "、1024x768、Win7（" + drivers + "）";
+            case NEW_3D:
+                return "新3D游戏：DX10/11 + VKD3D DX12、显存 " + memoryLabel(normalized)
                     + "、1280x720、Win10（" + drivers + "）";
             default:
                 return "自定义：不套预设";
@@ -647,9 +577,8 @@ public final class GameEraPreset {
         StringBuilder sb = new StringBuilder();
         sb.append("\n\n驱动组合（").append(isMali(soc) ? "Mali · 天玑/麒麟" : "Adreno · 骁龙")
           .append("）：").append(driverSummary(normalized, soc));
-        if (isOldGameEra(normalized)) {
-            sb.append("\nCPU：老游戏默认放宽到至少 4 个高性能核（设备适配页可关闭亲和性）。");
-        }
+        sb.append("\nCPU：自动选 4 个性能核；2/4 核或同构全核，纯小核/≤2 核全核硬跑；"
+            + "native 和 WoW64 同步（设备适配页可关闭亲和性）。");
         String warn = warning(normalized, soc);
         if (!warn.isEmpty()) sb.append("\n注意：").append(warn);
         return sb.toString();

@@ -106,7 +106,6 @@ import com.winlator.xserver.ScreenInfo;
 import com.winlator.xserver.Window;
 import com.winlator.xserver.WindowManager;
 import com.winlator.xserver.XServer;
-import com.winlator.xserver.extensions.GLXExtension;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -309,7 +308,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             // 必须放在 dxwrapperConfig 解析之后：之前放在前面读到的是 null 字段，
             // 容器一打开就 NPE 直接闪退（2026-12-13 实机踩到，见 device_profile_session 日志）。
             if (GameEraPreset.wantsVideoMemoryCap(launchEra)) {
-                String cap = String.valueOf(GameEraPreset.COMPAT_MAX_DEVICE_MEMORY_MB);
+                String cap = String.valueOf(GameEraPreset.maxDeviceMemoryMb(launchEra));
                 if (DXWrappers.DXVK.equals(this.dxwrapper)) {
                     String currentDxCap = this.dxwrapperConfig[0].get("maxDeviceMemory", "0");
                     if ("0".equals(currentDxCap) || currentDxCap.isEmpty()) {
@@ -697,8 +696,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                         "legacy env dropped: " + legacyKey + " (era=" + container.getGameEra() + ")");
                 }
             }
-            if (GameEraPreset.isOldGameEra(container.getGameEra())) {
-                // 稳定/流畅模式都强制关闭 Mesa glthread。Gladio 不保证支持 Mesa 的
+            if (GameEraPreset.needsGlThreadDisabled(container.getGameEra())) {
+                // 老 3D 与任何 2D 都强制关闭 Mesa glthread。Gladio 不保证支持 Mesa 的
                 // glthread 线程模型；即使变量被忽略，也按"关闭"处理并留下原因，避免
                 // 老游戏把渲染/音频线程再拆成更多 GL worker。
                 boolean changed = !"false".equals(envVars.get("mesa_glthread"));
@@ -775,22 +774,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             envVars.putAll(overrideEnvVars);
             overrideEnvVars = null;
         }
-        // 稳定模式关掉 D8VK 后，D3D8 走 Wine 自带 D3D8/OpenGL；DXVK 的 maxFrameRate
-        // 不会作用到这条链路。这里在 host 的 swap ack 前限速，让“锁 30 帧”对
-        // D3D8 也真正生效，避免老游戏在高帧率下出现时序/对象生命周期崩溃。
-        int hostFpsLimit = 0;
-        String frameRateText = dxwrapperConfig != null && dxwrapperConfig.length > 0
-            ? dxwrapperConfig[0].get("framerate", "0") : "0";
-        try {
-            hostFpsLimit = Integer.parseInt(frameRateText.trim());
-        }
-        catch (NumberFormatException ignored) { }
-        if (isD8VKEnabled() || dxwrapper.equals(DXWrappers.WINED3D)) hostFpsLimit = 0;
-        GLXExtension.setFrameRateLimit(hostFpsLimit);
-        int appliedHostFpsLimit = GLXExtension.getFrameRateLimit();
-        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
-            "host frame limiter: " + (appliedHostFpsLimit > 0 ? appliedHostFpsLimit + " fps" : "off")
-                + " (framerate=" + frameRateText + ", d8vk=" + (isD8VKEnabled() ? "1" : "0") + ")");
         // 启动前把真正生效的图形链路写进日志：闪退时这几行就是全部线索。
         DeviceProfileFileLogger.step("launch env: vulkan=" + graphicsDriver[0]
             + " opengl=" + graphicsDriver[1]
@@ -1096,7 +1079,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 }
             }
             if (container != null && GameEraPreset.isPreset(container.getGameEra())) {
-                runtimeFacts.put(DeviceFingerprint.GAME_ERA, container.getGameEra());
+                runtimeFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.normalize(container.getGameEra()));
             }
 
             // 登记会话事实：box64 rc 注入与设备适配页都没有 Container，靠这里补齐驱动，
@@ -1118,7 +1101,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
 
             OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage);
-            applyOldGameAffinityOverride(plan);
 
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);
@@ -1146,55 +1128,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         catch (Exception e) {
             Log.w("DeviceProfile", "["+stage+"] dry-run gate failed, continuing original flow", e);
         }
-    }
-
-    /**
-     * launch 阶段的 plan 原本只做 dry-run。老游戏默认绑 2 个大核的旧容器如果已经在用
-     * 6,7，启动时把它放宽到 plan 算出的 4 个高性能核；只改本次运行的任务亲和性，
-     * 不改容器文件，也不覆盖用户手动设置过的其它 CPU 列表。
-     */
-    private void applyOldGameAffinityOverride(OptimizationPlan plan) {
-        if (win32AppWorkarounds == null || container == null || plan == null) return;
-        if (!GameEraPreset.isOldGameEra(container.getGameEra())) return;
-        if (!getSharedPreferences("device_profile", MODE_PRIVATE).getBoolean("auto_adapt", true)) {
-            // 用户关闭了自动适配：launch 阶段只应做日志，不应绕过去改运行时亲和性。
-            return;
-        }
-        DeviceFingerprint fp = DeviceProfileService.getFingerprint(this);
-        String bigList = DeviceProfileService.buildBigCoreCsv(fp);
-        String perfList = DeviceProfileService.buildPerformanceCoreCsv(fp);
-        if (bigList.isEmpty()) return;
-        String cpuList = container.getCPUList(true);
-        String cpuListWoW64 = container.getCPUListWoW64(true);
-        // 只认"容器里还是预设自动写入的列表"（旧版 2 核，或新版 4 个高性能核）；
-        // 手动改成别的组合时不碰。这样用户手动关闭开关也能把 4 核自动值释放掉。
-        boolean autoBig = bigList.equals(cpuList) && bigList.equals(cpuListWoW64);
-        boolean autoPerf = !perfList.isEmpty()
-            && perfList.equals(cpuList) && perfList.equals(cpuListWoW64);
-        if (!autoBig && !autoPerf) return;
-
-        Action cpuAction = null;
-        for (Action action : plan.actions()) {
-            if (action.kind() == Action.Kind.CPU_LIST) {
-                cpuAction = action;
-                break;
-            }
-        }
-        String target;
-        if (cpuAction != null) {
-            target = cpuAction.value();
-        }
-        else if (!DeviceProfileService.bigCoreOnly(this)) {
-            // 手动关闭“只用高性能核”时，旧容器里遗留的 2 核列表也应在这次启动被解除。
-            target = Container.getFallbackCPUList();
-        }
-        else {
-            return;
-        }
-        if (target.isEmpty()) return;
-        win32AppWorkarounds.setTaskAffinityCsv(target, target);
-        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
-            "old-game launch affinity override: " + cpuList + " -> " + target);
     }
 
     /** 闪退检测作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */
@@ -1308,14 +1241,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 String fromShortcut = shortcut.getExtra("d8vk");
                 if (!fromShortcut.isEmpty()) return "1".equals(fromShortcut);
             }
-            if (container != null && !container.getExtra("d8vk", "1").isEmpty()) {
-                return "1".equals(container.getExtra("d8vk", "1"));
+            if (container != null) {
+                return "1".equals(container.getExtra("d8vk",
+                    GameEraPreset.DEFAULT_D8VK_ENABLED ? "1" : "0"));
             }
         }
         catch (Throwable e) {
             Log.w("XServerDisplayActivity", "cannot read d8vk flag", e);
         }
-        return true;
+        return GameEraPreset.DEFAULT_D8VK_ENABLED;
     }
 
     private boolean extractDXWrapperFiles() {

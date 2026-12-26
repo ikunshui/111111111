@@ -121,8 +121,8 @@
     <string name="device_profile_status_incomplete">指纹不完整：规则降级为保守模式</string>
     <string name="device_profile_auto">自动适配（全局）</string>
     <string name="device_profile_auto_hint">关闭后不会自动应用任何规则</string>
-    <string name="device_profile_big_core">只用大核（CPU 亲和性）</string>
-    <string name="device_profile_big_core_hint">把 Wine 限制在高性能核上。老 DX8/DX9 游戏至少放宽到 4 个高性能核，避免 D8VK 和音频线程在双核上饿死；取消勾选则使用全部核心。</string>
+    <string name="device_profile_big_core">限制到 4 个性能核（CPU 亲和性）</string>
+    <string name="device_profile_big_core_hint">按实际拓扑选最多 4 个性能核；2/4 核、同构或检测失败用全核。纯小核和 2 核设备也会全核硬跑并下发 WARN。native 与 WoW64 同步；取消勾选则全部核心。</string>
     <string name="device_profile_rules">命中 / 跳过的规则</string>
     <string name="device_profile_overrides">手动锁定（优先级最高）</string>
     <string name="device_profile_overrides_hint">锁定的键不会被规则覆盖</string>
@@ -234,39 +234,34 @@
     <string name="quick_setup_adapt_failed">适配状态：规则不可用，将使用默认值</string>
     <string name="quick_setup_expand">展开</string>
     <string name="quick_setup_collapse">收起</string>
-    <string name="quick_setup_big_core">只用大核（CPU 亲和性）</string>
-    <string name="quick_setup_big_core_on">这个容器使用高性能核 %1$s（默认开启；老 DX8/DX9 游戏至少 4 个高性能核）。取消勾选则使用全部核心。</string>
+    <string name="quick_setup_big_core">限制到 4 个性能核（CPU 亲和性）</string>
+    <string name="quick_setup_big_core_on">这个容器使用最多 4 个性能核 %1$s（默认）。2/4 核或同构设备使用全核；native 与 WoW64 同步；取消勾选则使用全部核心。</string>
     <string name="quick_setup_big_core_unavailable">这台机器读不到 CPU 拓扑，将使用全部核心。</string>
     <string name="quick_setup_create">创建容器</string>
     <string name="quick_setup_advanced">高级设置</string>
     <string name="quick_setup_name_required">请填写容器名称</string>
-    <string name="quick_setup_big_core_hint">默认限制到高性能核（老 DX8/DX9 至少 4 个）。取消勾选则使用全部核心。</string>
-    <string name="game_era">游戏年代预设</string>
-    <string name="era_entry_classic">稳定模式 · 古董 DX7–DX8（罪恶都市优先）</string>
-    <string name="era_entry_retro">流畅模式 · 怀旧 DX9（帧率优先）</string>
-    <string name="era_entry_2d">2D 老游戏 · DirectDraw（红警2、老 galgame）</string>
-    <string name="era_entry_2d_modern">2D 新游戏 · Ren\'Py（心跳文学部、视觉小说）</string>
-    <string name="era_entry_tens">十年前的游戏 · DX10/DX11（2011–2016）</string>
-    <string name="era_entry_modern">现代游戏 · DX12/Vulkan（2017 至今）</string>
+    <string name="quick_setup_big_core_hint">默认最多选 4 个性能核；2/4 核或同构设备使用全核。取消勾选则使用全部核心。</string>
+    <string name="game_era">游戏预设</string>
+    <string name="era_entry_old3d">老3D游戏</string>
+    <string name="era_entry_any2d">任何2D游戏</string>
+    <string name="era_entry_new3d">新3D游戏（效果可能不理想，最好用云游戏）</string>
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
-    <string name="game_era_note_classic">稳定模式（DX7–DX8，红警2 / CS 1.6 / GTA 罪恶都市）。关 D8VK，D3D8 走 Wine builtin d3d8 → Gladio；骁龙（Adreno）：Vortek + Gladio、显存 1GB、800x600（仍可手动改）、XP；天玑/麒麟（Mali）：VirGL + WineD3D。强制清除 ZINK_DESCRIPTORS / ZINK_DEBUG 并设置 mesa_glthread=false；老游戏至少 4 个高性能核，另有 ALSA 客户端上限和 AudioTrack 超时降级。罪恶都市请先用这个模式；锁 30 帧由下面的勾选框决定。</string>
-    <string name="game_era_note_retro">流畅模式（DX9，GTA 圣安地列斯 / 魔兽 3.3.5）。强制开 D8VK（D8VK → Vulkan）；骁龙（Adreno）：Vortek + Gladio、显存 1GB、1024x768、XP；天玑/麒麟（Mali）：VirGL + WineD3D 且 D8VK 关。同样清除 ZINK_DESCRIPTORS / ZINK_DEBUG、设置 mesa_glthread=false，并享受至少 4 个高性能核与 ALSA/AudioTrack 保护。罪恶都市走这条仍可能复现 D8VK 卡死，建议只用于对比验证，不作为默认。</string>
-    <string name="game_era_note_2d">2D 老游戏（红警2、老 galgame 这类 DirectDraw 游戏）。骁龙和 Mali 走同一套：VirGL + WineD3D + cnc-ddraw（DirectDraw 的 GDI/OpenGL/D3D9 重实现，专治老 2D 黑屏、花屏、卡顿），关 D8VK 和 mesa_glthread，显存压 1GB、1024x768、Windows XP。</string>
-    <string name="game_era_note_2d_modern">2D 新游戏（Ren\'Py / 视觉小说，《心跳文学部》这类）。骁龙用 Gladio、天玑/麒麟用 VirGL（VirGL 在骁龙上实测会在 GL 初始化时把进程带崩），保留你自己的 Direct3D 包装器（Ren\'Py 默认只走 OpenGL；如果游戏/你自己选了 ANGLE2，它需要 D3D11，用 DXVK 最稳，改成 WineD3D 会得到一个永远黑着的窗口）、不挂 cnc-ddraw（这一代不经过 DirectDraw）、不压显存、保留 Ren\'Py 三个兼容变量；系统 Windows 10、分辨率 1920x1080。</string>
-    <string name="game_era_note_tens">十年前（DX10/DX11，GTA5 / 上古卷轴5 / 巫师3）。骁龙（Adreno）：Turnip + DXVK 2.3.1（显存占用小、对老 GPU 更宽容）；天玑/麒麟（Mali）：强制 VirGL，能进游戏就算成功，不要指望流畅。1280x720、Windows 7。</string>
-    <string name="game_era_note_modern">现代游戏（DX12，赛博朋克 2077 / 黑神话）。骁龙（Adreno）：Turnip + VKD3D；天玑/麒麟（Mali）：强制 VirGL 并弹窗警告——手机跑 DX12 基本没戏，还是云游戏现实。1280x720、Windows 10。</string>
+    <string name="game_era_note_old3d">老3D游戏（DX7–DX9，红警2 / CS 1.6 / 罪恶都市 / 魔兽3）。骁龙（Adreno）：Vortek + Gladio + DXVK 1.10.3；天玑/麒麟（Mali）：VirGL + WineD3D。D8VK 默认关、显存 1GB、800x600、WinXP。清除 ZINK_DESCRIPTORS / ZINK_DEBUG，注入 mesa_glthread=false、TU_DEBUG=noconform。30 帧只走 DXVK maxFrameRate（下面的勾选框）；D8VK 是默认关闭的实验性高帧开关，部分老游戏不支持。</string>
+    <string name="game_era_note_any2d">任何2D游戏（DirectDraw / Ren\'Py / 视觉小说）。骁龙（Adreno）：Vortek + Gladio；天玑/麒麟（Mali）：VirGL + WineD3D；D8VK 关、cnc-ddraw、显存 1GB、1024x768、Win7。统一注入 RENPY_LESS_MEMORY=1、RENPY_GL_VSYNC=0、RENPY_DISABLE_JOYSTICK=1、mesa_glthread=false、TU_DEBUG=noconform。</string>
+    <string name="game_era_note_new3d">新3D游戏（DX10/11 + DX12）。骁龙（Adreno）：Turnip + DXVK 2.3.1（DX10/11）+ VKD3D（DX12）；天玑/麒麟（Mali）：VirGL + WineD3D。1280x720、Win10，不压 1GB 显存上限，不启用阻塞式 host 限帧。效果可能不理想，最好用云游戏。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
-    <string name="game_era_tip">提示：默认是「自定义」。选「古董游戏」会：关掉 D8VK 改走 Wine 原生 d3d8、骁龙用 Vortek + Gladio（Mali 用 VirGL + WineD3D）、关掉 mesa_glthread 并清掉 ZINK_* 变量、显存压到 1GB、分辨率 800x600、系统 XP。每个年代都会按这台设备的 SoC 自动选一套驱动，说明里会写清楚最终用的是哪套；切回「自定义」会还原这些参数。</string>
+    <string name="game_era_tip">提示：现在只有老3D游戏、任何2D游戏、新3D游戏三个核心预设和自定义。每档会按这台设备的 SoC 自动选一套驱动，说明里会写清楚最终用的是哪套；切回「自定义」会还原预设参数。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：%2$s · %3$s</string>
     <string name="always_show_cursor_toggle">鼠标始终显示在最上层（关闭＝原版行为，只在窗口里显示）</string>
-    <string name="d8vk_toggle">D3D8 走 D8VK 转译（关闭则用 Wine 自带 d3d8，闪退时先关这个）</string>
-    <string name="game_era_lock_fps">锁 30 帧上限（稳定模式选项；老游戏物理/动画常与帧率绑定）</string>
+    <string name="d8vk_toggle">实验性高帧模式：D3D8 走 D8VK（默认关闭）</string>
+    <string name="d8vk_warning">实验性：部分老游戏不支持 D8VK。开启后若黑屏、闪退或卡死，请关闭此开关。</string>
+    <string name="game_era_lock_fps">锁 30 帧上限（只走 DXVK maxFrameRate；老3D游戏可选）</string>
     <string name="game_era_applied">预设已套用：%1$s · %2$s</string>
     <string name="game_era_screen">分辨率 %1$s</string>
     <string name="game_era_keep_screen">分辨率保持当前</string>
-    <string name="device_profile_sync_containers">把大核设置同步到现有容器</string>
+    <string name="device_profile_sync_containers">把 CPU 亲和性同步到现有容器</string>
     <string name="device_profile_sync_done">已同步 %1$d 个容器</string>
     <string name="device_profile_diagnostic_log">写入诊断日志</string>
     <string name="device_profile_diagnostic_log_hint">记录适配与闪退检测日志。有存储权限时写到 Documents/winlatorikunshui，和你的下载文件分开放，不会混在一起；写不进去时日志暂存在本页，可用下面的按钮直接查看。</string>

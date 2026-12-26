@@ -449,11 +449,10 @@ public final class DeviceProfileSelfTest {
     }
 
 
-    // ---- 游戏年代预设 ----
+    // ---- 游戏预设 / 旧 ID 映射 / SoC 矩阵 ----
 
     /**
-     * 0.4.1 起 presets 只写容器配置，不再往 rules 里塞 env：
-     * K9 那套 MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 在 SM7250 上让 GTA VC 直接 page fault。
+     * 预设只写容器级配置；D8VK 是独立实验开关（默认关闭），不再由预设强制。
      */
     private static void runGameEraTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver) {
         for (Rule rule : ruleSet.rules()) {
@@ -461,391 +460,248 @@ public final class DeviceProfileSelfTest {
         }
 
         DeviceFingerprint device = fingerprint("620");
-        Map<String, String> classicFacts = new LinkedHashMap<>(driver);
-        classicFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.CLASSIC);
-        OptimizationPlan classic = matcher.resolve(device, classicFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T70 era never injects GL version overrides", !hasKey(classic, "MESA_GL_VERSION_OVERRIDE")
-            && !hasKey(classic, "MESA_GLSL_VERSION_OVERRIDE"));
-        check("T70b era never disables esync", !hasKey(classic, "WINEESYNC"));
-        check("T70c era never touches glthread", !hasKey(classic, "mesa_glthread"));
+        Map<String, String> oldFacts = new LinkedHashMap<>(driver);
+        oldFacts.put(DeviceFingerprint.GAME_ERA, GameEraPreset.OLD_3D);
+        OptimizationPlan oldPlan = matcher.resolve(device, oldFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
+        check("T70 era never injects GL version overrides", !hasKey(oldPlan, "MESA_GL_VERSION_OVERRIDE")
+            && !hasKey(oldPlan, "MESA_GLSL_VERSION_OVERRIDE"));
+        check("T70b era never disables esync", !hasKey(oldPlan, "WINEESYNC"));
+        check("T70c era never touches glthread", !hasKey(oldPlan, "mesa_glthread"));
         check("T70d device rules still apply with an era selected",
-            hasAction(classic, "TU_DEBUG", "noconform"));
+            hasAction(oldPlan, "TU_DEBUG", "noconform"));
 
         Map<String, String> customFacts = new LinkedHashMap<>(driver);
         OptimizationPlan custom = matcher.resolve(device, customFacts, ruleSet, new OverrideStore(), Confidence.HIGH);
-        check("T74 custom keeps the same device rules", custom.actionsJoined().equals(classic.actionsJoined()));
+        check("T74 custom keeps the same device rules", custom.actionsJoined().equals(oldPlan.actionsJoined()));
 
-        // 容器级配置：DXVK 版本只有"十年前 + Adreno"钉 2.3.1，cnc-ddraw 只有 2D 档挂。
-        boolean versionOutsideTens = false;
-        for (String id : GameEraPreset.IDS) {
-            for (String soc : new String[]{GameEraPreset.SOC_ADRENO, GameEraPreset.SOC_MALI}) {
-                Map<String, String> cfg = GameEraPreset.dxwrapperConfig(id, true, soc);
-                if (cfg.containsKey("version")
-                    && !(GameEraPreset.TENS.equals(id) && GameEraPreset.SOC_ADRENO.equals(soc))) {
-                    versionOutsideTens = true;
-                }
-                if (cfg.containsKey("ddrawWrapper") && !GameEraPreset.TWO_D.equals(id)) {
-                    versionOutsideTens = true;
-                }
-            }
-        }
-        check("T75 only DX11+Adreno pins DXVK 2.3.1, only 2D uses cnc-ddraw", !versionOutsideTens);
-        check("T75a classic caps video memory (and optional 30fps)",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("maxDeviceMemory"))
-            && "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true).get("framerate"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, false).size() == 1);
-        check("T75b 2D caps video memory + cnc-ddraw, every era gets a cap",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
-            && "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D).get("ddrawWrapper"))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && "2.3.1".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS,
-                true, GameEraPreset.SOC_ADRENO).get("version"))
-            && "2048".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS,
-                true, GameEraPreset.SOC_MALI).get("maxDeviceMemory"))
-            && "4096".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.MODERN).get("maxDeviceMemory")));
-        check("T75c the Vulkan side gets the very same number on every era",
-            "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.CLASSIC).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.RETRO).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D).get("maxDeviceMemory"))
-            && "2048".equals(GameEraPreset.turnipConfig(GameEraPreset.TENS).get("maxDeviceMemory"))
-            && "4096".equals(GameEraPreset.turnipConfig(GameEraPreset.MODERN).get("maxDeviceMemory"))
-            && "4096".equals(GameEraPreset.turnipConfig(GameEraPreset.TWO_D_MODERN).get("maxDeviceMemory")));
-        check("T75d modern changes the wrapper to VKD3D, 2D to WineD3D",
-            GameEraPreset.dxwrapper(GameEraPreset.CLASSIC).isEmpty()
-            && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN))
-            && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D))
-            && GameEraPreset.dxwrapper(GameEraPreset.TENS).isEmpty()
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CLASSIC)
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.RETRO)
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D)
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TENS)
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.MODERN)
-            && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CUSTOM));
-        check("T75e unknown era normalizes to custom", GameEraPreset.normalize("dx7").equals(GameEraPreset.CUSTOM)
-            && GameEraPreset.normalize(null).equals(GameEraPreset.CUSTOM)
-            && GameEraPreset.normalize("dx8").equals(GameEraPreset.CLASSIC));
-        check("T75f presets control mesa_glthread plus the Vulkan heap cap",
-            GameEraPreset.controlledKeys().length == 2
-                && "mesa_glthread".equals(GameEraPreset.controlledKeys()[0])
-                && "TU_OVERRIDE_HEAP_SIZE".equals(GameEraPreset.controlledKeys()[1]));
-        // 显存：年代硬件映射表，一个数都不能错（黑屏/越界的头号开关）
-        check("T75g era memory map: 1G/1G/1G/2G/4G/4G",
-            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CLASSIC) == 1024
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO) == 1024
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TWO_D) == 1024
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TENS) == 2048
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TWO_D_MODERN) == 4096
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.MODERN) == 4096
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CUSTOM) == 0);
-        // 双端严格同步：DXVK 侧、Vulkan 配置侧、环境变量侧三个数必须一模一样
-        boolean bothSidesEqual = true;
-        for (String id : GameEraPreset.IDS) {
-            String dxvk = GameEraPreset.dxwrapperConfig(id, false, GameEraPreset.SOC_ADRENO)
-                .get("maxDeviceMemory");
-            String vk = GameEraPreset.turnipConfig(id).get("maxDeviceMemory");
-            String env = GameEraPreset.envVars(id, GameEraPreset.SOC_ADRENO, 0)
-                .get("TU_OVERRIDE_HEAP_SIZE");
-            if (dxvk == null || !dxvk.equals(vk) || !dxvk.equals(env)) bothSidesEqual = false;
-        }
-        check("T75h DXVK cap == Vulkan cap == TU_OVERRIDE_HEAP_SIZE", bothSidesEqual);
-        // Mali 走 VirGL，没有 Turnip 的 Vulkan 池：只写 D3D 侧，环境变量必须缺席
-        check("T75i Mali keeps the D3D cap but skips TU_OVERRIDE_HEAP_SIZE",
-            GameEraPreset.envVars(GameEraPreset.RETRO, GameEraPreset.SOC_MALI, 0)
-                .get("TU_OVERRIDE_HEAP_SIZE") == null
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, false,
-                GameEraPreset.SOC_MALI).get("maxDeviceMemory")));
-        // 物理内存兜底：小于 1/3 就往下压并取 256MB 整数倍，但绝不低过 512MB
-        check("T75j low RAM clamps the cap, never below 512MB",
-            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO, 2048) == 512
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.RETRO, 7396) == 1024
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.TENS, 7396) == 2048
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.MODERN, 7396) == 2304
-            && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CLASSIC, 0) == 1024);
+        check("T75 only three core presets plus custom",
+            GameEraPreset.IDS.length == 3
+                && GameEraPreset.OLD_3D.equals(GameEraPreset.IDS[0])
+                && GameEraPreset.ANY_2D.equals(GameEraPreset.IDS[1])
+                && GameEraPreset.NEW_3D.equals(GameEraPreset.IDS[2]));
+        check("T75a legacy era ids normalize to the merged presets",
+            GameEraPreset.OLD_3D.equals(GameEraPreset.normalize("dx8"))
+                && GameEraPreset.OLD_3D.equals(GameEraPreset.normalize("dx9"))
+                && GameEraPreset.ANY_2D.equals(GameEraPreset.normalize("2d-new"))
+                && GameEraPreset.NEW_3D.equals(GameEraPreset.normalize("dx10"))
+                && GameEraPreset.NEW_3D.equals(GameEraPreset.normalize("dx11"))
+                && GameEraPreset.NEW_3D.equals(GameEraPreset.normalize("dx12"))
+                && GameEraPreset.ANY_2D.equals(GameEraPreset.normalize("2d"))
+                && GameEraPreset.CUSTOM.equals(GameEraPreset.normalize("dx7"))
+                && GameEraPreset.CUSTOM.equals(GameEraPreset.normalize(null)));
+        check("T75b D8VK is an opt-in experimental switch, off by default",
+            !GameEraPreset.DEFAULT_D8VK_ENABLED);
 
-        check("T76 classic locks 800x600 on XP",
-            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.CLASSIC))
-            && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.CLASSIC)));
-        check("T76b retro sets 1024x768 on XP",
-            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.RETRO))
-            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.RETRO)));
-        check("T76c tens uses Win7 1280x720",
-            "win7".equals(GameEraPreset.winVersion(GameEraPreset.TENS))
-            && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.TENS)));
-        check("T76d modern keeps Win10", "win10".equals(GameEraPreset.winVersion(GameEraPreset.MODERN)));
-        check("T76e old 2D uses XP 1024x768",
-            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D))
-            && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D)));
-        // 新 2D（Ren'Py / 心跳文学部）：Win7 + 720p，且不挂 cnc-ddraw、不压显存
-        check("T76f modern 2D runs Win10 at 1920x1080",
-            "win10".equals(GameEraPreset.winVersion(GameEraPreset.TWO_D_MODERN))
-            && "1920x1080".equals(GameEraPreset.screenSize(GameEraPreset.TWO_D_MODERN)));
-        check("T76g modern 2D: no cnc-ddraw, only the 4GB ceiling",
-            "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO))
-            && "4096".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
+        // 老 3D / 任何 2D：Adreno Vortek + Gladio + DXVK；Mali VirGL + WineD3D
+        check("T75c old 3D Adreno stack",
+            "vortek".equals(GameEraPreset.vulkanDriver(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO))
+                && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO))
+                && "dxvk".equals(GameEraPreset.dxwrapper(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO))
+                && "1.10.3".equals(GameEraPreset.dxvkVersion(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO))
+                && GameEraPreset.warning(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO).isEmpty());
+        check("T75d old 3D Mali stack",
+            "".equals(GameEraPreset.vulkanDriver(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI))
+                && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI))
+                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI))
+                && "".equals(GameEraPreset.dxvkVersion(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI)));
+        check("T75e old 3D spec",
+            "winxp".equals(GameEraPreset.winVersion(GameEraPreset.OLD_3D))
+                && "800x600".equals(GameEraPreset.screenSize(GameEraPreset.OLD_3D))
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.OLD_3D) == 1024
+                && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.OLD_3D, false,
+                    GameEraPreset.SOC_ADRENO).get("maxDeviceMemory")));
+
+        // 任何 2D：Adreno Vortek + Gladio，Mali VirGL + WineD3D；统一 cnc-ddraw + Ren'Py 注入
+        check("T75f any 2D Adreno/Mali stacks",
+            "vortek".equals(GameEraPreset.vulkanDriver(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO))
+                && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO))
+                && "".equals(GameEraPreset.dxwrapper(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO))
+                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.ANY_2D, GameEraPreset.SOC_MALI))
+                && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.ANY_2D, GameEraPreset.SOC_MALI))
+                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.ANY_2D, GameEraPreset.SOC_MALI))
+                && "cnc-ddraw".equals(GameEraPreset.ddrawWrapper(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO)));
+        check("T75g any 2D spec",
+            "win7".equals(GameEraPreset.winVersion(GameEraPreset.ANY_2D))
+                && "1024x768".equals(GameEraPreset.screenSize(GameEraPreset.ANY_2D))
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.ANY_2D) == 1024
+                && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.ANY_2D, false,
+                    GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
+                && "cnc-ddraw".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.ANY_2D, false,
+                    GameEraPreset.SOC_ADRENO).get("ddrawWrapper")));
+        Map<String, String> twoDEnv = GameEraPreset.envVars(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO, 0);
+        check("T75h any 2D injects Ren'Py + glthread/TU_DEBUG",
+            "1".equals(twoDEnv.get("RENPY_LESS_MEMORY"))
+                && "0".equals(twoDEnv.get("RENPY_GL_VSYNC"))
+                && "1".equals(twoDEnv.get("RENPY_DISABLE_JOYSTICK"))
+                && "false".equals(twoDEnv.get("mesa_glthread"))
+                && "noconform".equals(twoDEnv.get("TU_DEBUG")));
+        Map<String, String> oldEnv = GameEraPreset.envVars(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO, 0);
+        check("T75i old 3D injects glthread off + TU_DEBUG, no Ren'Py vars",
+            "false".equals(oldEnv.get("mesa_glthread"))
+                && "noconform".equals(oldEnv.get("TU_DEBUG"))
+                && !oldEnv.containsKey("RENPY_LESS_MEMORY"));
+        Map<String, String> newEnv = GameEraPreset.envVars(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO, 0);
+        check("T75j new 3D does not inherit old/2D env",
+            !newEnv.containsKey("RENPY_LESS_MEMORY")
+                && !newEnv.containsKey("mesa_glthread")
+                && !newEnv.containsKey("TU_DEBUG"));
+
+        // 新 3D：Adreno Turnip + DXVK 2.3.1 + VKD3D；Mali VirGL + WineD3D，不压 1GB
+        check("T75k new 3D Adreno stack",
+            "turnip".equals(GameEraPreset.vulkanDriver(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO))
+                && "".equals(GameEraPreset.openGLDriver(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO))
+                && "dxvk".equals(GameEraPreset.dxwrapper(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO))
+                && "2.3.1".equals(GameEraPreset.dxvkVersion(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO))
+                && "2.3.1".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.NEW_3D, false,
+                    GameEraPreset.SOC_ADRENO).get("version")));
+        check("T75l new 3D spec and Mali warning",
+            "win10".equals(GameEraPreset.winVersion(GameEraPreset.NEW_3D))
+                && "1280x720".equals(GameEraPreset.screenSize(GameEraPreset.NEW_3D))
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.NEW_3D) == 4096
+                && "4096".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.NEW_3D, false,
+                    GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
+                && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.NEW_3D, GameEraPreset.SOC_MALI))
+                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.NEW_3D, GameEraPreset.SOC_MALI))
+                && !GameEraPreset.warning(GameEraPreset.NEW_3D, GameEraPreset.SOC_MALI).isEmpty());
+        check("T75m new 3D is not capped at 1024MB on this device",
+            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.NEW_3D, 7396) > 1024);
+
+        check("T75n memory map / caps",
+            GameEraPreset.maxDeviceMemoryMb(GameEraPreset.ANY_2D) == 1024
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.OLD_3D, 7396) == 1024
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.NEW_3D, 7396) == 2304
+                && GameEraPreset.maxDeviceMemoryMb(GameEraPreset.CUSTOM) == 0
+                && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.OLD_3D)
+                && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.ANY_2D)
+                && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.NEW_3D)
+                && !GameEraPreset.wantsVideoMemoryCap(GameEraPreset.CUSTOM));
+        check("T75o both D3D and Vulkan sides share the same cap",
+            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.OLD_3D, false,
                 GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
-            && GameEraPreset.dxwrapperConfig(GameEraPreset.TWO_D_MODERN, true,
-                GameEraPreset.SOC_ADRENO).size() == 1
-            && GameEraPreset.wantsVideoMemoryCap(GameEraPreset.TWO_D_MODERN)
-            && GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN).isEmpty()
-            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN))
-            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN,
-                GameEraPreset.SOC_ADRENO)));
+                && "1024".equals(GameEraPreset.turnipConfig(GameEraPreset.OLD_3D).get("maxDeviceMemory"))
+                && "1024".equals(GameEraPreset.envVars(GameEraPreset.OLD_3D,
+                    GameEraPreset.SOC_ADRENO, 0).get("TU_OVERRIDE_HEAP_SIZE")));
+        check("T75p Mali skips the Vulkan heap env but keeps the D3D cap",
+            GameEraPreset.envVars(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI, 0)
+                .get("TU_OVERRIDE_HEAP_SIZE") == null
+                && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.OLD_3D, false,
+                    GameEraPreset.SOC_MALI).get("maxDeviceMemory")));
 
-        // 升级清理：旧版本写进去的毒点（2.3.1 / cnc-ddraw / 1024MB）必须被摘掉
-        String poisoned = "version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,framerate=60,xxx=1";
-        Map<String, String> cleaned = EraConfigText.firstSegment(
-            EraConfigText.applyPreset(poisoned, GameEraPreset.CLASSIC, false, GameEraPreset.SOC_ADRENO));
-        check("T77 classic preset drops foreign version/cnc-ddraw (1GB is the wanted cap)",
-            cleaned.get("version") == null && cleaned.get("ddrawWrapper") == null
-            && "1024".equals(cleaned.get("maxDeviceMemory")) && "1".equals(cleaned.get("xxx")));
-        // 同一串在"十年前 + Adreno"上，2.3.1 是本档要的值，不能被当成遗留毒点删掉。
-        Map<String, String> tensPinned = EraConfigText.firstSegment(
-            EraConfigText.applyPreset(poisoned, GameEraPreset.TENS, false, GameEraPreset.SOC_ADRENO));
-        check("T77a DX11+Adreno keeps the pinned 2.3.1 and drops cnc-ddraw",
-            "2.3.1".equals(tensPinned.get("version")) && tensPinned.get("ddrawWrapper") == null);
-        // 2D 档反过来：cnc-ddraw 是本档要的值。
-        Map<String, String> twoDPinned = EraConfigText.firstSegment(
-            EraConfigText.applyPreset(poisoned, GameEraPreset.TWO_D, false, GameEraPreset.SOC_ADRENO));
-        check("T77a2 2D keeps cnc-ddraw", "cnc-ddraw".equals(twoDPinned.get("ddrawWrapper")));
-        check("T77b unchecked lock leaves the user's fps cap alone", "60".equals(cleaned.get("framerate")));
-        Map<String, String> locked = EraConfigText.firstSegment(
-            EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, true));
-        check("T77c checked lock writes 30", "30".equals(locked.get("framerate")));
-        Map<String, String> userCap = EraConfigText.firstSegment(
-            EraConfigText.applyPreset("framerate=60", GameEraPreset.CLASSIC, false));
-        check("T77d unchecked lock keeps the user's own cap", "60".equals(userCap.get("framerate")));
+        check("T75q 30fps only via DXVK config, old 3D only",
+            "30".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.OLD_3D, true,
+                GameEraPreset.SOC_ADRENO).get("framerate"))
+                && !GameEraPreset.dxwrapperConfig(GameEraPreset.OLD_3D, false,
+                    GameEraPreset.SOC_ADRENO).containsKey("framerate")
+                && !GameEraPreset.dxwrapperConfig(GameEraPreset.ANY_2D, true,
+                    GameEraPreset.SOC_ADRENO).containsKey("framerate")
+                && !GameEraPreset.dxwrapperConfig(GameEraPreset.NEW_3D, true,
+                    GameEraPreset.SOC_ADRENO).containsKey("framerate"));
+        check("T75r ZINK cleanup only for old 3D / any 2D",
+            java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.OLD_3D))
+                .contains("ZINK_DESCRIPTORS")
+                && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.ANY_2D))
+                .contains("ZINK_DEBUG")
+                && GameEraPreset.envVarsToRemove(GameEraPreset.NEW_3D).length == 0
+                && GameEraPreset.envVarsToRemove(GameEraPreset.CUSTOM).length == 0);
+        check("T75s presets own their env keys",
+            contains(GameEraPreset.controlledKeys(), "mesa_glthread")
+                && contains(GameEraPreset.controlledKeys(), "TU_OVERRIDE_HEAP_SIZE")
+                && contains(GameEraPreset.controlledKeys(), "TU_DEBUG")
+                && contains(GameEraPreset.controlledKeys(), "RENPY_LESS_MEMORY")
+                && contains(GameEraPreset.controlledKeys(), "RENPY_GL_VSYNC")
+                && contains(GameEraPreset.controlledKeys(), "RENPY_DISABLE_JOYSTICK"));
 
-        String segmented = EraConfigText.applyPreset("maxDeviceMemory=1024|version=1.1.0",
-            GameEraPreset.CLASSIC, true);
-        check("T77e only the first segment is rewritten",
-            "1024".equals(EraConfigText.firstSegment(segmented).get("maxDeviceMemory"))
-            && segmented.endsWith("|version=1.1.0"));
+        // 说明/矩阵/清理
+        check("T76a note shows the real merged driver stack",
+            GameEraPreset.noteExtra(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO).contains("Vortek + Gladio + DXVK")
+                && GameEraPreset.noteExtra(GameEraPreset.ANY_2D, GameEraPreset.SOC_MALI).contains("VirGL + WineD3D")
+                && GameEraPreset.noteExtra(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO).contains("Turnip + DXVK")
+                && GameEraPreset.noteExtra(GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO).isEmpty());
+        check("T76b applyDriverMatrix keeps unowned segments",
+            "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+                GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO))
+                && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,zink",
+                    GameEraPreset.ANY_2D, GameEraPreset.SOC_MALI))
+                && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
+                    GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO))
+                && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,virgl",
+                    GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO)));
+        check("T76c dxwrapperKeys follows the merged matrix",
+            contains(GameEraPreset.dxwrapperKeys(GameEraPreset.ANY_2D, GameEraPreset.SOC_ADRENO), "ddrawWrapper")
+                && contains(GameEraPreset.dxwrapperKeys(GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO), "version")
+                && contains(GameEraPreset.dxwrapperKeys(GameEraPreset.NEW_3D, GameEraPreset.SOC_ADRENO), "version")
+                && !contains(GameEraPreset.dxwrapperKeys(GameEraPreset.NEW_3D, GameEraPreset.SOC_MALI), "version")
+                && contains(GameEraPreset.dxwrapperKeys(GameEraPreset.OLD_3D, GameEraPreset.SOC_MALI), "maxDeviceMemory"));
 
-        // 切回自定义：把预设写过的键和毒点一起清掉，用户自己的键保留
-        String reset = EraConfigText.resetPreset(
-            "framerate=30,version=2.3.1,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,xxx=1|vkd3d=1",
-            GameEraPreset.CLASSIC);
-        Map<String, String> resetMap = EraConfigText.firstSegment(reset);
-        check("T78 back to custom clears preset keys",
-            resetMap.get("framerate") == null && resetMap.get("version") == null
-            && resetMap.get("ddrawWrapper") == null && resetMap.get("maxDeviceMemory") == null
-            && "1".equals(resetMap.get("xxx")) && reset.endsWith("|vkd3d=1"));
-        check("T78b reset on an unknown era changes nothing",
-            "maxDeviceMemory=1024".equals(EraConfigText.resetPreset("maxDeviceMemory=1024", "")));
-        // 古董档的"纯净管线"策略
-        check("T80 classic disables glthread and D8VK, smooth mode forces D8VK on",
-            "false".equals(GameEraPreset.envVars(GameEraPreset.CLASSIC).get("mesa_glthread"))
-            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.CLASSIC))
-            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC,
-                GameEraPreset.SOC_ADRENO))
-            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC,
-                GameEraPreset.SOC_MALI))
-            && "false".equals(GameEraPreset.envVars(GameEraPreset.RETRO).get("mesa_glthread"))
-            && GameEraPreset.envVars(GameEraPreset.RETRO).get("TU_OVERRIDE_HEAP_SIZE") != null
-            && Boolean.TRUE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO,
-                GameEraPreset.SOC_ADRENO))
-            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO,
-                GameEraPreset.SOC_MALI)));
-        // 2D / Ren'Py 档：关 3D 管线 + Ren'Py 三个兼容变量
-        Map<String, String> twoDEnv = GameEraPreset.envVars(GameEraPreset.TWO_D);
-        check("T80c 2D disables glthread/D8VK, uses VirGL, adds Ren'Py vars",
-            "false".equals(twoDEnv.get("mesa_glthread"))
-            && "1".equals(twoDEnv.get("RENPY_LESS_MEMORY"))
-            && "0".equals(twoDEnv.get("RENPY_GL_VSYNC"))
-            && "1".equals(twoDEnv.get("RENPY_DISABLE_JOYSTICK"))
-            && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D))
-            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D,
-                GameEraPreset.SOC_ADRENO))
-            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D,
-                GameEraPreset.SOC_MALI))
-            && GameEraPreset.envVars(GameEraPreset.TENS).get("mesa_glthread") == null
-            && GameEraPreset.d8vk(GameEraPreset.TENS) == null);
-        String twoDApplied = EraConfigText.applyEnv("RENPY_LESS_MEMORY=0 ZINK_DEBUG=compact TU_DEBUG=noconform",
-            GameEraPreset.TWO_D);
-        Map<String, String> twoDMap = EraConfigText.parseEnv(twoDApplied);
-        check("T80d 2D env overrides Ren'Py values, drops zink vars, keeps TU_DEBUG",
-            "1".equals(twoDMap.get("RENPY_LESS_MEMORY"))
-            && twoDMap.get("ZINK_DEBUG") == null
-            && "noconform".equals(twoDMap.get("TU_DEBUG"))
-            && "false".equals(twoDMap.get("mesa_glthread")));
-        Map<String, String> twoDReset = EraConfigText.parseEnv(
-            EraConfigText.resetEnv(twoDApplied, GameEraPreset.TWO_D));
-        check("T80e back to custom removes the Ren'Py vars",
-            twoDReset.get("RENPY_LESS_MEMORY") == null
-            && twoDReset.get("RENPY_GL_VSYNC") == null
-            && "noconform".equals(twoDReset.get("TU_DEBUG")));
+        // env 写回/切回自定义
         String cleanedEnv = EraConfigText.applyEnv(
             "ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact mesa_glthread=true TU_DEBUG=noconform",
-            GameEraPreset.CLASSIC);
+            GameEraPreset.OLD_3D);
         Map<String, String> cleanedMap = EraConfigText.parseEnv(cleanedEnv);
-        check("T80b modern zink vars removed, glthread forced off",
+        check("T77a old 3D env: zink gone, glthread off, TU_DEBUG kept",
             cleanedMap.get("ZINK_DESCRIPTORS") == null
-            && cleanedMap.get("ZINK_DEBUG") == null
-            && "false".equals(cleanedMap.get("mesa_glthread"))
-            && "noconform".equals(cleanedMap.get("TU_DEBUG")));
+                && cleanedMap.get("ZINK_DEBUG") == null
+                && "false".equals(cleanedMap.get("mesa_glthread"))
+                && "noconform".equals(cleanedMap.get("TU_DEBUG")));
+        String twoDApplied = EraConfigText.applyEnv("RENPY_LESS_MEMORY=0 RENPY_GL_VSYNC=1 ZINK_DEBUG=compact",
+            GameEraPreset.ANY_2D);
+        Map<String, String> twoDMap = EraConfigText.parseEnv(twoDApplied);
+        check("T77b any 2D env overrides Ren'Py values and adds TU_DEBUG",
+            "1".equals(twoDMap.get("RENPY_LESS_MEMORY"))
+                && "0".equals(twoDMap.get("RENPY_GL_VSYNC"))
+                && "1".equals(twoDMap.get("RENPY_DISABLE_JOYSTICK"))
+                && twoDMap.get("ZINK_DEBUG") == null
+                && "noconform".equals(twoDMap.get("TU_DEBUG")));
+        Map<String, String> resetTwoD = EraConfigText.parseEnv(
+            EraConfigText.resetEnv(twoDApplied, GameEraPreset.ANY_2D));
+        check("T77c back to custom removes preset env values",
+            resetTwoD.get("RENPY_LESS_MEMORY") == null
+                && resetTwoD.get("RENPY_GL_VSYNC") == null
+                && resetTwoD.get("RENPY_DISABLE_JOYSTICK") == null);
 
-        // 启动侧兜底（XServerDisplayActivity）：只删不写，覆盖的必须是"完全不碰 Zink"的那几档，
-        // 否则会把用户自己在 3D 档手写的 ZINK_* 也一起清掉。
-        check("T80f legacy env cleanup covers exactly the non-Zink eras",
-            java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.CLASSIC))
-                .contains("ZINK_DEBUG")
-            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.TWO_D))
-                .contains("ZINK_DESCRIPTORS")
-            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.TWO_D_MODERN))
-                .contains("ZINK_DEBUG")
-            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.RETRO))
-                .contains("ZINK_DESCRIPTORS")
-            && GameEraPreset.envVarsToRemove(GameEraPreset.TENS).length == 0
-            && GameEraPreset.envVarsToRemove(GameEraPreset.MODERN).length == 0
-            && GameEraPreset.envVarsToRemove(GameEraPreset.CUSTOM).length == 0);
+        // 显存 / DXVK 版本写回与旧键清理
+        String filled = EraConfigText.applyPreset("", GameEraPreset.OLD_3D, true);
+        Map<String, String> filledMap = EraConfigText.firstSegment(filled);
+        check("T78a empty old 3D container gets 1GB + DXVK 1.10.3",
+            "1024".equals(filledMap.get("maxDeviceMemory"))
+                && "1.10.3".equals(filledMap.get("version"))
+                && "30".equals(filledMap.get("framerate")));
+        String locked = EraConfigText.applyPreset("framerate=60", GameEraPreset.OLD_3D, true,
+            GameEraPreset.SOC_ADRENO);
+        check("T78b checked 30fps overrides user cap",
+            "30".equals(EraConfigText.firstSegment(locked).get("framerate")));
+        String unlocked = EraConfigText.applyPreset("framerate=60", GameEraPreset.OLD_3D, false,
+            GameEraPreset.SOC_ADRENO);
+        check("T78c unchecked keeps user cap", "60".equals(EraConfigText.firstSegment(unlocked).get("framerate")));
+        String twoDPreset = EraConfigText.applyPreset(
+            "version=2.3.1,cnc-ddraw=1,maxDeviceMemory=512", GameEraPreset.ANY_2D, false,
+            GameEraPreset.SOC_ADRENO);
+        Map<String, String> twoDPresetMap = EraConfigText.firstSegment(twoDPreset);
+        check("T78d any 2D owns cnc-ddraw and 1GB",
+            "cnc-ddraw".equals(twoDPresetMap.get("ddrawWrapper"))
+                && "1024".equals(twoDPresetMap.get("maxDeviceMemory")));
+        String resetPreset = EraConfigText.resetPreset(
+            "framerate=30,version=1.10.3,ddrawWrapper=cnc-ddraw,maxDeviceMemory=1024,xxx=1|vkd3d=1",
+            GameEraPreset.OLD_3D, GameEraPreset.SOC_ADRENO);
+        Map<String, String> resetMap = EraConfigText.firstSegment(resetPreset);
+        check("T78e reset clears old 3D-owned keys but keeps user keys",
+            resetMap.get("framerate") == null && resetMap.get("version") == null
+                && resetMap.get("ddrawWrapper") == null && resetMap.get("maxDeviceMemory") == null
+                && "1".equals(resetMap.get("xxx")) && resetPreset.endsWith("|vkd3d=1"));
+        check("T78f resetTurnip keeps a hand-set heap",
+            "512".equals(EraConfigText.firstSegment(
+                EraConfigText.resetTurnipPreset("maxDeviceMemory=512", GameEraPreset.OLD_3D)).get("maxDeviceMemory"))
+                && EraConfigText.firstSegment(
+                    EraConfigText.resetTurnipPreset("maxDeviceMemory=1024", GameEraPreset.OLD_3D))
+                    .get("maxDeviceMemory") == null);
 
-        // 未知 SoC 的兜底：矩阵仍按 Adreno 算（历史行为，不动），
-        // 真正防"Mali 被当成 Adreno"的是界面层的 GL 探针（ContainerDetailFragment.socFamily）。
-        check("T80g unknown SoC keeps the documented Adreno fallback",
+        // 未知 SoC 仍按 Adreno 兜底；SoC 家族判定与旧行为一致
+        check("T79 unknown SoC keeps Adreno fallback",
             GameEraPreset.SOC_UNKNOWN.equals(GameEraPreset.socFamily("", "", 0, ""))
-            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO, GameEraPreset.SOC_UNKNOWN))
-            && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO, GameEraPreset.SOC_MALI)));
-
-        // ---- T81 年代 × SoC 驱动矩阵 ----
-        check("T81 socFamily detects Adreno / Mali / unknown",
-            GameEraPreset.SOC_ADRENO.equals(GameEraPreset.socFamily("Adreno (TM) 642L", "", 0, ""))
-            && GameEraPreset.SOC_ADRENO.equals(GameEraPreset.socFamily("", "", 730, ""))
-            && GameEraPreset.SOC_MALI.equals(GameEraPreset.socFamily("Mali-G77 MC9", "", 0, ""))
-            && GameEraPreset.SOC_MALI.equals(GameEraPreset.socFamily("", "", 0, "MT6893"))
-            && GameEraPreset.SOC_MALI.equals(GameEraPreset.socFamily("", "", 0, "kirin 9000"))
-            && GameEraPreset.SOC_UNKNOWN.equals(GameEraPreset.socFamily("", "", 0, "")));
-        check("T81a socFamily reads DeviceFingerprint",
-            GameEraPreset.SOC_ADRENO.equals(GameEraPreset.socFamily(fingerprint("730")))
-            && GameEraPreset.SOC_MALI.equals(GameEraPreset.socFamily(
-                fingerprintWith(DeviceFingerprint.GL_RENDERER, "Mali-G710",
-                    DeviceFingerprint.ADRENO_MODEL, "", DeviceFingerprint.GL_VENDOR, "ARM"))));
-
-        // 2D：老 2D 两个家族都走 VirGL + WineD3D；Ren'Py 档 Adreno 用 Gladio、Mali 用 VirGL
-        for (String soc : new String[]{GameEraPreset.SOC_ADRENO, GameEraPreset.SOC_MALI}) {
-            String modernGL = GameEraPreset.isMali(soc) ? "virgl" : "gladio";
-            check("T82 " + soc + " modern 2D uses " + modernGL,
-                modernGL.equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D_MODERN, soc))
-                && "".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D_MODERN, soc))
-                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.TWO_D_MODERN, soc))
-                && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D_MODERN, soc)));
-            check("T82a " + soc + " legacy 2D stays VirGL + WineD3D",
-                "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TWO_D, soc))
-                && "wined3d".equals(GameEraPreset.dxwrapper(GameEraPreset.TWO_D, soc))
-                && "".equals(GameEraPreset.vulkanDriver(GameEraPreset.TWO_D, soc))
-                && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.TWO_D, soc)));
-            check("T82b cnc-ddraw only for old 2D on " + soc,
-                "cnc-ddraw".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D, soc))
-                && "".equals(GameEraPreset.ddrawWrapper(GameEraPreset.TWO_D_MODERN, soc)));
-        }
-
-        // 古董 / 怀旧：Adreno 用 Vortek + Gladio，Mali 用 VirGL + WineD3D
-        for (String era : new String[]{GameEraPreset.CLASSIC, GameEraPreset.RETRO}) {
-            check("T83 " + era + " on Adreno: Vortek + Gladio",
-                "vortek".equals(GameEraPreset.vulkanDriver(era, GameEraPreset.SOC_ADRENO))
-                && "gladio".equals(GameEraPreset.openGLDriver(era, GameEraPreset.SOC_ADRENO))
-                && "".equals(GameEraPreset.dxwrapper(era, GameEraPreset.SOC_ADRENO)));
-            check("T83b " + era + " on Mali: VirGL + WineD3D",
-                "".equals(GameEraPreset.vulkanDriver(era, GameEraPreset.SOC_MALI))
-                && "virgl".equals(GameEraPreset.openGLDriver(era, GameEraPreset.SOC_MALI))
-                && "wined3d".equals(GameEraPreset.dxwrapper(era, GameEraPreset.SOC_MALI))
-                && Boolean.FALSE.equals(GameEraPreset.d8vk(era, GameEraPreset.SOC_MALI)));
-        }
-        check("T83c classic keeps the 1GB cap on both families",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true,
-                GameEraPreset.SOC_MALI).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.CLASSIC, true,
-                GameEraPreset.SOC_ADRENO).get("maxDeviceMemory")));
-        check("T83d retro caps 1GB on both families",
-            "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
-                GameEraPreset.SOC_ADRENO).get("maxDeviceMemory"))
-            && "1024".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.RETRO, true,
-                GameEraPreset.SOC_MALI).get("maxDeviceMemory")));
-
-        // 十年前：Adreno Turnip + DXVK 2.3.1，Mali 强制 VirGL 且不钉版本
-        check("T84 tens on Adreno: Turnip + DXVK 2.3.1",
-            "turnip".equals(GameEraPreset.vulkanDriver(GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
-            && "".equals(GameEraPreset.openGLDriver(GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
-            && "2.3.1".equals(GameEraPreset.dxvkVersion(GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
-            && "2.3.1".equals(GameEraPreset.dxwrapperConfig(GameEraPreset.TENS, true,
-                GameEraPreset.SOC_ADRENO).get("version")));
-        check("T84b tens on Mali: VirGL forced, no DXVK pin",
-            "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.TENS, GameEraPreset.SOC_MALI))
-            && "".equals(GameEraPreset.dxvkVersion(GameEraPreset.TENS, GameEraPreset.SOC_MALI)));
-
-        // 现代：Adreno Turnip + VKD3D，Mali 强制 VirGL + 警告
-        check("T85 modern on Adreno: Turnip + VKD3D",
-            "turnip".equals(GameEraPreset.vulkanDriver(GameEraPreset.MODERN, GameEraPreset.SOC_ADRENO))
-            && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN, GameEraPreset.SOC_ADRENO))
-            && "".equals(GameEraPreset.warning(GameEraPreset.MODERN, GameEraPreset.SOC_ADRENO)));
-        check("T85b modern on Mali: VirGL + warning dialog text",
-            "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.MODERN, GameEraPreset.SOC_MALI))
-            && "vkd3d".equals(GameEraPreset.dxwrapper(GameEraPreset.MODERN, GameEraPreset.SOC_MALI))
-            && !GameEraPreset.warning(GameEraPreset.MODERN, GameEraPreset.SOC_MALI).isEmpty());
-        check("T85c tens on Mali also warns, other tiers do not",
-            !GameEraPreset.warning(GameEraPreset.TENS, GameEraPreset.SOC_MALI).isEmpty()
-            && GameEraPreset.warning(GameEraPreset.RETRO, GameEraPreset.SOC_MALI).isEmpty()
-            && GameEraPreset.warning(GameEraPreset.TWO_D, GameEraPreset.SOC_MALI).isEmpty()
-            && GameEraPreset.warning(GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_MALI).isEmpty());
-
-        // 说明文字里要能看到"这台设备会用哪套驱动"
-        check("T86 noteExtra shows the driver combo for the SoC",
-            GameEraPreset.noteExtra(GameEraPreset.RETRO, GameEraPreset.SOC_ADRENO).contains("Vortek + Gladio")
-            && GameEraPreset.noteExtra(GameEraPreset.RETRO, GameEraPreset.SOC_MALI).contains("VirGL + WineD3D")
-            && GameEraPreset.noteExtra(GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO).isEmpty());
-
-        // 界面控件用的"套矩阵"函数：预设改哪段就换哪段，没改的段保持用户选择
-        check("T87 applyDriverMatrix overwrites the owned segments only",
-            "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
-                GameEraPreset.RETRO, GameEraPreset.SOC_ADRENO))
-            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip,zink",
-                GameEraPreset.RETRO, GameEraPreset.SOC_MALI))
-            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("zink,gladio",
-                GameEraPreset.TENS, GameEraPreset.SOC_ADRENO))
-            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,gladio",
-                GameEraPreset.CUSTOM, GameEraPreset.SOC_ADRENO))
-            && "turnip,gladio".equals(GameEraPreset.applyDriverMatrix("turnip,virgl",
-                GameEraPreset.TWO_D_MODERN, GameEraPreset.SOC_ADRENO)));
-        check("T87b applyDriverMatrix parses malformed input",
-            "vortek,gladio".equals(GameEraPreset.applyDriverMatrix("", GameEraPreset.RETRO,
-                GameEraPreset.SOC_ADRENO))
-            && "turnip,virgl".equals(GameEraPreset.applyDriverMatrix("turnip",
-                GameEraPreset.TWO_D, GameEraPreset.SOC_MALI)));
-
-        // 未知 SoC 按 Adreno 处理（绝大多数设备），保底不能把 Mali 的判断搞反
-        check("T86b unknown SoC falls back to the Adreno matrix",
-            "vortek".equals(GameEraPreset.vulkanDriver(GameEraPreset.RETRO, GameEraPreset.SOC_UNKNOWN))
-            && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.RETRO, GameEraPreset.SOC_UNKNOWN)));
-
-        // dxwrapperKeys 跟着矩阵走：切回自定义时正好清掉这一档写过的东西
-        check("T86c dxwrapperKeys follows the matrix",
-            contains(GameEraPreset.dxwrapperKeys(GameEraPreset.TWO_D, GameEraPreset.SOC_ADRENO), "ddrawWrapper")
-            && contains(GameEraPreset.dxwrapperKeys(GameEraPreset.TENS, GameEraPreset.SOC_ADRENO), "version")
-            && !contains(GameEraPreset.dxwrapperKeys(GameEraPreset.TENS, GameEraPreset.SOC_MALI), "version")
-            && contains(GameEraPreset.dxwrapperKeys(GameEraPreset.CLASSIC, GameEraPreset.SOC_MALI), "maxDeviceMemory"));
-
-        // 显存"以用户为准"：空的补 1024，用户设过的必须原样保留
-        String filled = EraConfigText.applyPreset("", GameEraPreset.CLASSIC, true);
-        check("T79b empty container gets the 1GB cap",
-            "1024".equals(EraConfigText.firstSegment(filled).get("maxDeviceMemory")));
-        // 0.6.0 起显存是年代映射的一部分：老容器里残留的旧值会被本档的值覆盖，
-        // 否则"那个 1024"会一直压着新档位，DXVK 与 Vulkan 两端也会对不上。
-        String kept512 = EraConfigText.applyPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC, true);
-        check("T79c the era cap overwrites a stale value",
-            "1024".equals(EraConfigText.firstSegment(kept512).get("maxDeviceMemory")));
-        String zero = EraConfigText.applyPreset("maxDeviceMemory=0", GameEraPreset.CLASSIC, true);
-        check("T79d zero means default, so 1024 is written",
-            "1024".equals(EraConfigText.firstSegment(zero).get("maxDeviceMemory")));
-        String turnipFilled = EraConfigText.applyTurnipPreset("presentMode=mailbox|gl=1", GameEraPreset.CLASSIC);
-        check("T79e turnip heap filled, opengl part kept",
-            "1024".equals(EraConfigText.firstSegment(turnipFilled).get("maxDeviceMemory"))
-            && turnipFilled.endsWith("|gl=1"));
-        String turnipKept = EraConfigText.applyTurnipPreset("maxDeviceMemory=2048", GameEraPreset.CLASSIC);
-        check("T79f turnip heap follows the same era cap",
-            "1024".equals(EraConfigText.firstSegment(turnipKept).get("maxDeviceMemory")));
-
-        check("T78d reset keeps a hand-set Turnip heap",
-            "512".equals(EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=512", GameEraPreset.CLASSIC)).get("maxDeviceMemory"))
-            && EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=1024", GameEraPreset.CLASSIC)).get("maxDeviceMemory") == null);
+                && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.OLD_3D,
+                    GameEraPreset.SOC_UNKNOWN))
+                && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.OLD_3D,
+                    GameEraPreset.SOC_MALI)));
     }
 
     private static void runAudioAndDxvkConfigTests() {
@@ -877,97 +733,118 @@ public final class DeviceProfileSelfTest {
     }
 
     private static void runCpuTopologyTests(File temp) throws Exception {
-        // 768G 实测形状：6 个小核 1.8GHz + 两个大核 2.2/2.4GHz
-        File root = new File(temp, "sysfs_768g");
-        long[] freqs = {1804800L, 1804800L, 1804800L, 1804800L, 1804800L, 1804800L, 2208000L, 2400000L};
-        for (int i = 0; i < freqs.length; i++) writeCpuFreq(root, i, freqs[i]);
+        // 2 核：全核 + WARN（<=2 核）
+        File root2 = new File(temp, "sysfs_2");
+        writeCpu(root2, new long[]{1800000L, 2400000L}, new int[]{400, 1024});
+        CpuTopology t2 = CpuTopology.read(root2, 64);
+        check("T50 2 cores: all cores selected", t2.coreCount() == 2 && "0,1".equals(t2.affinityCoreCsv()));
+        check("T50b 2 cores: low-perf WARN", t2.isLowPerformance()
+            && CpuTopology.LOW_PERF_WARNING.equals(t2.lowPerformanceWarning()));
 
-        CpuTopology topology = CpuTopology.read(root, 64);
-        check("T50 topology reads every core", topology.coreCount() == 8);
-        check("T50b 768G: two big cores", topology.bigCoreCount() == 2);
-        check("T50c 768G: big cores are 6,7", "6,7".equals(topology.bigCoreCsv()));
-        check("T50d 768G: max freq in MHz", topology.maxFreqMhz() == 2400);
-        check("T50e topology summary is log friendly",
-            topology.describe().contains("cores=8") && topology.describe().contains("big=2"));
-        check("T50f 768G old-game affinity widens to 4,5,6,7",
-            "4,5,6,7".equals(topology.performanceCoreCsv(4)));
+        // 4 核：不管拓扑，全部勾选
+        File root4 = new File(temp, "sysfs_4");
+        writeCpu(root4, new long[]{1800000L, 1800000L, 2400000L, 2400000L}, new int[]{400, 400, 1024, 1024});
+        CpuTopology t4 = CpuTopology.read(root4, 64);
+        check("T50c 4 cores: all cores selected", "0,1,2,3".equals(t4.affinityCoreCsv()));
+        check("T50d 4 cores: not a low-perf warning on this shape", !t4.isLowPerformance());
 
-        // 8 Gen 2 形状：2.0 / 2.8 / 3.2，能分出三簇，只有 >=80% 的算大核
-        File flagship = new File(temp, "sysfs_8gen2");
-        long[] fl = {2016000L, 2016000L, 2016000L, 2800000L, 2800000L, 3200000L, 3200000L, 3200000L};
-        for (int i = 0; i < fl.length; i++) writeCpuFreq(flagship, i, fl[i]);
-        CpuTopology top = CpuTopology.read(flagship, 64);
-        check("T51 flagship: little cores excluded", top.bigCoreCount() == 5 && "3,4,5,6,7".equals(top.bigCoreCsv()));
-        check("T51d flagship keeps all big cores when there are more than 4",
-            "3,4,5,6,7".equals(top.performanceCoreCsv(4)));
+        // 6 核：2 大核 + 4 小核，从大核层取 2 个，再用小核凑到 4 个
+        File root6 = new File(temp, "sysfs_6");
+        writeCpu(root6, new long[]{1800000L, 1800000L, 1800000L, 1800000L, 2400000L, 2400000L},
+            new int[]{400, 400, 400, 400, 1024, 1024});
+        CpuTopology t6 = CpuTopology.read(root6, 64);
+        check("T50e 6 cores: 2 big + 2 little", "2,3,4,5".equals(t6.affinityCoreCsv()));
+        check("T50f 6 cores: exactly four selected", t6.selectedCoreCount() == 4);
 
-        // 麒麟 710A / MatePad SE 实测形状：4×1.697GHz(A53) + 4×1.997GHz(A73)。
-        // 低频是高频的 85%，单靠 80% 阈值会把 8 个核全判成大核（"只开大核"变成全开）。
-        File kirin = new File(temp, "sysfs_kirin710a");
-        long[] kr = {1697000L, 1697000L, 1697000L, 1697000L, 1997000L, 1997000L, 1997000L, 1997000L};
-        for (int i = 0; i < kr.length; i++) writeCpuFreq(kirin, i, kr[i]);
-        CpuTopology kirinTop = CpuTopology.read(kirin, 64);
-        check("T51b kirin 710A: little cores excluded", kirinTop.bigCoreCount() == 4
-            && "4,5,6,7".equals(kirinTop.bigCoreCsv()));
-        check("T51c kirin 710A: big cores are never the whole CPU",
-            !kirinTop.bigCoreCsv().isEmpty() && kirinTop.bigCoreCount() < kirinTop.coreCount());
+        // 8 核：1 prime + 2 big + 5 little -> 1 prime + 2 big + 1 little
+        File root8 = new File(temp, "sysfs_8_3tier");
+        writeCpu(root8, new long[]{2000000L, 2000000L, 2000000L, 2000000L, 2000000L,
+                2800000L, 2800000L, 3200000L},
+            new int[]{350, 350, 350, 350, 350, 800, 800, 1024});
+        CpuTopology t8 = CpuTopology.read(root8, 64);
+        check("T51 8 cores: 3-tier picks 1 prime + 2 big + 1 little",
+            "4,5,6,7".equals(t8.affinityCoreCsv()) && t8.selectedCoreCount() == 4);
 
-        // 单簇（全部同频）：分不出大小核，不许给出亲和性建议
-        File single = new File(temp, "sysfs_single");
-        for (int i = 0; i < 8; i++) writeCpuFreq(single, i, 2000000L);
-        CpuTopology uniform = CpuTopology.read(single, 64);
-        check("T52 uniform clocks produce no suggestion", uniform.coreCount() == 8 && uniform.bigCoreCsv().isEmpty());
-        check("T52b uniform clocks never produce arbitrary affinity",
-            uniform.performanceCoreCsv(4).isEmpty());
+        // 8 核：3 prime + 2 big + 3 little -> 只取 2 个 prime，再取 2 个 big
+        File root8p = new File(temp, "sysfs_8_prime3");
+        writeCpu(root8p, new long[]{2000000L, 2000000L, 2000000L, 2800000L, 2800000L,
+                3200000L, 3200000L, 3200000L},
+            new int[]{350, 350, 350, 800, 800, 1024, 1024, 1024});
+        CpuTopology t8p = CpuTopology.read(root8p, 64);
+        check("T51b 8 cores: prime tier capped at 2", "3,4,6,7".equals(t8p.affinityCoreCsv()));
 
-        // 读不到 sysfs：退化为空，不许抛异常
+        // 8 核无小核：2 prime + 6 big -> 2 prime + 2 big
+        File rootNoLittle = new File(temp, "sysfs_8_no_little");
+        writeCpu(rootNoLittle, new long[]{2800000L, 2800000L, 2800000L, 2800000L,
+                2800000L, 2800000L, 3200000L, 3200000L},
+            new int[]{800, 800, 800, 800, 800, 800, 1024, 1024});
+        CpuTopology noLittle = CpuTopology.read(rootNoLittle, 64);
+        check("T51c 8 cores no little: 2 prime + 2 big", "4,5,6,7".equals(noLittle.affinityCoreCsv()));
+        check("T51d no little shape has no low-perf warning", !noLittle.isLowPerformance());
+
+        // 同构 8 核：全核，不限制
+        File rootHomogeneous = new File(temp, "sysfs_8_homogeneous");
+        writeCpu(rootHomogeneous, new long[]{2400000L, 2400000L, 2400000L, 2400000L,
+                2400000L, 2400000L, 2400000L, 2400000L},
+            new int[]{1024, 1024, 1024, 1024, 1024, 1024, 1024, 1024});
+        CpuTopology homogeneous = CpuTopology.read(rootHomogeneous, 64);
+        check("T52 homogeneous 8 cores: all cores",
+            "0,1,2,3,4,5,6,7".equals(homogeneous.affinityCoreCsv()));
+
+        // 纯小核：全核硬跑 + 原文 WARN
+        File rootPureLittle = new File(temp, "sysfs_pure_little");
+        writeCpu(rootPureLittle, new long[]{1700000L, 1700000L, 1700000L, 1700000L,
+                1700000L, 1700000L, 1700000L, 1700000L},
+            new int[]{400, 400, 400, 400, 400, 400, 400, 400});
+        CpuTopology pureLittle = CpuTopology.read(rootPureLittle, 64);
+        check("T52b pure little: all cores + exact WARN",
+            "0,1,2,3,4,5,6,7".equals(pureLittle.affinityCoreCsv())
+                && pureLittle.isLowPerformance()
+                && CpuTopology.LOW_PERF_WARNING.equals(pureLittle.lowPerformanceWarning()));
+
+        // 只有 frequencies、没有 cpu_capacity 时的 768G 形状也要给出 4,5,6,7
+        File root768 = new File(temp, "sysfs_768_no_capacity");
+        writeCpu(root768, new long[]{1800000L, 1800000L, 1800000L, 1800000L,
+                1800000L, 1800000L, 2200000L, 2400000L}, null);
+        CpuTopology t768 = CpuTopology.read(root768, 64);
+        check("T52c 768G frequency fallback picks 4,5,6,7", "4,5,6,7".equals(t768.affinityCoreCsv()));
+
+        // 检测失败：不猜，空列表（容器仍用全核），不误报 WARN
         CpuTopology missing = CpuTopology.read(new File(temp, "nope"), 64);
-        check("T53 missing sysfs -> empty topology", missing.coreCount() == 0 && missing.bigCoreCsv().isEmpty());
-        check("T53b empty topology says so", missing.describe().contains("unavailable"));
+        check("T53 missing sysfs -> empty topology", missing.coreCount() == 0
+            && missing.affinityCoreCsv().isEmpty() && missing.selectedCoreCount() == 0);
+        check("T53b missing topology does not WARN", !missing.isLowPerformance()
+            && missing.lowPerformanceWarning().isEmpty());
 
-        // 只有部分核可读：只认读到的
-        CpuTopology partial = CpuTopology.read(root, 3);
-        check("T54 partial sysfs only counts readable cores", partial.coreCount() == 3);
+        // 日志摘要包含新算法的关键信息
+        check("T54 topology summary is log friendly",
+            t8.describe().contains("cores=8") && t8.describe().contains("selected=4,5,6,7")
+                && t8.describe().contains("tiers=3"));
 
-        // 亲和性动作：开关关 / 大核不足 / 非法列表 都必须返回 null
+        // CPU_LIST 动作：native/WoW64 同步（key=both）
         Map<String, String> facts = new LinkedHashMap<>();
-        facts.put(DeviceFingerprint.CPU_BIG_LIST, "6,7");
-        facts.put(DeviceFingerprint.CPU_BIG_CORES, "2");
         facts.put(DeviceFingerprint.CPU_PERF_LIST, "4,5,6,7");
         DeviceFingerprint fp = new DeviceFingerprint(facts, 1700000000000L);
-
-        check("T55 affinity action is off by default", DeviceProfileService.buildAffinityAction(fp, false) == null);
-
+        check("T55 affinity action is off when disabled",
+            DeviceProfileService.buildAffinityAction(fp, false) == null);
         Action affinity = DeviceProfileService.buildAffinityAction(fp, true);
-        check("T55b affinity action targets both cpuList fields",
+        check("T55b affinity action targets native and WoW64",
             affinity != null && affinity.kind() == Action.Kind.CPU_LIST
-                && affinity.value().equals("6,7") && affinity.cpuListTarget() == Action.CpuListTarget.BOTH);
+                && affinity.cpuListTarget() == Action.CpuListTarget.BOTH
+                && "4,5,6,7".equals(affinity.value()));
+        check("T55c missing affinity fact yields no action",
+            DeviceProfileService.buildAffinityAction(
+                new DeviceFingerprint(new LinkedHashMap<String, String>(), 0L), true) == null);
+    }
 
-        Action classicAffinity = DeviceProfileService.buildAffinityAction(
-            fp, true, GameEraPreset.CLASSIC);
-        check("T55c old DX8/DX9 affinity no longer binds two cores",
-            classicAffinity != null && "4,5,6,7".equals(classicAffinity.value()));
-        Action retroAffinity = DeviceProfileService.buildAffinityAction(
-            fp, true, GameEraPreset.RETRO);
-        check("T55d smooth-mode affinity also uses at least 4 cores",
-            retroAffinity != null && "4,5,6,7".equals(retroAffinity.value()));
-        Action modernAffinity = DeviceProfileService.buildAffinityAction(
-            fp, true, GameEraPreset.TENS);
-        check("T55e other eras keep the big-core policy",
-            modernAffinity != null && "6,7".equals(modernAffinity.value()));
-        Action fallbackAffinity = DeviceProfileService.buildAffinityAction(
-            new DeviceFingerprint(single(DeviceFingerprint.CPU_BIG_LIST, "6,7"), 0L),
-            true, GameEraPreset.CLASSIC);
-        check("T55f old-era affinity falls back when 4-core fact is absent",
-            fallbackAffinity != null && "6,7".equals(fallbackAffinity.value()));
-
-        Map<String, String> singleCore = new LinkedHashMap<>();
-        singleCore.put(DeviceFingerprint.CPU_BIG_LIST, "7");
-        check("T56 one big core is not enough for affinity",
-            DeviceProfileService.buildAffinityAction(new DeviceFingerprint(singleCore, 0L), true) == null);
-
-        check("T56b missing big list yields no affinity",
-            DeviceProfileService.buildAffinityAction(new DeviceFingerprint(new LinkedHashMap<String, String>(), 0L), true) == null);
+    /** 写 2/4/6/8 核测试拓扑；caps 为 null 时只写主频，覆盖缺少 cpu_capacity 的兜底路径。 */
+    private static void writeCpu(File root, long[] freqs, int[] caps) throws Exception {
+        for (int i = 0; i < freqs.length; i++) {
+            writeCpuFreq(root, i, freqs[i]);
+            if (caps != null && i < caps.length && caps[i] > 0) {
+                writeCpuCapacity(root, i, caps[i]);
+            }
+        }
     }
 
     private static void writeCpuFreq(File root, int index, long khz) throws Exception {
@@ -975,6 +852,13 @@ public final class DeviceProfileSelfTest {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("mkdir failed: " + dir);
         writeFile(new File(dir, "cpuinfo_max_freq"), String.valueOf(khz) + "\n");
     }
+
+    private static void writeCpuCapacity(File root, int index, int capacity) throws Exception {
+        File dir = new File(root, "cpu" + index);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("mkdir failed: " + dir);
+        writeFile(new File(dir, "cpu_capacity"), String.valueOf(capacity) + "\n");
+    }
+
 
     private static void runCpuListAndDxvkTests(RuleMatcher matcher, RuleSet ruleSet, Map<String, String> driver, File temp) {
         Action both = new Action(Action.Kind.CPU_LIST, "both", "6,7");

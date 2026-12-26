@@ -81,7 +81,7 @@ public final class DeviceBlacklist {
      * 检查容器当前选择是否命中黑名单。
      *
      * @param graphicsDriver 容器里的 "vulkan,opengl" 复合值
-     * @param d8vk           "1"/"0"，未知可传 "1"（默认开）
+     * @param d8vk           "1"/"0"，未知传 "0"（实验开关默认关）
      */
     public static List<Issue> check(Context context, String graphicsDriver, String d8vk) {
         Map<String, String> facts = new LinkedHashMap<>();
@@ -95,7 +95,7 @@ public final class DeviceBlacklist {
 
         Map<String, String> values = new LinkedHashMap<>();
         values.put("graphicsDriver", graphicsDriver == null ? "" : graphicsDriver);
-        values.put("d8vk", d8vk == null ? "1" : d8vk);
+        values.put("d8vk", d8vk == null ? "0" : d8vk);
 
         // 内建规则不依赖 json，即使设备黑名单加载失败也要生效。
         List<Entry> entries = entries(context);
@@ -118,7 +118,7 @@ public final class DeviceBlacklist {
         // 当天用《心跳文学部》（Ren'Py / 2D）实测 Turnip + Gladio 完全正常，能进主菜单。
         // 黑名单的口径是"这台设备上确定一开就崩、一点都用不了"，
         // "某个游戏类型下不好用"属于预设/说明的范畴，不能拿去拦所有人的容器保存。
-        // 老 3D 游戏改用 Vortek + Gladio 的建议写在怀旧档的预设说明里（见 strings 的 game_era_note_retro）。
+        // 老 3D 游戏改用 Vortek + Gladio 的建议写在老 3D 预设说明里。
         return issues;
     }
 
@@ -157,7 +157,7 @@ public final class DeviceBlacklist {
 
     /** 建议后的 D8VK 开关；没有相关条目就原样返回。 */
     public static String applyD8VK(List<Issue> issues, String d8vk) {
-        String value = d8vk == null ? "1" : d8vk;
+        String value = d8vk == null ? "0" : d8vk;
         for (Issue issue : issues) {
             if ("d8vk".equals(issue.field) && !issue.suggestValue.isEmpty()) value = issue.suggestValue;
         }

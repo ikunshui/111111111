@@ -68,11 +68,11 @@ public class DeviceProfileFragment extends Fragment {
         cbAutoAdapt.setOnCheckedChangeListener((buttonView, checked) ->
             preferences.edit().putBoolean("auto_adapt", checked).apply());
 
-        // 默认开：只用大核是本软件的重点能力，用户要全核自己去关。
-        CheckBox cbBigCoreOnly = view.findViewById(R.id.CBBigCoreOnly);
-        cbBigCoreOnly.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true));
-        cbBigCoreOnly.setOnCheckedChangeListener((buttonView, checked) -> {
-            preferences.edit().putBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, checked).apply();
+        // 默认开：最多 4 个性能核是本软件的重点能力，用户要全核自己去关。
+        CheckBox cbCpuAffinity = view.findViewById(R.id.CBBigCoreOnly);
+        cbCpuAffinity.setChecked(preferences.getBoolean(DeviceProfileService.PREF_CPU_AFFINITY, true));
+        cbCpuAffinity.setOnCheckedChangeListener((buttonView, checked) -> {
+            preferences.edit().putBoolean(DeviceProfileService.PREF_CPU_AFFINITY, checked).apply();
             // 开关一变，预览里立刻能看到那行 CPU_LIST 动作，不用重进页面。
             loadFingerprint();
         });
@@ -91,7 +91,7 @@ public class DeviceProfileFragment extends Fragment {
         view.findViewById(R.id.BTViewLogBuffer).setOnClickListener(v -> showLogBuffer(context));
         updateLogStorageStatus(context);
 
-        view.findViewById(R.id.BTSyncContainers).setOnClickListener(v -> syncBigCoreToContainers(context));
+        view.findViewById(R.id.BTSyncContainers).setOnClickListener(v -> syncCpuAffinityToContainers(context));
 
         view.findViewById(R.id.BTPreview).setOnClickListener(v -> showPreview());
 
@@ -181,17 +181,14 @@ public class DeviceProfileFragment extends Fragment {
     }
 
     /**
-     * 把"只用大核"当前状态同步到已有容器。
-     *
-     * 开关只影响新建容器是既定行为，但用户改了开关后希望老容器也跟着变，
-     * 所以这里给一个显式动作：开 -> 写大核列表；关 -> 恢复全部核心。
+     * 把当前 CPU 亲和性同步到已有容器：开 -> 写入新的 4 核算法结果；关 -> 恢复全核。
      */
-    private void syncBigCoreToContainers(final Context context) {
-        final boolean enabled = preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true);
+    private void syncCpuAffinityToContainers(final Context context) {
+        final boolean enabled = preferences.getBoolean(DeviceProfileService.PREF_CPU_AFFINITY, true);
         new AlertDialog.Builder(context)
             .setTitle(getString(R.string.device_profile_sync_containers))
             .setMessage(enabled
-                ? "将把当前大核设置写入所有现有容器的 CPU 亲和性。"
+                ? "将把当前 4 核亲和性算法结果写入所有现有容器（native / WoW64 同步）。"
                 : "将把所有现有容器的 CPU 亲和性恢复为全部核心。")
             .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                 final Context appContext = context.getApplicationContext() != null
@@ -200,7 +197,7 @@ public class DeviceProfileFragment extends Fragment {
                     int changed = 0;
                     try {
                         final String target = enabled
-                            ? DeviceProfileService.buildBigCoreCsv(DeviceProfileService.getFingerprint(appContext))
+                            ? DeviceProfileService.buildAffinityCsv(DeviceProfileService.getFingerprint(appContext))
                             : Container.getFallbackCPUList();
                         if (enabled && target.isEmpty()) return;
 
@@ -213,7 +210,7 @@ public class DeviceProfileFragment extends Fragment {
                         }
                     }
                     catch (Exception e) {
-                        android.util.Log.w("DeviceProfile", "sync big core to containers failed", e);
+                        android.util.Log.w("DeviceProfile", "sync CPU affinity to containers failed", e);
                     }
                     final int count = changed;
                     if (getActivity() == null) return;
@@ -254,12 +251,13 @@ public class DeviceProfileFragment extends Fragment {
         appendLine(sb, "Android API", fingerprint.get(DeviceFingerprint.ANDROID_API));
         appendLine(sb, "SoC", fingerprint.get(DeviceFingerprint.SOC_MODEL));
         appendLine(sb, "CPU cores", fingerprint.get(DeviceFingerprint.CPU_CORES));
-        String bigCores = fingerprint.get(DeviceFingerprint.CPU_BIG_CORES);
-        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
-        if (!bigCores.isEmpty()) {
-            appendLine(sb, "Big cores", bigCores + (bigList.isEmpty() ? "" : " [" + bigList + "]")
-                + (fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ).isEmpty()
-                    ? "" : " @" + fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ) + "MHz"));
+        String affinity = fingerprint.get(DeviceFingerprint.CPU_PERF_LIST);
+        if (!affinity.isEmpty()) appendLine(sb, "CPU affinity", affinity);
+        if (!fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ).isEmpty()) {
+            appendLine(sb, "CPU max", fingerprint.get(DeviceFingerprint.CPU_MAX_MHZ) + " MHz");
+        }
+        if ("1".equals(fingerprint.get(DeviceFingerprint.CPU_LOW_PERF))) {
+            appendLine(sb, "CPU warning", com.winlator.deviceprofile.CpuTopology.LOW_PERF_WARNING);
         }
         appendLine(sb, "RAM (MB)", fingerprint.get(DeviceFingerprint.RAM_MB));
         appendLine(sb, "Adreno", fingerprint.get(DeviceFingerprint.ADRENO_MODEL));

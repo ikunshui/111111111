@@ -66,8 +66,8 @@ public final class EraConfigText {
     }
 
     /**
-     * 预设落地：只写该档真正需要的键（现在只剩古董档的可选锁帧），
-     * 同时把旧版本写进去的"毒点"清掉：DXVK 2.3.1、cnc-ddraw、1024MB 显存上限。
+     * 预设落地：写该档真正需要的键（显存 / DXVK 版本 / cnc-ddraw / 老 3D 可选锁帧），
+     * 同时把不属于当前档的旧版本值清掉。
      */
     public static String applyPreset(String raw, String era, boolean lockFrameRate) {
         return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN, 0);
@@ -88,8 +88,8 @@ public final class EraConfigText {
         Map<String, String> values =
             fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate, soc, physicalRamMb), current);
         List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
-        if (GameEraPreset.CLASSIC.equals(normalized) && !lockFrameRate
-            && String.valueOf(GameEraPreset.CLASSIC_FRAME_RATE).equals(current.get("framerate"))) {
+        if (GameEraPreset.OLD_3D.equals(normalized) && !lockFrameRate
+            && String.valueOf(GameEraPreset.OLD_3D_FRAME_RATE).equals(current.get("framerate"))) {
             remove.add("framerate");
         }
         return mergeFirstSegment(raw, values, remove.toArray(new String[0]));

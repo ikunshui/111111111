@@ -102,12 +102,12 @@ public final class DeviceAdaptIntro {
         sb.append("SoC：").append(soc).append('\n');
         sb.append("GPU：").append(gpu).append('\n');
         sb.append("CPU：").append(fingerprint.get(DeviceFingerprint.CPU_CORES)).append(" 核");
-        String bigCores = fingerprint.get(DeviceFingerprint.CPU_BIG_CORES);
-        String bigList = DeviceProfileService.buildBigCoreCsv(fingerprint);
-        if (!bigCores.isEmpty()) sb.append("（大核 ").append(bigCores).append(" 个");
-        if (!bigList.isEmpty()) sb.append("：").append(bigList);
-        if (!bigCores.isEmpty()) sb.append("）");
+        String affinity = DeviceProfileService.buildAffinityCsv(fingerprint);
+        if (!affinity.isEmpty()) sb.append("（亲和性：").append(affinity).append("）");
         sb.append('\n');
+        if ("1".equals(fingerprint.get(DeviceFingerprint.CPU_LOW_PERF))) {
+            sb.append("⚠ ").append(com.winlator.deviceprofile.CpuTopology.LOW_PERF_WARNING).append('\n');
+        }
         sb.append("内存：").append(fingerprint.get(DeviceFingerprint.RAM_MB)).append(" MB\n\n");
 
         if (plan == null) {
@@ -122,7 +122,7 @@ public final class DeviceAdaptIntro {
         List<String> warnings = ContainerProfileHelper.warnings(plan);
         for (String warning : warnings) sb.append('\n').append("⚠ ").append(warning);
 
-        sb.append("\n\n想调整可以去「设备适配」页：自动适配总开关、只用大核、手动锁定参数。");
+        sb.append("\n\n想调整可以去「设备适配」页：自动适配总开关、4 核 CPU 亲和性、手动锁定参数。");
         return sb.toString();
     }
 }

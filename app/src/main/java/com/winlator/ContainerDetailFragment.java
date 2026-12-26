@@ -123,12 +123,9 @@ public class ContainerDetailFragment extends Fragment {
     private String prefillGameEra;
     /** 与 layout 里 era_entries 的顺序一一对应。 */
     private static final String[] ERA_VALUES = {
-        com.winlator.deviceprofile.GameEraPreset.CLASSIC,
-        com.winlator.deviceprofile.GameEraPreset.RETRO,
-        com.winlator.deviceprofile.GameEraPreset.TWO_D,
-        com.winlator.deviceprofile.GameEraPreset.TWO_D_MODERN,
-        com.winlator.deviceprofile.GameEraPreset.TENS,
-        com.winlator.deviceprofile.GameEraPreset.MODERN,
+        com.winlator.deviceprofile.GameEraPreset.OLD_3D,
+        com.winlator.deviceprofile.GameEraPreset.ANY_2D,
+        com.winlator.deviceprofile.GameEraPreset.NEW_3D,
         com.winlator.deviceprofile.GameEraPreset.CUSTOM
     };
     private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
@@ -247,7 +244,7 @@ public class ContainerDetailFragment extends Fragment {
 
         cpuListView.setCheckedCPUList(isEditMode() ? container.getCPUList(true) : Container.getFallbackCPUList());
         cpuListViewWoW64.setCheckedCPUList(isEditMode() ? container.getCPUListWoW64(true) : Container.getFallbackCPUList());
-        applyDefaultBigCores(view, cpuListView, cpuListViewWoW64);
+        applyDefaultCpuAffinity(view, cpuListView, cpuListViewWoW64);
 
         showDeviceAdaptSummary(view);
 
@@ -362,13 +359,9 @@ public class ContainerDetailFragment extends Fragment {
                         if (gameEra.isEmpty()) {
                             // 从预设切回自定义：只把预设强制写过的参数清掉，env 一律不动。
                             ContainerProfileHelper.resetEra(eraData, previousEra);
-                            // 预设关掉的 D8VK 开关恢复默认（开）。
-                            container.putExtra("d8vk", null);
                         }
                         else {
                             ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate, socFamily(), physicalRamMb());
-                            // 预设关掉的 D8VK 必须真的落到容器上（checkbox 只在编辑时才写）。
-                            if (eraData.has("d8vk")) container.putExtra("d8vk", eraData.optString("d8vk"));
                             OptimizationPlan eraPlan = planForNewContainer(context, eraData);
                             String eraEnv = eraData.optString("envVars", envVars);
                             envVars = eraUserSelected
@@ -397,24 +390,15 @@ public class ContainerDetailFragment extends Fragment {
                     }
 
                     container.setGameEra(gameEra);
-                    // D8VK 真值：预设说了算（eraData 已写过 container extra），否则看开关。
-                    // 以前这里无条件用 checkbox 覆盖，选了古董档（预设要求关 D8VK）也会被写回 1。
-                    String eraD8vk = eraData != null && eraData.has("d8vk") ? eraData.optString("d8vk") : null;
-                    // 预设再改一次驱动，就再验一次黑名单：弹窗发生在套预设之前，
-                    // 预设改出的组合不能绕过"这台设备一开就崩"的判断。
-                    String beforeD8vk = eraD8vk != null ? eraD8vk : d8vkForBlacklist(view);
+                    // D8VK 是独立实验开关，预设不再改写它。黑名单仍可强制判死。
+                    String beforeD8vk = d8vkForBlacklist(view);
                     String[] safe = ContainerProfileHelper.enforceBlacklist(
                         getContext(), graphicsDriver, beforeD8vk);
                     graphicsDriver = safe[0];
-                    if (eraD8vk != null) eraD8vk = safe[1];
                     CheckBox cbD8VK = view.findViewById(R.id.CBD8VK);
-                    if (cbD8VK != null && cbD8VK.getVisibility() == View.VISIBLE) {
-                        // 黑名单把 D8VK 判死时，开关也得跟着倒，否则下一行又把它写回 1。
+                    if (cbD8VK != null) {
                         if (!safe[1].equals(beforeD8vk)) cbD8VK.setChecked("1".equals(safe[1]));
                         container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
-                    }
-                    else if (eraD8vk != null) {
-                        container.putExtra("d8vk", eraD8vk);
                     }
                     // 鼠标开关和 D8VK 无关，编辑容器时无条件落盘。
                     if (isEditMode() && container != null) {
@@ -477,6 +461,7 @@ public class ContainerDetailFragment extends Fragment {
                     }
 
                     data.put("alwaysShowCursor", isAlwaysShowCursorChecked(view) ? "1" : "0");
+                    data.put("d8vk", d8vkForBlacklist(view));
 
                     // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
                     if (!gameEra.isEmpty()) {
@@ -760,24 +745,24 @@ public class ContainerDetailFragment extends Fragment {
     // ---- 游戏年代预设 ----
 
     /**
-     * 新建容器时「只用大核」默认开启：后台读一次指纹算出大核列表再回填勾选，
+     * 新建容器时 CPU 亲和性默认开启：后台读一次指纹，按新算法回填 native / WoW64。
      * 读不到拓扑就保持全部核心，不猜。
      */
-    private void applyDefaultBigCores(final View view, final CPUListView cpuListView,
-                                      final CPUListView cpuListViewWoW64) {
+    private void applyDefaultCpuAffinity(final View view, final CPUListView cpuListView,
+                                         final CPUListView cpuListViewWoW64) {
         if (isEditMode()) return;
         final Context context = getContext();
-        if (context == null || !DeviceProfileService.bigCoreOnly(context)) return;
+        if (context == null || !DeviceProfileService.cpuAffinityEnabled(context)) return;
         final Context appContext = context.getApplicationContext() != null
             ? context.getApplicationContext() : context;
         DEVICE_PROFILE_EXECUTOR.execute(() -> {
-            final String bigCores = DeviceProfileService.buildBigCoreCsv(
+            final String cores = DeviceProfileService.buildAffinityCsv(
                 DeviceProfileService.getFingerprint(appContext));
-            if (bigCores.isEmpty()) return;
+            if (cores.isEmpty()) return;
             view.post(() -> {
                 if (!isAdded() || view.getParent() == null) return;
-                cpuListView.setCheckedCPUList(bigCores);
-                cpuListViewWoW64.setCheckedCPUList(bigCores);
+                cpuListView.setCheckedCPUList(cores);
+                cpuListViewWoW64.setCheckedCPUList(cores);
             });
         });
     }
@@ -825,7 +810,6 @@ public class ContainerDetailFragment extends Fragment {
             // 简易页带过来的预设：驱动下拉框也要按矩阵拨好，不然进高级页又回到默认值。
             syncGraphicsDriverForEra(view, initial);
             syncDXWrapperForEra(view, initial);
-            syncD8VKCheckBox(view, initial);
         }
         else {
             updateEraNote(view, initial);
@@ -839,14 +823,11 @@ public class ContainerDetailFragment extends Fragment {
 
     /**
      * 交给黑名单判断的 D8VK 值。
-     * 开关隐藏（新建容器）时按 "0" 传：新建流程的 D8VK 由年代预设/启动侧决定，
-     * 传 "1" 会让"Mali 开 D8VK"这条永远命中 —— 而且隐藏的复选框改不动，
-     * 用户点【自动更改】会陷入死循环。
+     * 新建和编辑页面都显示这个实验开关，所以直接使用控件的真实值。
      */
     private static String d8vkForBlacklist(View view) {
         CheckBox checkBox = view.findViewById(R.id.CBD8VK);
-        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) return "0";
-        return checkBox.isChecked() ? "1" : "0";
+        return checkBox != null && checkBox.isChecked() ? "1" : "0";
     }
 
     /**
@@ -869,12 +850,19 @@ public class ContainerDetailFragment extends Fragment {
     private void setupD8VKToggle(View view) {
         CheckBox checkBox = view.findViewById(R.id.CBD8VK);
         if (checkBox == null) return;
-        if (!isEditMode() || container == null) {
-            checkBox.setVisibility(View.GONE);
-            return;
-        }
         checkBox.setVisibility(View.VISIBLE);
-        checkBox.setChecked(!"0".equals(container.getExtra("d8vk", "1")));
+        boolean checked = isEditMode() && container != null
+            && "1".equals(container.getExtra("d8vk",
+                com.winlator.deviceprofile.GameEraPreset.DEFAULT_D8VK_ENABLED ? "1" : "0"));
+        checkBox.setChecked(checked);
+        checkBox.setOnCheckedChangeListener((buttonView, on) ->
+            updateD8VKWarning(view, on));
+        updateD8VKWarning(view, checked);
+    }
+
+    private static void updateD8VKWarning(View view, boolean on) {
+        TextView warning = view.findViewById(R.id.TVD8VKWarning);
+        if (warning != null) warning.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     private static int indexOfEra(String era) {
@@ -913,9 +901,6 @@ public class ContainerDetailFragment extends Fragment {
         String eraScreenSize = com.winlator.deviceprofile.GameEraPreset.screenSize(normalized);
         if (!eraScreenSize.isEmpty()) setScreenSize(view, eraScreenSize);
         selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
-        // D8VK 开关也要跟着预设走：古董档要求关掉（Wine 自带 d3d8），
-        // 以前只改了后端、界面还勾着，用户保存时又把 1 写回去。
-        syncD8VKCheckBox(view, normalized);
         // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
         syncLockFpsCheckBox(view, normalized, true);
         // 现代档要 VKD3D、2D 档要 WineD3D：控件也得跟着变，否则界面写着 DXVK、实际保存成别的。
@@ -952,22 +937,14 @@ public class ContainerDetailFragment extends Fragment {
         com.winlator.container.GraphicsDriverPicker.setGraphicsDriver(layout, updated);
     }
 
-    /** 预设要求关 D8VK 时把开关一起拨过去，保证"界面 = 容器默认值"。 */
-    private static void syncD8VKCheckBox(View view, String era) {
-        CheckBox checkBox = view.findViewById(R.id.CBD8VK);
-        if (checkBox == null || checkBox.getVisibility() != View.VISIBLE) return;
-        Boolean presetValue = com.winlator.deviceprofile.GameEraPreset.d8vk(era);
-        if (presetValue != null) checkBox.setChecked(presetValue);
-    }
-
     /** 锁帧开关只属于古董档；默认勾上，但状态由用户决定。 */
     private static void syncLockFpsCheckBox(View view, String era, boolean checked) {
         CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
         if (checkBox == null) return;
-        boolean classic = com.winlator.deviceprofile.GameEraPreset.CLASSIC.equals(
+        boolean old3d = com.winlator.deviceprofile.GameEraPreset.OLD_3D.equals(
             com.winlator.deviceprofile.GameEraPreset.normalize(era));
-        checkBox.setVisibility(classic ? View.VISIBLE : View.GONE);
-        if (classic) checkBox.setChecked(checked);
+        checkBox.setVisibility(old3d ? View.VISIBLE : View.GONE);
+        if (old3d) checkBox.setChecked(checked);
     }
 
     private boolean isLockFpsChecked(View view) {
@@ -1016,23 +993,14 @@ public class ContainerDetailFragment extends Fragment {
         String normalized = com.winlator.deviceprofile.GameEraPreset.normalize(era);
         int noteRes;
         switch (normalized) {
-            case com.winlator.deviceprofile.GameEraPreset.CLASSIC:
-                noteRes = R.string.game_era_note_classic;
+            case com.winlator.deviceprofile.GameEraPreset.OLD_3D:
+                noteRes = R.string.game_era_note_old3d;
                 break;
-            case com.winlator.deviceprofile.GameEraPreset.RETRO:
-                noteRes = R.string.game_era_note_retro;
+            case com.winlator.deviceprofile.GameEraPreset.ANY_2D:
+                noteRes = R.string.game_era_note_any2d;
                 break;
-            case com.winlator.deviceprofile.GameEraPreset.TWO_D:
-                noteRes = R.string.game_era_note_2d;
-                break;
-            case com.winlator.deviceprofile.GameEraPreset.TWO_D_MODERN:
-                noteRes = R.string.game_era_note_2d_modern;
-                break;
-            case com.winlator.deviceprofile.GameEraPreset.TENS:
-                noteRes = R.string.game_era_note_tens;
-                break;
-            case com.winlator.deviceprofile.GameEraPreset.MODERN:
-                noteRes = R.string.game_era_note_modern;
+            case com.winlator.deviceprofile.GameEraPreset.NEW_3D:
+                noteRes = R.string.game_era_note_new3d;
                 break;
             default:
                 noteRes = R.string.game_era_note_custom;

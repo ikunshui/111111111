@@ -29,9 +29,6 @@ public class GLXExtension extends Extension {
     public static final byte MAJOR_VERSION = 1;
     public static final byte MINOR_VERSION = 4;
     private static final byte DEFAULT_FBCONFIG_ID = 1;
-    /** 0 = off. 只在没有 DXVK 限帧兜底的显示链路上启用。 */
-    private static volatile long frameIntervalNanos;
-    private static long lastSwapNanos;
     private final SparseArray<SparseLongArray> clientGLXContexts = new SparseArray<>();
     private final SparseArray<SparseLongArray> clientGLContexts = new SparseArray<>();
     private final String glxExtensions = "GLX_ARB_create_context GLX_ARB_get_proc_address";
@@ -347,48 +344,7 @@ public class GLXExtension extends Extension {
             Runnable onDrawListener = drawable.getOnDrawListener();
             if (onDrawListener != null) onDrawListener.run();
         }
-        limitSwapRate();
         return true;
-    }
-
-    /**
-     * 在 GL 服务端回复 swap ack 之前限速。guest 的 glXSwapBuffers 会阻塞等这个 ack，
-     * 所以 Wine 自带 D3D8 / OpenGL 路径也会真的停在指定帧率，而不只对 DXVK 生效。
-     */
-    private static void limitSwapRate() {
-        long interval = frameIntervalNanos;
-        if (interval <= 0) {
-            lastSwapNanos = 0;
-            return;
-        }
-
-        long now = System.nanoTime();
-        if (lastSwapNanos != 0) {
-            long target = lastSwapNanos + interval;
-            if (target > now) {
-                long wait = target - now;
-                try {
-                    Thread.sleep(wait / 1_000_000L, (int)(wait % 1_000_000L));
-                }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-                now = System.nanoTime();
-            }
-        }
-        lastSwapNanos = now;
-    }
-
-    /** 由 XServerDisplayActivity 在拉起 guest 前设置；fps<=0 关闭。 */
-    public static void setFrameRateLimit(int fps) {
-        frameIntervalNanos = fps > 0 && fps <= 240 ? 1_000_000_000L / fps : 0;
-        lastSwapNanos = 0;
-    }
-
-    public static int getFrameRateLimit() {
-        long interval = frameIntervalNanos;
-        return interval > 0 ? (int)(1_000_000_000L / interval) : 0;
     }
 
     @Keep

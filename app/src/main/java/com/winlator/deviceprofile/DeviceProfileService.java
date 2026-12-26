@@ -153,15 +153,17 @@ public final class DeviceProfileService {
                         }
                     }
 
-                    // 大核判定按实测主频，不依赖 SoC 型号表；读不到就缺席，规则会自动跳过。
+                    // 按实际拓扑选最多 4 个性能核，不依赖 SoC 型号表，也不硬编码核心号。
                     CpuTopology topology = CpuTopology.read();
                     if (topology.coreCount() > 0) {
-                        facts.put(DeviceFingerprint.CPU_BIG_CORES, String.valueOf(topology.bigCoreCount()));
                         facts.put(DeviceFingerprint.CPU_MAX_MHZ, String.valueOf(topology.maxFreqMhz()));
-                        String bigList = topology.bigCoreCsv();
-                        if (!bigList.isEmpty()) facts.put(DeviceFingerprint.CPU_BIG_LIST, bigList);
-                        String perfList = topology.performanceCoreCsv(4);
+                        String perfList = topology.affinityCoreCsv();
                         if (!perfList.isEmpty()) facts.put(DeviceFingerprint.CPU_PERF_LIST, perfList);
+                        if (topology.isLowPerformance()) {
+                            facts.put(DeviceFingerprint.CPU_LOW_PERF, "1");
+                            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.RULES,
+                                topology.lowPerformanceWarning());
+                        }
                         DeviceProfileFileLogger.info(DeviceProfileFileLogger.RULES, topology.describe());
                     }
 
@@ -222,11 +224,10 @@ public final class DeviceProfileService {
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
             DeviceProfileFileLogger.info(channelFor(tag), "resolve["+tag+"] matcher done actions="+plan.actions().size());
-            Action affinity = buildAffinityAction(fp, bigCoreOnly(context),
-                merged.get(DeviceFingerprint.GAME_ERA));
+            Action affinity = buildAffinityAction(fp, cpuAffinityEnabled(context));
             if (affinity != null) {
                 plan.addAction(affinity);
-                plan.addNote("cpu affinity: " + affinityLabel(merged.get(DeviceFingerprint.GAME_ERA))
+                plan.addNote("cpu affinity: " + affinityLabel()
                     + " [" + affinity.value() + "]");
             }
             logMatch(tag, plan, merged, available);
@@ -240,59 +241,38 @@ public final class DeviceProfileService {
         }
     }
 
-    /** 「只用大核」开关。默认开：这是本软件的重点能力，用户要全核才自己去关。 */
-    public static final String PREF_BIG_CORE_ONLY = "big_core_only";
+    /** CPU 亲和性开关。沿用旧 key，老用户设置不丢。 */
+    public static final String PREF_CPU_AFFINITY = "big_core_only";
 
-    public static boolean bigCoreOnly(Context context) {
+    public static boolean cpuAffinityEnabled(Context context) {
         Context appContext = applicationContext(context);
         if (appContext == null) return false;
         return appContext.getSharedPreferences("device_profile", Context.MODE_PRIVATE)
-            .getBoolean(PREF_BIG_CORE_ONLY, true);
+            .getBoolean(PREF_CPU_AFFINITY, true);
     }
 
     /**
-     * 把「只用大核」翻译成一条 CPU_LIST 动作。
+     * 把 CPU 亲和性翻译成一条 CPU_LIST 动作。
      *
-     * 纯函数，方便离线自检。开关关闭、拓扑不可用、大核不足 2 个都返回 null，
-     * 因为那三种情况下写 affinity 只会把设备锁死。
+     * 纯函数，方便离线自检。开关关闭或拓扑不可用时返回 null。
+     * native / WoW64 通过 key="both" 同步，不分开写。
      */
     static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled) {
-        return buildAffinityAction(fingerprint, enabled, GameEraPreset.CUSTOM);
-    }
-
-    /**
-     * 年代感知的亲和性动作。32 位老游戏默认不再绑定 2 个大核：
-     * 开关打开时放宽到至少 4 个高性能核；开关关闭时完全使用全部核心。
-     */
-    static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled, String gameEra) {
         if (!enabled) return null;
-        String list = GameEraPreset.isOldGameEra(gameEra)
-            ? buildPerformanceCoreCsv(fingerprint) : "";
-        if (list.isEmpty()) list = buildBigCoreCsv(fingerprint);
+        String list = buildAffinityCsv(fingerprint);
         if (list.isEmpty()) return null;
         return new Action(Action.Kind.CPU_LIST, "both", list);
     }
 
-    private static String affinityLabel(String gameEra) {
-        return GameEraPreset.isOldGameEra(gameEra) ? "old game >=4 performance cores" : "big cores only";
+    private static String affinityLabel() {
+        return "up to 4 performance cores";
     }
 
-    /**
-     * 拓扑算出的大核列表（如 "6,7"）。分不出大小核、只有一个大核、或列表非法时返回空串，
-     * 调用方据此决定"不提供亲和性"，而不是猜一个。
-     */
-    public static String buildBigCoreCsv(DeviceFingerprint fingerprint) {
-        if (fingerprint == null) return "";
-        String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
-        if (bigList.isEmpty() || !RuleSet.isValidCpuList(bigList) || !bigList.contains(",")) return "";
-        return bigList;
-    }
-
-    /** 至少 4 个高性能核的 CSV（老游戏放宽亲和性用）。 */
-    public static String buildPerformanceCoreCsv(DeviceFingerprint fingerprint) {
+    /** 拓扑算法选出的 4 核列表；检测失败或非法时返回空串。 */
+    public static String buildAffinityCsv(DeviceFingerprint fingerprint) {
         if (fingerprint == null) return "";
         String perfList = fingerprint.get(DeviceFingerprint.CPU_PERF_LIST);
-        if (perfList.isEmpty() || !RuleSet.isValidCpuList(perfList) || !perfList.contains(",")) {
+        if (perfList.isEmpty() || !RuleSet.isValidCpuList(perfList)) {
             return "";
         }
         return perfList;

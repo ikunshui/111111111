@@ -94,6 +94,22 @@
             android:visibility="gone"
             android:text="@string/game_era_lock_fps" />
 
+        <CheckBox
+            android:id="@+id/CBD8VK"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/d8vk_toggle" />
+
+        <TextView
+            android:id="@+id/TVD8VKWarning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:textColor="?attr/colorPrimaryText"
+            android:visibility="gone"
+            android:text="@string/d8vk_warning" />
+
         <!-- 一次性提示气泡：告诉用户"自定义"可以换成具体年代 -->
         <LinearLayout
             android:id="@+id/LLGameEraTip"

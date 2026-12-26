@@ -14,12 +14,11 @@ public final class DeviceFingerprint {
     public static final String BOARD = "board";
     public static final String ANDROID_API = "android.api";
     public static final String CPU_CORES = "cpu.cores";
-    /** 大核数量与编号，由 CpuTopology 按实测主频算出（不是型号表）。 */
-    public static final String CPU_BIG_CORES = "cpu.bigCores";
-    public static final String CPU_BIG_LIST = "cpu.bigList";
-    /** 至少 4 个高性能核（按实测主频从高到低取），给 32 位老游戏放宽亲和性用。 */
+    /** 新 CPU 拓扑算法选出的 4 核亲和性列表（native 与 WoW64 共用）。 */
     public static final String CPU_PERF_LIST = "cpu.perfList";
     public static final String CPU_MAX_MHZ = "cpu.maxMhz";
+    /** 1 = 纯小核 / <=2 核，已下发低性能 WARN。 */
+    public static final String CPU_LOW_PERF = "cpu.lowPerf";
     public static final String RAM_MB = "ram.mb";
     public static final String ADRENO_MODEL = "gpu.adrenoModel";
     public static final String GL_RENDERER = "gl.renderer";

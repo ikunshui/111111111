@@ -83,12 +83,11 @@ public class ContainerQuickSetupFragment extends Fragment {
     private boolean blacklistBypass;
     private OptimizationPlan plan;
     private boolean adaptExpanded;
-    /** 拓扑算出来的大核列表（例如 "6,7"）；空表示这台机器分不出大小核。 */
-    private String bigCoreList = "";
+    /** 新 4 核亲和性算法的结果；空表示检测失败，保持全部核心。 */
+    private String affinityCoreList = "";
     /** 年代预设下拉框的值；与 Spinner 的 entries 顺序一一对应。 */
-    private static final String[] ERA_VALUES = {GameEraPreset.CLASSIC, GameEraPreset.RETRO,
-        GameEraPreset.TWO_D, GameEraPreset.TWO_D_MODERN, GameEraPreset.TENS, GameEraPreset.MODERN,
-        GameEraPreset.CUSTOM};
+    private static final String[] ERA_VALUES = {GameEraPreset.OLD_3D, GameEraPreset.ANY_2D,
+        GameEraPreset.NEW_3D, GameEraPreset.CUSTOM};
     private static final int ERA_CUSTOM_INDEX = ERA_VALUES.length - 1;
     /** 打开页面时的驱动选择；用户自己改过就说明手动接管了，预设要退回自定义。 */
     private String initialGraphicsDriver = "";
@@ -120,6 +119,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         initialGraphicsDriver = driverPicker.getGraphicsDriver();
         setupAdaptCard(context);
         setupEraCard();
+        setupD8VKToggle();
         setupBigCoreCard();
         setupDrives(view);
         setupEraTip();
@@ -161,7 +161,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         EXECUTOR.execute(() -> {
             final DeviceFingerprint fingerprintSnapshot = DeviceProfileService.getFingerprint(appContext);
             final OptimizationPlan resolved = ContainerProfileHelper.planFor(appContext, buildData("", false));
-            final String cores = DeviceProfileService.buildBigCoreCsv(fingerprintSnapshot);
+            final String cores = DeviceProfileService.buildAffinityCsv(fingerprintSnapshot);
 
             if (!isAdded()) return;
             final android.app.Activity activity = getActivity();
@@ -170,7 +170,7 @@ public class ContainerQuickSetupFragment extends Fragment {
                 if (!isAdded() || view == null) return;
                 plan = resolved;
                 fingerprint = fingerprintSnapshot;
-                bigCoreList = cores;
+                affinityCoreList = cores;
                 // 指纹是异步来的：刚进页面那次同步可能按"未知 SoC"走成了 Adreno 分支，
                 // 拿到真实 GPU 后要按 Mali/Adreno 重新拨一次驱动（用户没手改过才会动）。
                 Spinner eraSpinner = view.findViewById(R.id.SGameEra);
@@ -207,10 +207,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         sb.append("ABI: ").append(fingerprint.get(DeviceFingerprint.ABI)).append('\n');
         sb.append("Android API: ").append(fingerprint.get(DeviceFingerprint.ANDROID_API)).append('\n');
         sb.append("CPU: ").append(fingerprint.get(DeviceFingerprint.CPU_CORES)).append(" 核");
-        String big = fingerprint.get(DeviceFingerprint.CPU_BIG_CORES);
-        if (!big.isEmpty()) sb.append("（大核 ").append(big).append(" 个");
-        if (!bigCoreList.isEmpty()) sb.append("：").append(bigCoreList);
-        if (!big.isEmpty()) sb.append("）");
+        if (!affinityCoreList.isEmpty()) sb.append("（亲和性：").append(affinityCoreList).append("）");
         sb.append('\n');
         sb.append("RAM: ").append(fingerprint.get(DeviceFingerprint.RAM_MB)).append(" MB\n");
         sb.append("驱动: ").append(DeviceProfileService.launchFacts().get(DeviceFingerprint.PRIMARY_DRIVER)).append('\n');
@@ -286,23 +283,14 @@ public class ContainerQuickSetupFragment extends Fragment {
         String normalized = GameEraPreset.normalize(era);
         int noteRes;
         switch (normalized) {
-            case GameEraPreset.CLASSIC:
-                noteRes = R.string.game_era_note_classic;
+            case GameEraPreset.OLD_3D:
+                noteRes = R.string.game_era_note_old3d;
                 break;
-            case GameEraPreset.RETRO:
-                noteRes = R.string.game_era_note_retro;
+            case GameEraPreset.ANY_2D:
+                noteRes = R.string.game_era_note_any2d;
                 break;
-            case GameEraPreset.TWO_D:
-                noteRes = R.string.game_era_note_2d;
-                break;
-            case GameEraPreset.TWO_D_MODERN:
-                noteRes = R.string.game_era_note_2d_modern;
-                break;
-            case GameEraPreset.TENS:
-                noteRes = R.string.game_era_note_tens;
-                break;
-            case GameEraPreset.MODERN:
-                noteRes = R.string.game_era_note_modern;
+            case GameEraPreset.NEW_3D:
+                noteRes = R.string.game_era_note_new3d;
                 break;
             default:
                 noteRes = R.string.game_era_note_custom;
@@ -414,9 +402,9 @@ public class ContainerQuickSetupFragment extends Fragment {
         if (view == null) return;
         CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
         if (checkBox == null) return;
-        boolean classic = GameEraPreset.CLASSIC.equals(GameEraPreset.normalize(era));
-        checkBox.setVisibility(classic ? View.VISIBLE : View.GONE);
-        if (classic) checkBox.setChecked(checked);
+        boolean old3d = GameEraPreset.OLD_3D.equals(GameEraPreset.normalize(era));
+        checkBox.setVisibility(old3d ? View.VISIBLE : View.GONE);
+        if (old3d) checkBox.setChecked(checked);
     }
 
     private boolean isLockFpsChecked() {
@@ -585,12 +573,32 @@ public class ContainerQuickSetupFragment extends Fragment {
         return drives.toString();
     }
 
-    // ---- 大核开关 ----
+    // ---- CPU 4 核亲和性开关 ----
+
+    private void setupD8VKToggle() {
+        final CheckBox checkBox = view.findViewById(R.id.CBD8VK);
+        if (checkBox == null) return;
+        checkBox.setChecked(GameEraPreset.DEFAULT_D8VK_ENABLED);
+        checkBox.setOnCheckedChangeListener((buttonView, checked) ->
+            updateD8VKWarning(checked));
+        updateD8VKWarning(false);
+    }
+
+    private void updateD8VKWarning(boolean on) {
+        if (view == null) return;
+        TextView warning = view.findViewById(R.id.TVD8VKWarning);
+        if (warning != null) warning.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean isD8VKChecked() {
+        if (view == null) return false;
+        CheckBox checkBox = view.findViewById(R.id.CBD8VK);
+        return checkBox != null && checkBox.isChecked();
+    }
 
     private void setupBigCoreCard() {
         final CheckBox checkBox = view.findViewById(R.id.CBBigCore);
-        // 只用大核是本软件的重点，默认就勾上；读不到拓扑时 updateBigCoreHint 会禁用但不改勾选值。
-        checkBox.setChecked(preferences.getBoolean(DeviceProfileService.PREF_BIG_CORE_ONLY, true));
+        checkBox.setChecked(preferences.getBoolean(DeviceProfileService.PREF_CPU_AFFINITY, true));
         checkBox.setOnCheckedChangeListener((buttonView, checked) -> updateBigCoreHint());
         updateBigCoreHint();
     }
@@ -599,7 +607,7 @@ public class ContainerQuickSetupFragment extends Fragment {
         if (view == null) return;
         final CheckBox checkBox = view.findViewById(R.id.CBBigCore);
         TextView hint = view.findViewById(R.id.TVBigCoreHint);
-        if (bigCoreList.isEmpty()) {
+        if (affinityCoreList.isEmpty()) {
             // 读不到拓扑就禁用，但不改勾选状态：勾选值本身来自全局设置，
             // 一旦之后读到（缓存/权限恢复）就能直接沿用，不用用户再点一次。
             checkBox.setEnabled(false);
@@ -607,21 +615,21 @@ public class ContainerQuickSetupFragment extends Fragment {
             return;
         }
         checkBox.setEnabled(true);
-        String shownList = bigCoreList;
-        String currentEra = selectedEra();
-        if (GameEraPreset.isOldGameEra(currentEra) && fingerprint != null) {
-            String perf = DeviceProfileService.buildPerformanceCoreCsv(fingerprint);
-            if (!perf.isEmpty()) shownList = perf;
-        }
+        String shownList = affinityCoreList;
         // 只有在用户真的勾上时才提示"只用哪几个核"，否则保持原文案即可。
-        hint.setText(checkBox.isChecked()
+        String text = checkBox.isChecked()
             ? getString(R.string.quick_setup_big_core_on, shownList)
-            : getString(R.string.quick_setup_big_core_hint));
+            : getString(R.string.quick_setup_big_core_hint);
+        if (fingerprint != null
+            && "1".equals(fingerprint.get(DeviceFingerprint.CPU_LOW_PERF))) {
+            text += "\n" + com.winlator.deviceprofile.CpuTopology.LOW_PERF_WARNING;
+        }
+        hint.setText(text);
     }
 
     // ---- 创建 / 高级设置 ----
 
-    private JSONObject buildData(String name, boolean applyBigCore) {
+    private JSONObject buildData(String name, boolean applyAffinity) {
         JSONObject data = new JSONObject();
         try {
             data.put("name", name);
@@ -629,10 +637,10 @@ public class ContainerQuickSetupFragment extends Fragment {
         catch (Exception e) {
             Log.w(TAG, "cannot build container data", e);
         }
-        if (applyBigCore && !bigCoreList.isEmpty()) {
+        if (applyAffinity && !affinityCoreList.isEmpty()) {
             try {
-                data.put("cpuList", bigCoreList);
-                data.put("cpuListWoW64", bigCoreList);
+                data.put("cpuList", affinityCoreList);
+                data.put("cpuListWoW64", affinityCoreList);
             }
             catch (Exception e) {
                 Log.w(TAG, "cannot set cpu list", e);
@@ -651,21 +659,23 @@ public class ContainerQuickSetupFragment extends Fragment {
             return;
         }
 
-        final boolean bigCore = ((CheckBox)view.findViewById(R.id.CBBigCore)).isChecked();
+        final boolean applyAffinity = ((CheckBox)view.findViewById(R.id.CBBigCore)).isChecked();
         final Spinner sWinVersion = view.findViewById(R.id.SWinVersion);
         final int winVersionIndex = sWinVersion.getSelectedItemPosition();
 
         try {
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: begin name=" + name);
             // 设备黑名单：这台机器上"一开就崩"的驱动/选项，先在创建前拦住。
-            // 新建页没有 D8VK 开关（由年代预设决定），所以这里只校验驱动；D8VK 由启动侧
-            // isD8VKEnabled() 对 Mali 强制关闭兜底。
+            // D8VK 现在是用户可选的实验开关，必须按控件的真实值参与黑名单判断。
             if (!blacklistBypass) {
                 final String currentDriver = driverPicker.getGraphicsDriver();
+                final String currentD8vk = isD8VKChecked() ? "1" : "0";
                 final java.util.List<DeviceBlacklist.Issue> issues =
-                    DeviceBlacklist.check(context, currentDriver, "0");
+                    DeviceBlacklist.check(context, currentDriver, currentD8vk);
                 if (!issues.isEmpty()) {
                     final String fixedDriver = DeviceBlacklist.applySuggestions(issues, currentDriver);
+                    final String fixedD8vk = DeviceBlacklist.applyD8VK(issues, currentD8vk);
+                    final boolean hasD8vkIssue = DeviceBlacklist.hasD8VKIssue(issues);
                     DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
                         "blacklist hit on create: driver=" + currentDriver + " issues=" + issues.size());
                     IncompatibilityDialog.show(
@@ -673,15 +683,21 @@ public class ContainerQuickSetupFragment extends Fragment {
                         issues,
                         () -> {
                             driverPicker.setGraphicsDriver(fixedDriver);
+                            if (hasD8vkIssue) {
+                                CheckBox cb = view.findViewById(R.id.CBD8VK);
+                                if (cb != null) cb.setChecked("1".equals(fixedD8vk));
+                            }
                             DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
                                 "blacklist autofix on create: driver " + currentDriver + " -> " + fixedDriver);
-                            if (fixedDriver.equals(currentDriver)) {
+                            boolean changed = !fixedDriver.equals(currentDriver)
+                                || (hasD8vkIssue && !fixedD8vk.equals(currentD8vk));
+                            if (!changed) {
                                 Toast.makeText(context, "这条没有可自动修改的项，请手动调整后创建",
                                     Toast.LENGTH_LONG).show();
                                 return;
                             }
                             Toast.makeText(context,
-                                "已自动改成 " + fixedDriver + "，正在创建…", Toast.LENGTH_LONG).show();
+                                "已自动调整，正在创建…", Toast.LENGTH_LONG).show();
                             // 控件已改好，立刻重走创建流程，不让用户猜"到底改没改"。
                             view.postDelayed(() -> createContainer(), 250);
                         },
@@ -693,20 +709,11 @@ public class ContainerQuickSetupFragment extends Fragment {
                 }
             }
             String era = selectedEra();
-            JSONObject data = buildData(name, bigCore);
-            if (!bigCore) {
-                // 用户取消勾选时显式写空，防止随后的设备规则又把它补成“只用大核”。
+            JSONObject data = buildData(name, applyAffinity);
+            if (!applyAffinity) {
+                // 用户取消勾选时显式写空，防止随后的设备规则又把它补成 4 核。
                 data.put("cpuList", "");
                 data.put("cpuListWoW64", "");
-            }
-            else if (GameEraPreset.isOldGameEra(era)) {
-                // 老游戏默认至少 4 个高性能核；写进容器本身，不只靠启动时兜底。
-                String perf = fingerprint != null
-                    ? DeviceProfileService.buildPerformanceCoreCsv(fingerprint) : "";
-                if (!perf.isEmpty()) {
-                    data.put("cpuList", perf);
-                    data.put("cpuListWoW64", perf);
-                }
             }
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
@@ -714,6 +721,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             data.put("drives", getDrives(view));
             // 页面上能看到的 Windows 版本：预设会覆盖它（预设为主），但自定义档沿用用户选择。
             data.put("winVersion", selectedWinVersion());
+            data.put("d8vk", isD8VKChecked() ? "1" : "0");
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                 "create: data built driver=" + data.optString("graphicsDriver"));
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
@@ -725,7 +733,11 @@ public class ContainerQuickSetupFragment extends Fragment {
             String[] safe = ContainerProfileHelper.enforceBlacklist(context,
                 data.optString("graphicsDriver", ""), data.optString("d8vk", "0"));
             data.put("graphicsDriver", safe[0]);
-            if (data.has("d8vk")) data.put("d8vk", safe[1]);
+            data.put("d8vk", safe[1]);
+            if (!safe[1].equals(isD8VKChecked() ? "1" : "0")) {
+                CheckBox cb = view.findViewById(R.id.CBD8VK);
+                if (cb != null) cb.setChecked("1".equals(safe[1]));
+            }
             // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
             driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));
             // 年代预设可能换 OpenGL 驱动（怀旧→VirGL），下拉框也得跟着变，界面和落盘才一致。
@@ -745,8 +757,8 @@ public class ContainerQuickSetupFragment extends Fragment {
                 DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                     "create: manager callback container=" + (container != null));
                 if (container != null) {
-                    // 年代预设关掉的 D8VK 开关存到容器 extra（容器 JSON 不认这个键）。
-                    if (data.has("d8vk")) container.putExtra("d8vk", data.optString("d8vk"));
+                    // D8VK 是实验开关，存在容器 extra（容器 JSON 不认这个键）。
+                    container.putExtra("d8vk", data.optString("d8vk", "0"));
                     // 鼠标始终在最上层：默认关，用户勾了才写 1。
                     container.putExtra("alwaysShowCursor",
                         isAlwaysShowCursorChecked() ? "1" : "0");

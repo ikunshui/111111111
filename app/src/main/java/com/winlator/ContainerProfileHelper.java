@@ -100,7 +100,7 @@ public final class ContainerProfileHelper {
      * **预设为主**：用户选了年代就以预设值覆盖容器里的旧值，不再"只填空缺"。
      * DXVK 版本一律不写：2.4.1 兼容性最好，降级 2.3.1 会让别的游戏花屏/闪退。
      *
-     * @param lockFrameRate 用户是否勾了"锁 30 帧"（只有古董档有这个开关）
+     * @param lockFrameRate 用户是否勾了"锁 30 帧"（只有老 3D 有；只走 DXVK maxFrameRate）
      */
     public static void applyEra(JSONObject data, String era, boolean lockFrameRate) {
         applyEra(data, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN);
@@ -174,11 +174,9 @@ public final class ContainerProfileHelper {
             applyVulkanMemoryConfig(data, normalized, soc, physicalRamMb);
 
             // 环境变量：关掉 mesa_glthread、删掉 ZINK_* 这类现代变量，
-            // 并写入 Vulkan 侧显存池（Adreno 走 TU_OVERRIDE_HEAP_SIZE，Mali 跳过）；D8VK 开关也按预设落。
+            // 并写入 Vulkan 侧显存池（Adreno 走 TU_OVERRIDE_HEAP_SIZE，Mali 跳过）。
             data.put("envVars", EraConfigText.applyEnv(
                 data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized, soc, physicalRamMb));
-            Boolean d8vk = GameEraPreset.d8vk(normalized, soc);
-            if (d8vk != null) data.put("d8vk", d8vk ? "1" : "0");
 
             // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
             // 只影响日志，不影响渲染；容器自己设过就不动。
@@ -195,7 +193,7 @@ public final class ContainerProfileHelper {
                 + " dxwrapper=" + data.optString("dxwrapper", "")
                 + " vramMb=" + GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb)
                 + " ramMb=" + physicalRamMb
-                + " lockFps=" + (lockFrameRate ? GameEraPreset.CLASSIC_FRAME_RATE : "off")
+                + " lockFps=" + (lockFrameRate ? GameEraPreset.OLD_3D_FRAME_RATE : "off")
                 + " dxwrapperConfig=" + data.optString("dxwrapperConfig", "")
                 + " graphicsDriverConfig=" + data.optString("graphicsDriverConfig", ""));
         }
@@ -264,9 +262,6 @@ public final class ContainerProfileHelper {
 
             data.put("envVars", EraConfigText.resetEnv(
                 data.optString("envVars", Container.DEFAULT_ENV_VARS), previous));
-            // 预设关掉的 D8VK 开关恢复成默认（开）。
-            if (GameEraPreset.d8vk(previous) != null) data.remove("d8vk");
-
             data.put("dxwrapperConfig",
                 EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));
 
