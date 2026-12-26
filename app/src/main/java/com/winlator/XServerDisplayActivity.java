@@ -686,7 +686,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             envVars.putAll(container.getEnvVars());
             if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));
-            // 旧版本升级上来的容器可能残留 ZINK_*：这几档（古董 / 2D）已经完全不碰 Zink，
+            // 旧版本升级上来的容器可能残留 ZINK_*：这几档（古董 / 怀旧 / 2D）已经完全不碰 Zink，
             // 保存路径会删，但"只启动不保存"的老容器只有这里能兜住 —— 否则 ZINK_DEBUG
             // 会被 Zink 之外的驱动当成噪声带进环境。只删不写，不动用户自己设的其他变量。
             for (String legacyKey : GameEraPreset.envVarsToRemove(container.getGameEra())) {
@@ -695,6 +695,18 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                         "legacy env dropped: " + legacyKey + " (era=" + container.getGameEra() + ")");
                 }
+            }
+            if (GameEraPreset.isOldGameEra(container.getGameEra())) {
+                // 稳定/流畅模式都强制关闭 Mesa glthread。Gladio 不保证支持 Mesa 的
+                // glthread 线程模型；即使变量被忽略，也按"关闭"处理并留下原因，避免
+                // 老游戏把渲染/音频线程再拆成更多 GL worker。
+                boolean changed = !"false".equals(envVars.get("mesa_glthread"));
+                envVars.put("mesa_glthread", "false");
+                envVars.put("MESA_GLTHREAD", "false");
+                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                    "era env forced: mesa_glthread=false (era=" + container.getGameEra()
+                        + ", Gladio old-game policy, no Mesa glthread guarantee"
+                        + (changed ? ", changed" : "") + ")");
             }
             if (!envVars.has("WINEESYNC")) envVars.put("WINEESYNC", "1");
 
@@ -1066,6 +1078,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     runtimeFacts.put(DeviceFingerprint.DXVK_VERSION, dxvkVersion);
                 }
             }
+            if (container != null && GameEraPreset.isPreset(container.getGameEra())) {
+                runtimeFacts.put(DeviceFingerprint.GAME_ERA, container.getGameEra());
+            }
 
             // 登记会话事实：box64 rc 注入与设备适配页都没有 Container，靠这里补齐驱动，
             // 否则它们会少命中一批 turnip 规则（页面显示与启动生效不一致）。
@@ -1086,6 +1101,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
 
             OptimizationPlan plan = DeviceProfileService.resolve(this, runtimeFacts, "launch:"+stage);
+            applyOldGameAffinityOverride(plan);
 
             for (Action action : plan.actions()) {
                 Log.i("DeviceProfile", "["+stage+"] dry-run would apply: "+action);
@@ -1113,6 +1129,55 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         catch (Exception e) {
             Log.w("DeviceProfile", "["+stage+"] dry-run gate failed, continuing original flow", e);
         }
+    }
+
+    /**
+     * launch 阶段的 plan 原本只做 dry-run。老游戏默认绑 2 个大核的旧容器如果已经在用
+     * 6,7，启动时把它放宽到 plan 算出的 4 个高性能核；只改本次运行的任务亲和性，
+     * 不改容器文件，也不覆盖用户手动设置过的其它 CPU 列表。
+     */
+    private void applyOldGameAffinityOverride(OptimizationPlan plan) {
+        if (win32AppWorkarounds == null || container == null || plan == null) return;
+        if (!GameEraPreset.isOldGameEra(container.getGameEra())) return;
+        if (!getSharedPreferences("device_profile", MODE_PRIVATE).getBoolean("auto_adapt", true)) {
+            // 用户关闭了自动适配：launch 阶段只应做日志，不应绕过去改运行时亲和性。
+            return;
+        }
+        DeviceFingerprint fp = DeviceProfileService.getFingerprint(this);
+        String bigList = DeviceProfileService.buildBigCoreCsv(fp);
+        String perfList = DeviceProfileService.buildPerformanceCoreCsv(fp);
+        if (bigList.isEmpty()) return;
+        String cpuList = container.getCPUList(true);
+        String cpuListWoW64 = container.getCPUListWoW64(true);
+        // 只认"容器里还是预设自动写入的列表"（旧版 2 核，或新版 4 个高性能核）；
+        // 手动改成别的组合时不碰。这样用户手动关闭开关也能把 4 核自动值释放掉。
+        boolean autoBig = bigList.equals(cpuList) && bigList.equals(cpuListWoW64);
+        boolean autoPerf = !perfList.isEmpty()
+            && perfList.equals(cpuList) && perfList.equals(cpuListWoW64);
+        if (!autoBig && !autoPerf) return;
+
+        Action cpuAction = null;
+        for (Action action : plan.actions()) {
+            if (action.kind() == Action.Kind.CPU_LIST) {
+                cpuAction = action;
+                break;
+            }
+        }
+        String target;
+        if (cpuAction != null) {
+            target = cpuAction.value();
+        }
+        else if (!DeviceProfileService.bigCoreOnly(this)) {
+            // 手动关闭“只用高性能核”时，旧容器里遗留的 2 核列表也应在这次启动被解除。
+            target = Container.getFallbackCPUList();
+        }
+        else {
+            return;
+        }
+        if (target.isEmpty()) return;
+        win32AppWorkarounds.setTaskAffinityCsv(target, target);
+        DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+            "old-game launch affinity override: " + cpuList + " -> " + target);
     }
 
     /** 闪退检测作用域：容器 + 启动的 exe。拿不到 exe 时退化为容器级。 */

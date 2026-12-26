@@ -7,15 +7,39 @@ import android.media.AudioTrack;
 
 import com.winlator.contentdialog.AudioDriverConfigDialog;
 import com.winlator.core.KeyValueSet;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.math.Mathf;
 import com.winlator.sysvshm.SysVSharedMemory;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class ALSAClient {
     public static final boolean USE_SHARED_MEMORY = true;
     public static final byte BUFFER_OFFSET = 4;
+    /**
+     * AudioTrack 构建会跨 JNI 进入 AudioFlinger。某些机型在音频服务卡住时 build() 不返回；
+     * 这里用固定大小的后台线程 + Future 超时，失败/超时一律退化为“静音但指针继续走”的 null sink，
+     * 让游戏的 ALSA WRITE/POINTER 协议继续推进，而不是把客户端线程永远挂住。
+     */
+    private static final long AUDIO_TRACK_CREATE_TIMEOUT_MS = 1500;
+    /** 写 AudioTrack 也不能无限阻塞：AudioFlinger 卡住时，最多等 500ms 就降级成 null sink。 */
+    private static final long AUDIO_WRITE_TIMEOUT_MS = 500;
+    /**
+     * 连续 2 次创建失败/超时后暂停尝试 15 秒。否则 AudioFlinger 卡死时，
+     * 每个新客户端都再挂一个等待线程，风暴只会越滚越大。
+     */
+    private static final int AUDIO_TRACK_CREATE_COOLDOWN_SECONDS = 15;
+    private static final AtomicInteger AUDIO_TRACK_CREATE_FAILURES = new AtomicInteger();
+    private static final AtomicLong AUDIO_TRACK_CREATE_COOLDOWN_UNTIL_NANOS = new AtomicLong();
+
     public enum DataType {
         U8(1), S16LE(2), S16BE(2), FLOATLE(4), FLOATBE(4);
         public final byte byteCount;
@@ -36,6 +60,10 @@ public class ALSAClient {
     private ByteBuffer sharedBuffer;
     private ByteBuffer auxBuffer;
     protected final Options options;
+    private final boolean slotAcquired;
+    private boolean slotReleased;
+    /** false = 可以写 AudioTrack；true = 已降级成 null sink。 */
+    private volatile boolean degraded = true;
     private static short framesPerBuffer = 256;
 
     public static class Options {
@@ -65,7 +93,25 @@ public class ALSAClient {
     }
 
     public ALSAClient(Options options) {
+        this(options, true);
+    }
+
+    public ALSAClient(Options options, boolean slotAcquired) {
         this.options = options;
+        this.slotAcquired = slotAcquired;
+    }
+
+    public boolean hasSlot() {
+        return slotAcquired;
+    }
+
+    /**
+     * 连接关闭时只归还一次并发名额。即使原生层/请求层重复调用 release，也只会扣一次。
+     */
+    public synchronized boolean takeSlot() {
+        if (!slotAcquired || slotReleased) return false;
+        slotReleased = true;
+        return true;
     }
 
     public void release() {
@@ -74,12 +120,51 @@ public class ALSAClient {
             sharedBuffer = null;
         }
 
-        if (audioTrack != null) {
-            audioTrack.pause();
-            audioTrack.flush();
-            audioTrack.release();
-            audioTrack = null;
+        releaseAudioTrack();
+    }
+
+    private void releaseAudioTrack() {
+        AudioTrack track = audioTrack;
+        audioTrack = null;
+        degraded = true;
+        if (track != null) {
+            try {
+                Thread releaseThread = new Thread(
+                    () -> releaseTrackQuietly(track), "alsa-audio-release");
+                releaseThread.setDaemon(true);
+                releaseThread.start();
+            }
+            catch (Throwable ignored) {
+                releaseTrackQuietly(track);
+            }
         }
+    }
+
+    private static void releaseTrackQuietly(AudioTrack track) {
+        if (track == null) return;
+        try {
+            track.pause();
+        }
+        catch (Throwable ignored) {
+        }
+        try {
+            track.flush();
+        }
+        catch (Throwable ignored) {
+        }
+        try {
+            track.release();
+        }
+        catch (Throwable ignored) {
+        }
+    }
+
+    private void degrade(String reason) {
+        if (!degraded) {
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa audio degraded: " + reason);
+        }
+        releaseAudioTrack();
     }
 
     public static int getPCMEncoding(DataType dataType) {
@@ -115,19 +200,105 @@ public class ALSAClient {
             .setChannelMask(getChannelConfig(channels))
             .build();
 
-        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa prepare: rate=" + sampleRate
+        DeviceProfileFileLogger.step("alsa prepare: rate=" + sampleRate
             + " ch=" + channels + " perf=" + options.performanceMode
             + " bufBytes=" + getBufferSizeInBytes());
-        audioTrack = new AudioTrack.Builder()
-            .setPerformanceMode(options.performanceMode)
-            .setAudioFormat(format)
-            .setBufferSizeInBytes(getBufferSizeInBytes())
-            .build();
-        com.winlator.deviceprofile.DeviceProfileFileLogger.step("alsa AudioTrack created");
+        AudioTrack track = createAudioTrack(format);
+        if (track == null) return;
 
-        bufferCapacity = audioTrack.getBufferCapacityInFrames();
-        if (options.volume != 1.0f) audioTrack.setVolume(options.volume);
-        audioTrack.play();
+        audioTrack = track;
+        degraded = false;
+        try {
+            bufferCapacity = track.getBufferCapacityInFrames();
+            if (options.volume != 1.0f) track.setVolume(options.volume);
+            track.play();
+            DeviceProfileFileLogger.step("alsa AudioTrack created");
+        }
+        catch (Throwable e) {
+            degrade("AudioTrack post-create failed: " + e);
+        }
+    }
+
+    private AudioTrack createAudioTrack(final AudioFormat format) {
+        long nowNanos = System.nanoTime();
+        if (nowNanos < AUDIO_TRACK_CREATE_COOLDOWN_UNTIL_NANOS.get()) {
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa AudioTrack create suspended by cooldown; degraded to null sink");
+            return null;
+        }
+
+        final int bufferBytes = getBufferSizeInBytes();
+        final AtomicBoolean abandoned = new AtomicBoolean(false);
+        FutureTask<AudioTrack> task = new FutureTask<>(() -> {
+            AudioTrack track = new AudioTrack.Builder()
+                .setPerformanceMode(options.performanceMode)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferBytes)
+                .build();
+            if (abandoned.get()) {
+                releaseTrackQuietly(track);
+                return null;
+            }
+            return track;
+        });
+        Thread worker = new Thread(task, "alsa-audio-track");
+        worker.setDaemon(true);
+        try {
+            worker.start();
+            AudioTrack track = task.get(AUDIO_TRACK_CREATE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            if (track == null) {
+                noteTrackCreateFailure();
+                DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                    "alsa AudioTrack unavailable; degraded to null sink");
+            }
+            else {
+                AUDIO_TRACK_CREATE_FAILURES.set(0);
+                AUDIO_TRACK_CREATE_COOLDOWN_UNTIL_NANOS.set(0);
+            }
+            return track;
+        }
+        catch (TimeoutException e) {
+            abandoned.set(true);
+            task.cancel(true);
+            noteTrackCreateFailure();
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa AudioTrack create timeout=" + AUDIO_TRACK_CREATE_TIMEOUT_MS
+                    + "ms; degraded to null sink");
+            return null;
+        }
+        catch (InterruptedException e) {
+            abandoned.set(true);
+            task.cancel(true);
+            noteTrackCreateFailure();
+            Thread.currentThread().interrupt();
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa AudioTrack create interrupted; degraded to null sink");
+            return null;
+        }
+        catch (ExecutionException e) {
+            abandoned.set(true);
+            task.cancel(true);
+            noteTrackCreateFailure();
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa AudioTrack build failed: " + e.getCause() + "; degraded to null sink");
+            return null;
+        }
+        catch (Throwable e) {
+            abandoned.set(true);
+            task.cancel(true);
+            noteTrackCreateFailure();
+            DeviceProfileFileLogger.warn(DeviceProfileFileLogger.SESSION,
+                "alsa AudioTrack create failed: " + e + "; degraded to null sink");
+            return null;
+        }
+    }
+
+    private static void noteTrackCreateFailure() {
+        if (AUDIO_TRACK_CREATE_FAILURES.incrementAndGet() >= 2) {
+            AUDIO_TRACK_CREATE_COOLDOWN_UNTIL_NANOS.set(System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(AUDIO_TRACK_CREATE_COOLDOWN_SECONDS));
+            AUDIO_TRACK_CREATE_FAILURES.set(0);
+        }
     }
 
     public void start() {
@@ -159,25 +330,52 @@ public class ALSAClient {
             data.order(ByteOrder.BIG_ENDIAN);
         }
 
-        if (audioTrack != null) {
-            int bytesWritten;
-            data.position(0);
+        data.position(0);
+        if (audioTrack == null || degraded) {
+            // 关键降级：没有 AudioTrack 也当作“已经播完”，否则 ALSA 的 pointer 停在原地，
+            // 游戏线程会一直等音频环形缓冲区，表面现象就是整个游戏卡死。
+            position += data.remaining();
+            data.rewind();
+            return;
+        }
 
-            do {
-                try {
-                    bytesWritten = audioTrack.write(data, data.remaining(), AudioTrack.WRITE_BLOCKING);
-                    if (bytesWritten < 0) break;
-                    increaseBufferSizeIfUnderrunOccurs();
-                }
-                catch (Exception e) {
+        try {
+            long deadlineNanos = System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(AUDIO_WRITE_TIMEOUT_MS);
+            while (data.hasRemaining()) {
+                int bytesWritten = audioTrack.write(data, data.remaining(), AudioTrack.WRITE_NON_BLOCKING);
+                if (bytesWritten < 0) {
+                    degrade("AudioTrack.write returned " + bytesWritten);
+                    data.position(data.limit());
                     break;
                 }
+                if (bytesWritten == 0) {
+                    if (System.nanoTime() >= deadlineNanos) {
+                        degrade("AudioTrack.write timeout=" + AUDIO_WRITE_TIMEOUT_MS + "ms");
+                        data.position(data.limit());
+                        break;
+                    }
+                    try {
+                        Thread.sleep(1);
+                    }
+                    catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        degrade("AudioTrack.write interrupted");
+                        data.position(data.limit());
+                        break;
+                    }
+                    continue;
+                }
+                increaseBufferSizeIfUnderrunOccurs();
             }
-            while (data.position() != data.limit());
-
-            position += data.position();
-            data.rewind();
         }
+        catch (Throwable e) {
+            degrade("AudioTrack.write failed: " + e);
+            data.position(data.limit());
+        }
+
+        position += data.position();
+        data.rewind();
     }
 
     private void increaseBufferSizeIfUnderrunOccurs() {
@@ -190,7 +388,9 @@ public class ALSAClient {
     }
 
     public int pointer() {
-        return audioTrack != null ? position / frameBytes : 0;
+        // 降级成 null sink 后 AudioTrack 为空，但 pointer 仍必须按已消费字节推进；
+        // 返回 0 会让 guest 永远等音频环形缓冲区，等于把游戏卡死。
+        return frameBytes > 0 ? position / frameBytes : 0;
     }
 
     public void setDataType(DataType dataType) {
@@ -261,7 +461,7 @@ public class ALSAClient {
     }
 
     private boolean isValidBufferSize() {
-        return ((bufferSize % frameBytes) == 0) && bufferSize > 0;
+        return frameBytes > 0 && ((bufferSize % frameBytes) == 0) && bufferSize > 0;
     }
 
     public static void assignFramesPerBuffer(Context context) {

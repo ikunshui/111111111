@@ -13,6 +13,7 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.GeneralComponents;
 import com.winlator.core.KeyValueSet;
 import com.winlator.core.StringUtils;
+import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.widget.GPUCardAdapter;
 import com.winlator.xenvironment.RootFS;
 
@@ -80,50 +81,14 @@ public class DXVKConfigDialog extends ContentDialog {
         File dxvkConfigFile = new File(rootDir, RootFS.USER_CONFIG_PATH+"/dxvk.conf");
 
         FileUtils.delete(dxvkConfigFile);
-        String content = getDXVKConfigContent(config);
+        String content = DXVKConfigText.fromConfig(config);
         if (FileUtils.writeString(dxvkConfigFile, content)) {
             envVars.put("DXVK_CONFIG_FILE", RootFS.getDosUserConfigPath()+"\\dxvk.conf");
+            String framerate = config.get("framerate");
+            boolean capped = !framerate.isEmpty() && !framerate.equals("0");
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "dxvk.conf written: maxFrameRate=" + (capped ? framerate : "off")
+                    + (capped ? " (dxgi.maxFrameRate + d3d9.maxFrameRate)" : ""));
         }
-    }
-
-    private static String getDXVKConfigContent(KeyValueSet config) {
-        String content = "";
-
-        String maxDeviceMemory = config.get("maxDeviceMemory");
-        if (!maxDeviceMemory.isEmpty() && !maxDeviceMemory.equals("0")) {
-            // 显存上限必须四行齐下：D3D9/D3D11 申请资源走的是 d3d9/d3d11 的预算，
-            // 只写 dxgi 那两行的话，老游戏（罪恶都市 / 圣安地列斯）拿到的还是真实显存，
-            // 一申请就是越界崩溃或整片黑屏。四行同值，和 Vulkan 侧 TU_OVERRIDE_HEAP_SIZE 一致。
-            content += "dxgi.maxDeviceMemory = "+maxDeviceMemory+"\n";
-            content += "dxgi.maxSharedMemory = "+maxDeviceMemory+"\n";
-            content += "d3d9.maxDeviceMemory = "+maxDeviceMemory+"\n";
-            content += "d3d11.maxDeviceMemory = "+maxDeviceMemory+"\n";
-        }
-
-        String framerate = config.get("framerate");
-        if (!framerate.isEmpty() && !framerate.equals("0")) {
-            content += "dxgi.maxFrameRate = "+framerate+"\n";
-            content += "d3d9.maxFrameRate = "+framerate+"\n";
-        }
-
-        String customDevice = config.get("customDevice");
-        if (customDevice.contains(":")) {
-            String[] parts = customDevice.split(":");
-            content += "dxgi.customDeviceId = "+parts[0]+"\n";
-            content += "dxgi.customVendorId = "+parts[1]+"\n";
-
-            content += "d3d9.customDeviceId = "+parts[0]+"\n";
-            content += "d3d9.customVendorId = "+parts[1]+"\n";
-
-            content += "dxgi.customDeviceDesc = \""+parts[2]+"\"\n";
-            content += "d3d9.customDeviceDesc = \""+parts[2]+"\"\n";
-        }
-
-        content += "d3d11.constantBufferRangeCheck = \"True\"\n\n";
-
-        content += "[GTA5.exe]\n";
-        content += "dxgi.maxDeviceMemory = 512\n";
-        content += "dxgi.maxSharedMemory = 512\n";
-        return content;
     }
 }

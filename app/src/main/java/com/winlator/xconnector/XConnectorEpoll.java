@@ -14,6 +14,7 @@ public class XConnectorEpoll {
     private final ArrayList<ConnectedClient> connectedClients = new ArrayList<>();
     private boolean canReceiveAncillaryMessages = false;
     private boolean multithreadedClients = false;
+    private int maxConnections = 0;
     private int initialInputBufferCapacity = 64;
     private int initialOutputBufferCapacity = 64;
     private long nativePtr;
@@ -64,6 +65,18 @@ public class XConnectorEpoll {
                 connectedClients.remove(client);
             }
         }
+    }
+
+    /**
+     * native 的并发连接上限拒绝了一个新连接。此时还没有创建 Java 客户端对象，
+     * 这里只记一行，避免线程/fd 被无限创建。
+     */
+    @Keep
+    private void handleConnectionRejected(int fd, int active, int max) {
+        // 这里在 native epoll 线程上，不能做文件日志（open/write/fsync 会堵住 accept）。
+        // 常规的 64 并发限制由 Java 客户端线程记录；这里只留一条 logcat 兜底。
+        android.util.Log.w("Winlator",
+            "connection limit reached fd=" + fd + " active=" + active + "/" + max);
     }
 
     @Keep
@@ -151,7 +164,22 @@ public class XConnectorEpoll {
 
     @Keep
     private void killAllConnections() {
-        while (!connectedClients.isEmpty()) killConnection(connectedClients.remove(0));
+        // epoll 线程退出时可能在客户端 poll 线程的 handleConnectionShutdown 同时
+        // remove 同一个 client。必须先在同一把锁下快照并清空，再在锁外逐个发关闭信号，
+        // 否则可能 IndexOutOfBounds，漏掉的客户端会让 native destroy 永远等 activeConnections。
+        List<ConnectedClient> snapshot;
+        synchronized (connectedClients) {
+            snapshot = new ArrayList<>(connectedClients);
+            connectedClients.clear();
+        }
+        for (ConnectedClient client : snapshot) {
+            try {
+                killConnection(client);
+            }
+            catch (Throwable t) {
+                report("killAllConnections fd=" + client.fd, t);
+            }
+        }
     }
 
     public List<ConnectedClient> getClients() {
@@ -203,6 +231,15 @@ public class XConnectorEpoll {
         this.multithreadedClients = multithreadedClients;
     }
 
+    /**
+     * 多线程客户端模式下的并发硬上限（0 = 不限制）。必须在 start() 之前设置。
+     * 超过上限的连接在 native accept 之后直接关闭，不再创建 poll 线程。
+     */
+    public void setMaxConnections(int maxConnections) {
+        this.maxConnections = Math.max(0, maxConnections);
+        if (nativePtr != 0) nativeSetMaxConnections(nativePtr, this.maxConnections);
+    }
+
     public static native void closeFd(int fd);
 
     private native long nativeAllocate(String sockPath);
@@ -214,4 +251,6 @@ public class XConnectorEpoll {
     private static native void stopEpollThread(long nativePtr);
 
     private static native void killConnection(long connectorPtr, long clientPtr);
+
+    private static native void nativeSetMaxConnections(long nativePtr, int maxConnections);
 }

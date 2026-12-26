@@ -110,6 +110,34 @@ public final class CpuTopology {
         return sb.toString();
     }
 
+    /**
+     * 至少 {@code minCount} 个高性能核的编号（按主频取最高的几个，输出按核编号升序）。
+     *
+     * 768G 这种 6 小 + 2 大核：只给 6,7 会让 D8VK/音频线程在双核上打架；
+     * 这里放宽到 4,5,6,7（4 个最高频核）。分不出大小核时仍返回空串，避免在
+     * 全同频 / 单簇 SoC 上胡乱锁核。
+     */
+    public String performanceCoreCsv(int minCount) {
+        if (bigCores.size() < 2 || cores.isEmpty()) return "";
+        int wanted = Math.max(Math.max(1, minCount), bigCores.size());
+        if (wanted > cores.size()) wanted = cores.size();
+
+        List<Core> sorted = new ArrayList<>(cores);
+        Collections.sort(sorted, (a, b) -> {
+            int byFreq = Long.compare(b.maxFreqKhz, a.maxFreqKhz);
+            return byFreq != 0 ? byFreq : Integer.compare(b.index, a.index);
+        });
+        List<Core> selected = new ArrayList<>(sorted.subList(0, wanted));
+        Collections.sort(selected, (a, b) -> Integer.compare(a.index, b.index));
+
+        StringBuilder sb = new StringBuilder();
+        for (Core core : selected) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(core.index);
+        }
+        return sb.toString();
+    }
+
     /** 日志/UI 用的一行摘要。 */
     public String describe() {
         if (cores.isEmpty()) return "cpu topology: unavailable (sysfs not readable)";

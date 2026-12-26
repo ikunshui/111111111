@@ -17,6 +17,8 @@ public final class DeviceFingerprint {
     /** 大核数量与编号，由 CpuTopology 按实测主频算出（不是型号表）。 */
     public static final String CPU_BIG_CORES = "cpu.bigCores";
     public static final String CPU_BIG_LIST = "cpu.bigList";
+    /** 至少 4 个高性能核（按实测主频从高到低取），给 32 位老游戏放宽亲和性用。 */
+    public static final String CPU_PERF_LIST = "cpu.perfList";
     public static final String CPU_MAX_MHZ = "cpu.maxMhz";
     public static final String RAM_MB = "ram.mb";
     public static final String ADRENO_MODEL = "gpu.adrenoModel";

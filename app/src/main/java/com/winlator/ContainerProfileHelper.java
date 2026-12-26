@@ -195,6 +195,7 @@ public final class ContainerProfileHelper {
                 + " dxwrapper=" + data.optString("dxwrapper", "")
                 + " vramMb=" + GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb)
                 + " ramMb=" + physicalRamMb
+                + " lockFps=" + (lockFrameRate ? GameEraPreset.CLASSIC_FRAME_RATE : "off")
                 + " dxwrapperConfig=" + data.optString("dxwrapperConfig", "")
                 + " graphicsDriverConfig=" + data.optString("graphicsDriverConfig", ""));
         }

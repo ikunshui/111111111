@@ -3,6 +3,7 @@ package com.winlator.xenvironment.components;
 import com.winlator.alsaserver.ALSAClient;
 import com.winlator.alsaserver.ALSAClientConnectionHandler;
 import com.winlator.alsaserver.ALSARequestHandler;
+import com.winlator.alsaserver.ALSAConnectionLimiter;
 import com.winlator.xconnector.UnixSocketConfig;
 import com.winlator.xconnector.XConnectorEpoll;
 import com.winlator.xenvironment.EnvironmentComponent;
@@ -23,6 +24,8 @@ public class ALSAServerComponent extends EnvironmentComponent {
         ALSAClient.assignFramesPerBuffer(environment.getContext());
         connector = new XConnectorEpoll(socketConfig, new ALSAClientConnectionHandler(options), new ALSARequestHandler());
         connector.setMultithreadedClients(true);
+        // 每个 ALSA 客户端都有一个 native poll 线程；这里的硬上限保证线程/fd 不会无限增长。
+        connector.setMaxConnections(ALSAConnectionLimiter.NATIVE_HARD_CAP);
         connector.start();
     }
 

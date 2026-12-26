@@ -14,8 +14,8 @@ import java.io.File;
 import java.util.Locale;
 
 public class Win32AppWorkarounds implements OnPreExecListener {
-    private final short taskAffinityMask;
-    private final short taskAffinityMaskWoW64;
+    private volatile short taskAffinityMask;
+    private volatile short taskAffinityMaskWoW64;
     private final XServerDisplayActivity activity;
     /** 当前容器：老游戏 workaround 要改它的 extra（例如关掉 D8VK）。 */
     private final Container container;
@@ -66,6 +66,19 @@ public class Win32AppWorkarounds implements OnPreExecListener {
         taskAffinityMask = (short)ProcessHelper.getAffinityMask(container.getCPUList(true));
         taskAffinityMaskWoW64 = (short)ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
         activity.getWinHandler().setOnPreExecListener(this);
+    }
+
+    /**
+     * 启动时按年代策略放宽老游戏的 CPU 亲和性（不改容器文件里的值）。
+     * 必须在进程/窗口创建前调用。
+     */
+    public void setTaskAffinityCsv(String cpuList, String cpuListWoW64) {
+        if (cpuList != null && !cpuList.trim().isEmpty()) {
+            taskAffinityMask = (short)ProcessHelper.getAffinityMask(cpuList);
+        }
+        if (cpuListWoW64 != null && !cpuListWoW64.trim().isEmpty()) {
+            taskAffinityMaskWoW64 = (short)ProcessHelper.getAffinityMask(cpuListWoW64);
+        }
     }
 
     private void applyWorkaround(Workaround workaround) {
@@ -173,27 +186,16 @@ public class Win32AppWorkarounds implements OnPreExecListener {
                 return (WinComponentsWorkaround) (wincomponents) -> wincomponents.put("directshow", "1");
             case "discipl2.exe":
                 return (DXWrapperWorkaround) () -> DXWrappers.WINED3D;
-            // GTA 罪恶都市：D3D8 老游戏，套的转译层越少越稳。
-            // 1) 关掉 D8VK，D3D8 交给 Wine 自带的原生实现；
-            // 2) OpenGL 用 Zink，避免 Gladio 这条额外路径；
-            // 3) 关掉 mesa_glthread（老游戏多线程 GL 容易死锁），清掉 ZINK_* 现代变量；
-            // 4) 跳过开场 MPEG（很多驱动上只有声音没画面）。
+            // GTA 罪恶都市只保留“跳过开场 MPEG”这一个与渲染无关的兼容动作。
+            // D8VK / OpenGL / glthread 现在由用户选择的稳定/流畅模式统一决定，
+            // 这里不能再偷偷改，否则用户在稳定/流畅模式之间切换会被这个特例覆盖。
             case "gta-vc.exe":
             case "gta_vc.exe":
             case "gtavc.exe":
-                return new MultiWorkaround(
-                    (PreExecWorkaround) (path) -> {
-                        skipIntroMovies(getExecutableDir(path));
-                        return false;
-                    },
-                    (EnvVarsWorkaround) (envVars) -> {
-                        envVars.put("MESA_GLTHREAD", "false");
-                        envVars.remove("mesa_glthread");
-                        envVars.remove("ZINK_DESCRIPTORS");
-                        envVars.remove("ZINK_DEBUG");
-                        if (container != null) container.putExtra("d8vk", "0");
-                    },
-                    (OpenGLDriverWorkaround) () -> GraphicsDrivers.ZINK);
+                return (PreExecWorkaround) (path) -> {
+                    skipIntroMovies(getExecutableDir(path));
+                    return false;
+                };
             case "cnc3.exe":
                 return (PreExecWorkaround) (path) -> {
                     File executableDir = getExecutableDir(path);

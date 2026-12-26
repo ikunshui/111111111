@@ -10,11 +10,11 @@ on:
       tag:
         description: '要覆盖的 Release tag'
         required: true
-        default: 'v1.1-beta'
+        default: 'v1.2-beta'
       asset_name:
         description: 'Release 里要覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.1Beta.apk'
+        default: 'Winlatorikun1.2Beta.apk'
 
 permissions:
   actions: read

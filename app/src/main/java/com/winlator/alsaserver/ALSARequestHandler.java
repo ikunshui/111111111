@@ -17,6 +17,8 @@ public class ALSARequestHandler implements RequestHandler {
     @Override
     public boolean handleRequest(ConnectedClient client) throws IOException {
         ALSAClient alsaClient = (ALSAClient)client.getTag();
+        if (alsaClient == null) throw new IOException("ALSA client tag is missing");
+        if (!alsaClient.hasSlot()) throw new IOException("ALSA client connection limit reached");
         XInputStream inputStream = client.getInputStream();
         XOutputStream outputStream = client.getOutputStream();
 

@@ -23,6 +23,7 @@ typedef struct JMethods {
     JNIEnv* env;
     jobject obj;
     jmethodID handleConnectionShutdown;
+    jmethodID handleConnectionRejected;
     jmethodID handleNewConnection;
     jmethodID handleExistingConnection;
     jmethodID killAllConnections;
@@ -30,21 +31,27 @@ typedef struct JMethods {
 
 typedef struct XConnectorEpoll {
     pthread_t epollThread;
-    bool running;
+    volatile bool running;
     int epollFd;
     int serverFd;
     int shutdownFd;
     bool multithreadedClients;
     JMethods jmethods;
+    /** 并发连接上限（0 = 不限制），只用于 multithreadedClients。 */
+    int maxConnections;
+    int activeConnections;
+    pthread_mutex_t clientsMutex;
+    pthread_cond_t clientsCond;
 } XConnectorEpoll;
 
 typedef struct ConnectedClient {
     pthread_t pollThread;
     int fd;
     int shutdownFd;
-    bool running;
+    volatile bool running;
     void* tag;
     JMethods jmethods;
+    XConnectorEpoll* connector;
 } ConnectedClient;
 
 static int createServerSocket(const char* sockPath) {
@@ -75,6 +82,7 @@ static void loadJMethods(JMethods* jmethods) {
 
     jclass cls = (*env)->GetObjectClass(env, jmethods->obj);
     jmethods->handleConnectionShutdown = (*env)->GetMethodID(env, cls, "handleConnectionShutdown", "(Ljava/lang/Object;)V");
+    jmethods->handleConnectionRejected = (*env)->GetMethodID(env, cls, "handleConnectionRejected", "(III)V");
     jmethods->handleNewConnection = (*env)->GetMethodID(env, cls, "handleNewConnection", "(JI)Ljava/lang/Object;");
     jmethods->handleExistingConnection = (*env)->GetMethodID(env, cls, "handleExistingConnection", "(Ljava/lang/Object;)V");
     jmethods->killAllConnections = (*env)->GetMethodID(env, cls, "killAllConnections", "()V");
@@ -104,8 +112,13 @@ static int waitForSocketRead(jint clientFd, jint shutdownFd) {
     pfds[1].events = POLLIN;
 
     int res = poll(pfds, 2, -1);
-    if (res < 0 || (pfds[1].revents & POLLIN)) return -1;
-    return (pfds[0].revents & POLLIN) ? 1 : 0;
+    if (res < 0) return -1;
+    if (pfds[1].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)) return -1;
+    if (pfds[0].revents & POLLIN) return 1;
+    // 对端关闭/错误时，原来这里返回 0 而 pollThread 的循环条件把 0 当成“继续”，
+    // 于是每个关闭的 ALSA 客户端都会留下一个忙等线程。返回 0 让调用方结束循环。
+    if (pfds[0].revents & (POLLHUP | POLLERR | POLLNVAL)) return 0;
+    return 0;
 }
 
 static void requestShutdown(int fd) {
@@ -124,17 +137,32 @@ static void XConnectorEpoll_destroy(JNIEnv* env, XConnectorEpoll* connector) {
         CLOSEFD(connector->shutdownFd);
     }
 
+    // 多线程客户端（ALSA）的 poll 线程自己 detach，destroy 必须等它们全部退出后再释放
+    // 全局引用，否则线程里的 JNI 回调会打到已释放的对象。
+    if (connector->multithreadedClients) {
+        pthread_mutex_lock(&connector->clientsMutex);
+        while (connector->activeConnections > 0) {
+            pthread_cond_wait(&connector->clientsCond, &connector->clientsMutex);
+        }
+        pthread_mutex_unlock(&connector->clientsMutex);
+    }
+
     if (connector->jmethods.obj) {
         (*env)->DeleteGlobalRef(env, connector->jmethods.obj);
         connector->jmethods.obj = NULL;
     }
 
     CLOSEFD(connector->epollFd);
+    pthread_cond_destroy(&connector->clientsCond);
+    pthread_mutex_destroy(&connector->clientsMutex);
     free(connector);
 }
 
 static XConnectorEpoll* XConnectorEpoll_allocate(JNIEnv* env, jobject obj, const char* sockPath) {
     XConnectorEpoll* connector = calloc(1, sizeof(XConnectorEpoll));
+    if (!connector) return NULL;
+    pthread_mutex_init(&connector->clientsMutex, NULL);
+    pthread_cond_init(&connector->clientsCond, NULL);
 
     connector->epollFd = epoll_create(MAX_EVENTS);
     if (connector->epollFd < 0) goto error;
@@ -159,19 +187,18 @@ error:
 
 static void XConnectorEpoll_killConnection(XConnectorEpoll* connector, ConnectedClient* client) {
     JMethods* jmethods = &connector->jmethods;
-    client->running = false;
-
     if (connector->multithreadedClients) {
-        if (pthread_self() != client->pollThread) {
-            requestShutdown(client->shutdownFd);
-            pthread_join(client->pollThread, NULL);
-            client->pollThread = 0;
+        // poll 线程自己负责关闭 fd、回调 Java、归还名额并 detach。
+        // 这里只负责叫醒它；不能 close，也不能 join（线程已 detach）。
+        if (client->running) {
+            client->running = false;
+            if (client->shutdownFd >= 0) requestShutdown(client->shutdownFd);
         }
-        else jmethods = &client->jmethods;
-
-        CLOSEFD(client->shutdownFd);
+        return;
     }
-    else removeFdFromEpoll(connector->epollFd, client->fd);
+
+    client->running = false;
+    removeFdFromEpoll(connector->epollFd, client->fd);
 
     CLOSEFD(client->fd);
 
@@ -186,33 +213,95 @@ static void* pollThread(void* param) {
     loadJMethods(&client->jmethods);
     JMethods* jmethods = &client->jmethods;
     client->tag = (*jmethods->env)->CallObjectMethod(jmethods->env, jmethods->obj, jmethods->handleNewConnection, (jlong)client, client->fd);
+    if (!client->tag) client->running = false;
+    if (client->connector && !client->connector->running) client->running = false;
 
-    int res;
-    do {
+    int res = 1;
+    while (client->running && res > 0) {
         res = waitForSocketRead(client->fd, client->shutdownFd);
         if (res == 1) (*jmethods->env)->CallVoidMethod(jmethods->env, jmethods->obj, jmethods->handleExistingConnection, client->tag);
     }
-    while (client->running && res >= 0);
 
+    // 这里是每个多线程客户端唯一的清理点：Java 回调、fd、线程和并发名额都在此收尾。
     if (client->tag) {
         (*jmethods->env)->CallVoidMethod(jmethods->env, jmethods->obj, jmethods->handleConnectionShutdown, client->tag);
         client->tag = NULL;
     }
+    CLOSEFD(client->fd);
+    CLOSEFD(client->shutdownFd);
     (*jmethods->jvm)->DetachCurrentThread(jmethods->jvm);
+
+    if (client->connector) {
+        pthread_mutex_lock(&client->connector->clientsMutex);
+        if (client->connector->activeConnections > 0) client->connector->activeConnections--;
+        pthread_cond_broadcast(&client->connector->clientsCond);
+        pthread_mutex_unlock(&client->connector->clientsMutex);
+    }
     return NULL;
+}
+
+static void notifyConnectionRejected(XConnectorEpoll* connector, int fd, int active, int max) {
+    JMethods* jmethods = &connector->jmethods;
+    if (!jmethods->env || !jmethods->obj || !jmethods->handleConnectionRejected) return;
+    (*jmethods->env)->CallVoidMethod(jmethods->env, jmethods->obj,
+        jmethods->handleConnectionRejected, fd, active, max);
+    // JNI 回调里留下 pending exception 会让 ART 在下一次 JNI 调用时直接杀进程。
+    if ((*jmethods->env)->ExceptionCheck(jmethods->env)) {
+        (*jmethods->env)->ExceptionClear(jmethods->env);
+    }
 }
 
 static void XConnectorEpoll_handleNewConnection(XConnectorEpoll* connector, int clientFd) {
     JMethods* jmethods = &connector->jmethods;
+
+    if (connector->multithreadedClients) {
+        pthread_mutex_lock(&connector->clientsMutex);
+        int active = connector->activeConnections;
+        int max = connector->maxConnections;
+        bool accepted = max <= 0 || active < max;
+        if (accepted) connector->activeConnections++;
+        pthread_mutex_unlock(&connector->clientsMutex);
+
+        if (!accepted) {
+            notifyConnectionRejected(connector, clientFd, active, max);
+            CLOSEFD(clientFd);
+            return;
+        }
+    }
+
     ConnectedClient* client = calloc(1, sizeof(ConnectedClient));
+    if (!client) {
+        if (connector->multithreadedClients) {
+            pthread_mutex_lock(&connector->clientsMutex);
+            if (connector->activeConnections > 0) connector->activeConnections--;
+            pthread_cond_broadcast(&connector->clientsCond);
+            pthread_mutex_unlock(&connector->clientsMutex);
+        }
+        CLOSEFD(clientFd);
+        return;
+    }
     client->fd = clientFd;
     client->running = true;
 
     if (connector->multithreadedClients) {
+        client->connector = connector;
         client->jmethods.jvm = connector->jmethods.jvm;
         client->jmethods.obj = connector->jmethods.obj;
         client->shutdownFd = eventfd(0, EFD_NONBLOCK);
-        pthread_create(&client->pollThread, NULL, pollThread, client);
+        int created = pthread_create(&client->pollThread, NULL, pollThread, client);
+        if (created != 0) {
+            CLOSEFD(client->fd);
+            CLOSEFD(client->shutdownFd);
+            pthread_mutex_lock(&connector->clientsMutex);
+            if (connector->activeConnections > 0) connector->activeConnections--;
+            pthread_cond_broadcast(&connector->clientsCond);
+            pthread_mutex_unlock(&connector->clientsMutex);
+            free(client);
+            return;
+        }
+        // 连接数量大，全部 joinable 会累积线程栈；这里让线程结束后自回收，
+        // destroy 通过 activeConnections 等待所有客户端线程完成。
+        pthread_detach(client->pollThread);
     }
     else {
         addFdToEpoll(connector->epollFd, clientFd, client);
@@ -261,6 +350,19 @@ static void XConnectorEpoll_stopEpollThread(XConnectorEpoll* connector) {
 
     pthread_join(connector->epollThread, NULL);
     connector->epollThread = 0;
+}
+
+static void XConnectorEpoll_setMaxConnections(XConnectorEpoll* connector, int maxConnections) {
+    if (!connector) return;
+    pthread_mutex_lock(&connector->clientsMutex);
+    connector->maxConnections = maxConnections > 0 ? maxConnections : 0;
+    pthread_mutex_unlock(&connector->clientsMutex);
+}
+
+JNIEXPORT void JNICALL
+Java_com_winlator_xconnector_XConnectorEpoll_nativeSetMaxConnections(JNIEnv* env, jobject obj,
+                                                                    jlong nativePtr, jint maxConnections) {
+    XConnectorEpoll_setMaxConnections((XConnectorEpoll*)nativePtr, maxConnections);
 }
 
 JNIEXPORT void JNICALL

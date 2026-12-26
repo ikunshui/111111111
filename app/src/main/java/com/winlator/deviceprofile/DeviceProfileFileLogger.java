@@ -615,6 +615,7 @@ public final class DeviceProfileFileLogger {
             + " glVersion=" + fingerprint.get(DeviceFingerprint.GL_VERSION)
             + " vkApi=" + fingerprint.get(DeviceFingerprint.VK_API_VERSION)
             + " bigCores=" + fingerprint.get(DeviceFingerprint.CPU_BIG_LIST)
+            + " perfList=" + fingerprint.get(DeviceFingerprint.CPU_PERF_LIST)
             + " complete=" + fingerprint.isComplete();
         write(tag, "INFO", "fingerprint: " + summary);
     }

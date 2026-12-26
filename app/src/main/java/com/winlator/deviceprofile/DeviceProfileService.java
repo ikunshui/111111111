@@ -160,6 +160,8 @@ public final class DeviceProfileService {
                         facts.put(DeviceFingerprint.CPU_MAX_MHZ, String.valueOf(topology.maxFreqMhz()));
                         String bigList = topology.bigCoreCsv();
                         if (!bigList.isEmpty()) facts.put(DeviceFingerprint.CPU_BIG_LIST, bigList);
+                        String perfList = topology.performanceCoreCsv(4);
+                        if (!perfList.isEmpty()) facts.put(DeviceFingerprint.CPU_PERF_LIST, perfList);
                         DeviceProfileFileLogger.info(DeviceProfileFileLogger.RULES, topology.describe());
                     }
 
@@ -220,10 +222,12 @@ public final class DeviceProfileService {
         try {
             OptimizationPlan plan = MATCHER.resolve(fp, merged, set, overrides(context), available);
             DeviceProfileFileLogger.info(channelFor(tag), "resolve["+tag+"] matcher done actions="+plan.actions().size());
-            Action affinity = buildAffinityAction(fp, bigCoreOnly(context));
+            Action affinity = buildAffinityAction(fp, bigCoreOnly(context),
+                merged.get(DeviceFingerprint.GAME_ERA));
             if (affinity != null) {
                 plan.addAction(affinity);
-                plan.addNote("cpu affinity: big cores only [" + affinity.value() + "]");
+                plan.addNote("cpu affinity: " + affinityLabel(merged.get(DeviceFingerprint.GAME_ERA))
+                    + " [" + affinity.value() + "]");
             }
             logMatch(tag, plan, merged, available);
             return plan;
@@ -253,10 +257,24 @@ public final class DeviceProfileService {
      * 因为那三种情况下写 affinity 只会把设备锁死。
      */
     static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled) {
+        return buildAffinityAction(fingerprint, enabled, GameEraPreset.CUSTOM);
+    }
+
+    /**
+     * 年代感知的亲和性动作。32 位老游戏默认不再绑定 2 个大核：
+     * 开关打开时放宽到至少 4 个高性能核；开关关闭时完全使用全部核心。
+     */
+    static Action buildAffinityAction(DeviceFingerprint fingerprint, boolean enabled, String gameEra) {
         if (!enabled) return null;
-        String bigList = buildBigCoreCsv(fingerprint);
-        if (bigList.isEmpty()) return null;
-        return new Action(Action.Kind.CPU_LIST, "both", bigList);
+        String list = GameEraPreset.isOldGameEra(gameEra)
+            ? buildPerformanceCoreCsv(fingerprint) : "";
+        if (list.isEmpty()) list = buildBigCoreCsv(fingerprint);
+        if (list.isEmpty()) return null;
+        return new Action(Action.Kind.CPU_LIST, "both", list);
+    }
+
+    private static String affinityLabel(String gameEra) {
+        return GameEraPreset.isOldGameEra(gameEra) ? "old game >=4 performance cores" : "big cores only";
     }
 
     /**
@@ -268,6 +286,16 @@ public final class DeviceProfileService {
         String bigList = fingerprint.get(DeviceFingerprint.CPU_BIG_LIST);
         if (bigList.isEmpty() || !RuleSet.isValidCpuList(bigList) || !bigList.contains(",")) return "";
         return bigList;
+    }
+
+    /** 至少 4 个高性能核的 CSV（老游戏放宽亲和性用）。 */
+    public static String buildPerformanceCoreCsv(DeviceFingerprint fingerprint) {
+        if (fingerprint == null) return "";
+        String perfList = fingerprint.get(DeviceFingerprint.CPU_PERF_LIST);
+        if (perfList.isEmpty() || !RuleSet.isValidCpuList(perfList) || !perfList.contains(",")) {
+            return "";
+        }
+        return perfList;
     }
 
     /**

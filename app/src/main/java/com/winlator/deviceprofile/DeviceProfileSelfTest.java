@@ -1,5 +1,9 @@
 package com.winlator.deviceprofile;
 
+import com.winlator.alsaserver.ALSAConnectionLimiter;
+import com.winlator.contentdialog.DXVKConfigText;
+import com.winlator.core.KeyValueSet;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -190,6 +194,7 @@ public final class DeviceProfileSelfTest {
         runNewContainerFactTests(ruleSet, matcher);
         runCrashGuardTests(temp);
         runCpuTopologyTests(temp);
+        runAudioAndDxvkConfigTests();
         runSocFamilyTests(matcher, ruleSet, driver, temp);
         runCpuListAndDxvkTests(matcher, ruleSet, driver, temp);
         runGameEraTests(matcher, ruleSet, driver);
@@ -628,17 +633,17 @@ public final class DeviceProfileSelfTest {
         check("T78b reset on an unknown era changes nothing",
             "maxDeviceMemory=1024".equals(EraConfigText.resetPreset("maxDeviceMemory=1024", "")));
         // 古董档的"纯净管线"策略
-        check("T80 classic disables glthread and D8VK, uses Gladio on Adreno",
+        check("T80 classic disables glthread and D8VK, smooth mode forces D8VK on",
             "false".equals(GameEraPreset.envVars(GameEraPreset.CLASSIC).get("mesa_glthread"))
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.CLASSIC))
             && "gladio".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC,
                 GameEraPreset.SOC_ADRENO))
             && "virgl".equals(GameEraPreset.openGLDriver(GameEraPreset.CLASSIC,
                 GameEraPreset.SOC_MALI))
-            && GameEraPreset.envVars(GameEraPreset.RETRO).get("mesa_glthread") == null
+            && "false".equals(GameEraPreset.envVars(GameEraPreset.RETRO).get("mesa_glthread"))
             && GameEraPreset.envVars(GameEraPreset.RETRO).get("TU_OVERRIDE_HEAP_SIZE") != null
-            && GameEraPreset.d8vk(GameEraPreset.RETRO,
-                GameEraPreset.SOC_ADRENO) == null
+            && Boolean.TRUE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO,
+                GameEraPreset.SOC_ADRENO))
             && Boolean.FALSE.equals(GameEraPreset.d8vk(GameEraPreset.RETRO,
                 GameEraPreset.SOC_MALI)));
         // 2D / Ren'Py 档：关 3D 管线 + Ren'Py 三个兼容变量
@@ -688,7 +693,8 @@ public final class DeviceProfileSelfTest {
                 .contains("ZINK_DESCRIPTORS")
             && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.TWO_D_MODERN))
                 .contains("ZINK_DEBUG")
-            && GameEraPreset.envVarsToRemove(GameEraPreset.RETRO).length == 0
+            && java.util.Arrays.asList(GameEraPreset.envVarsToRemove(GameEraPreset.RETRO))
+                .contains("ZINK_DESCRIPTORS")
             && GameEraPreset.envVarsToRemove(GameEraPreset.TENS).length == 0
             && GameEraPreset.envVarsToRemove(GameEraPreset.MODERN).length == 0
             && GameEraPreset.envVarsToRemove(GameEraPreset.CUSTOM).length == 0);
@@ -842,6 +848,34 @@ public final class DeviceProfileSelfTest {
             && EraConfigText.firstSegment(EraConfigText.resetTurnipPreset("maxDeviceMemory=1024", GameEraPreset.CLASSIC)).get("maxDeviceMemory") == null);
     }
 
+    private static void runAudioAndDxvkConfigTests() {
+        ALSAConnectionLimiter limiter = new ALSAConnectionLimiter(3);
+        check("T90 audio limiter accepts up to its cap",
+            limiter.acquire() && limiter.acquire() && limiter.acquire());
+        check("T90b audio limiter rejects over-cap clients",
+            !limiter.acquire() && limiter.active() == 3 && limiter.rejected() == 1);
+        limiter.release();
+        check("T90c audio limiter recycles a closed client slot",
+            limiter.acquire() && limiter.active() == 3 && limiter.peak() == 3);
+        limiter.release();
+        limiter.release();
+        limiter.release();
+        check("T90d audio limiter returns to zero after all clients close",
+            limiter.active() == 0 && limiter.total() == 5 && limiter.rejected() == 1);
+
+        String capped = DXVKConfigText.fromConfig(
+            new KeyValueSet("framerate=30,maxDeviceMemory=1024"));
+        check("T91 frame cap writes dxgi.maxFrameRate",
+            capped.contains("dxgi.maxFrameRate = 30\n"));
+        check("T91b frame cap writes d3d9.maxFrameRate",
+            capped.contains("d3d9.maxFrameRate = 30\n"));
+        String uncapped = DXVKConfigText.fromConfig(new KeyValueSet("framerate=0"));
+        check("T91c framerate=0 writes no maxFrameRate",
+            !uncapped.contains("maxFrameRate"));
+        check("T91d empty config writes no maxFrameRate",
+            !DXVKConfigText.fromConfig(new KeyValueSet("")).contains("maxFrameRate"));
+    }
+
     private static void runCpuTopologyTests(File temp) throws Exception {
         // 768G 实测形状：6 个小核 1.8GHz + 两个大核 2.2/2.4GHz
         File root = new File(temp, "sysfs_768g");
@@ -855,6 +889,8 @@ public final class DeviceProfileSelfTest {
         check("T50d 768G: max freq in MHz", topology.maxFreqMhz() == 2400);
         check("T50e topology summary is log friendly",
             topology.describe().contains("cores=8") && topology.describe().contains("big=2"));
+        check("T50f 768G old-game affinity widens to 4,5,6,7",
+            "4,5,6,7".equals(topology.performanceCoreCsv(4)));
 
         // 8 Gen 2 形状：2.0 / 2.8 / 3.2，能分出三簇，只有 >=80% 的算大核
         File flagship = new File(temp, "sysfs_8gen2");
@@ -862,6 +898,8 @@ public final class DeviceProfileSelfTest {
         for (int i = 0; i < fl.length; i++) writeCpuFreq(flagship, i, fl[i]);
         CpuTopology top = CpuTopology.read(flagship, 64);
         check("T51 flagship: little cores excluded", top.bigCoreCount() == 5 && "3,4,5,6,7".equals(top.bigCoreCsv()));
+        check("T51d flagship keeps all big cores when there are more than 4",
+            "3,4,5,6,7".equals(top.performanceCoreCsv(4)));
 
         // 麒麟 710A / MatePad SE 实测形状：4×1.697GHz(A53) + 4×1.997GHz(A73)。
         // 低频是高频的 85%，单靠 80% 阈值会把 8 个核全判成大核（"只开大核"变成全开）。
@@ -879,6 +917,8 @@ public final class DeviceProfileSelfTest {
         for (int i = 0; i < 8; i++) writeCpuFreq(single, i, 2000000L);
         CpuTopology uniform = CpuTopology.read(single, 64);
         check("T52 uniform clocks produce no suggestion", uniform.coreCount() == 8 && uniform.bigCoreCsv().isEmpty());
+        check("T52b uniform clocks never produce arbitrary affinity",
+            uniform.performanceCoreCsv(4).isEmpty());
 
         // 读不到 sysfs：退化为空，不许抛异常
         CpuTopology missing = CpuTopology.read(new File(temp, "nope"), 64);
@@ -893,6 +933,7 @@ public final class DeviceProfileSelfTest {
         Map<String, String> facts = new LinkedHashMap<>();
         facts.put(DeviceFingerprint.CPU_BIG_LIST, "6,7");
         facts.put(DeviceFingerprint.CPU_BIG_CORES, "2");
+        facts.put(DeviceFingerprint.CPU_PERF_LIST, "4,5,6,7");
         DeviceFingerprint fp = new DeviceFingerprint(facts, 1700000000000L);
 
         check("T55 affinity action is off by default", DeviceProfileService.buildAffinityAction(fp, false) == null);
@@ -901,6 +942,24 @@ public final class DeviceProfileSelfTest {
         check("T55b affinity action targets both cpuList fields",
             affinity != null && affinity.kind() == Action.Kind.CPU_LIST
                 && affinity.value().equals("6,7") && affinity.cpuListTarget() == Action.CpuListTarget.BOTH);
+
+        Action classicAffinity = DeviceProfileService.buildAffinityAction(
+            fp, true, GameEraPreset.CLASSIC);
+        check("T55c old DX8/DX9 affinity no longer binds two cores",
+            classicAffinity != null && "4,5,6,7".equals(classicAffinity.value()));
+        Action retroAffinity = DeviceProfileService.buildAffinityAction(
+            fp, true, GameEraPreset.RETRO);
+        check("T55d smooth-mode affinity also uses at least 4 cores",
+            retroAffinity != null && "4,5,6,7".equals(retroAffinity.value()));
+        Action modernAffinity = DeviceProfileService.buildAffinityAction(
+            fp, true, GameEraPreset.TENS);
+        check("T55e other eras keep the big-core policy",
+            modernAffinity != null && "6,7".equals(modernAffinity.value()));
+        Action fallbackAffinity = DeviceProfileService.buildAffinityAction(
+            new DeviceFingerprint(single(DeviceFingerprint.CPU_BIG_LIST, "6,7"), 0L),
+            true, GameEraPreset.CLASSIC);
+        check("T55f old-era affinity falls back when 4-core fact is absent",
+            fallbackAffinity != null && "6,7".equals(fallbackAffinity.value()));
 
         Map<String, String> singleCore = new LinkedHashMap<>();
         singleCore.put(DeviceFingerprint.CPU_BIG_LIST, "7");

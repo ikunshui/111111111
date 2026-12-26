@@ -191,6 +191,12 @@ public final class GameEraPreset {
         return !normalize(era).equals(CUSTOM);
     }
 
+    /** 32 位老游戏关注的 DX7–DX9 两档（稳定/流畅模式）。 */
+    public static boolean isOldGameEra(String era) {
+        String normalized = normalize(era);
+        return CLASSIC.equals(normalized) || RETRO.equals(normalized);
+    }
+
     /**
      * 这一档拥有（可以强制覆盖）的 dxwrapperConfig 键：切回自定义时按这些键清场。
      * 年代 × SoC 矩阵里各档写的东西不同，这里必须跟着矩阵走。
@@ -347,8 +353,8 @@ public final class GameEraPreset {
     public static Map<String, String> envVars(String era, String soc, int physicalRamMb) {
         Map<String, String> env = new LinkedHashMap<>();
         String normalized = normalize(era);
-        if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
-            || TWO_D_MODERN.equals(normalized)) {
+        if (CLASSIC.equals(normalized) || RETRO.equals(normalized)
+            || TWO_D.equals(normalized) || TWO_D_MODERN.equals(normalized)) {
             // 老游戏 / 2D 在 GL 多线程渲染下容易死锁：强制关掉 glthread。
             env.put("mesa_glthread", "false");
         }
@@ -365,13 +371,13 @@ public final class GameEraPreset {
     }
 
     /**
-     * 需要从容器环境变量里删掉的键（"现代变量"）：古董档和 2D 档删。
+     * 需要从容器环境变量里删掉的键（"现代变量"）：古董/怀旧/2D 档删。
      * mesa_glthread 不在这里：它由 envVars() 直接改成 false，保留这个键更好排查。
      */
     public static String[] envVarsToRemove(String era) {
         String normalized = normalize(era);
-        if (!CLASSIC.equals(normalized) && !TWO_D.equals(normalized)
-            && !TWO_D_MODERN.equals(normalized)) return new String[0];
+        if (!CLASSIC.equals(normalized) && !RETRO.equals(normalized)
+            && !TWO_D.equals(normalized) && !TWO_D_MODERN.equals(normalized)) return new String[0];
         return new String[]{"ZINK_DESCRIPTORS", "ZINK_DEBUG"};
     }
 
@@ -555,7 +561,8 @@ public final class GameEraPreset {
 
     /**
      * 预设不创建的 D3D8 转译（null = 不改容器的 D8VK 开关）。
-     * 古董档一律关；2D 档关；Mali 的怀旧档走 WineD3D 也关。
+     * 稳定模式（古董）一律关；2D 档关；流畅模式（怀旧）在 Adreno 上强制开，
+     * 让两个模式有明确区别；Mali 的怀旧档走 WineD3D 仍然关。
      */
     public static Boolean d8vk(String era) {
         return d8vk(era, SOC_UNKNOWN);
@@ -565,9 +572,10 @@ public final class GameEraPreset {
         String normalized = normalize(era);
         if (CLASSIC.equals(normalized) || TWO_D.equals(normalized)
             || TWO_D_MODERN.equals(normalized)) return Boolean.FALSE;
-        // 怀旧档：Adreno 用 Vortek+Gladio+DXVK，D8VK 开着也能跑（2026-12-13 实机），不动；
-        // Mali 退回 WineD3D，D8VK 没有意义，关掉。
-        if (RETRO.equals(normalized) && isMali(soc)) return Boolean.FALSE;
+        if (RETRO.equals(normalized)) {
+            // 流畅模式：明确打开 D8VK，配合音频/亲和性保护复测 D8VK→Vulkan 路径。
+            return isMali(soc) ? Boolean.FALSE : Boolean.TRUE;
+        }
         return null;
     }
 
@@ -608,9 +616,11 @@ public final class GameEraPreset {
         String drivers = driverSummary(normalized, soc);
         switch (normalized) {
             case CLASSIC:
-                return "古董游戏：D3D8、显存 " + memoryLabel(normalized) + "、800x600、XP（" + drivers + "）";
+                return "稳定模式（古董 DX7–DX8）：D8VK 关、显存 " + memoryLabel(normalized)
+                    + "、800x600（可调）、XP（" + drivers + "）";
             case RETRO:
-                return "怀旧游戏：D3D9、显存 " + memoryLabel(normalized) + "、1024x768、XP（" + drivers + "）";
+                return "流畅模式（怀旧 DX9）：D8VK 开、显存 " + memoryLabel(normalized)
+                    + "、1024x768、XP（" + drivers + "）";
             case TWO_D:
                 return "2D 老游戏：WineD3D + cnc-ddraw、显存 " + memoryLabel(normalized)
                     + "、1024x768、XP（" + drivers + "）";
@@ -637,6 +647,9 @@ public final class GameEraPreset {
         StringBuilder sb = new StringBuilder();
         sb.append("\n\n驱动组合（").append(isMali(soc) ? "Mali · 天玑/麒麟" : "Adreno · 骁龙")
           .append("）：").append(driverSummary(normalized, soc));
+        if (isOldGameEra(normalized)) {
+            sb.append("\nCPU：老游戏默认放宽到至少 4 个高性能核（设备适配页可关闭亲和性）。");
+        }
         String warn = warning(normalized, soc);
         if (!warn.isEmpty()) sb.append("\n注意：").append(warn);
         return sb.toString();

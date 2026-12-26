@@ -363,6 +363,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
                 WinVersions.DEFAULT_VERSION);
             syncLockFpsCheckBox(normalized, false);
+            updateBigCoreHint();
             return;
         }
 
@@ -377,6 +378,7 @@ public class ContainerQuickSetupFragment extends Fragment {
             GameEraPreset.winVersion(normalized));
         // 锁帧开关只在古董档出现，选了就默认勾上，用户可随时取消。
         syncLockFpsCheckBox(normalized, true);
+        updateBigCoreHint();
     }
 
     /** Mali 上选了跑不动的档（DX12 / DX10-11）时弹一次警告，别让用户以为能流畅玩。 */
@@ -605,9 +607,15 @@ public class ContainerQuickSetupFragment extends Fragment {
             return;
         }
         checkBox.setEnabled(true);
+        String shownList = bigCoreList;
+        String currentEra = selectedEra();
+        if (GameEraPreset.isOldGameEra(currentEra) && fingerprint != null) {
+            String perf = DeviceProfileService.buildPerformanceCoreCsv(fingerprint);
+            if (!perf.isEmpty()) shownList = perf;
+        }
         // 只有在用户真的勾上时才提示"只用哪几个核"，否则保持原文案即可。
         hint.setText(checkBox.isChecked()
-            ? getString(R.string.quick_setup_big_core_on, bigCoreList)
+            ? getString(R.string.quick_setup_big_core_on, shownList)
             : getString(R.string.quick_setup_big_core_hint));
     }
 
@@ -684,7 +692,22 @@ public class ContainerQuickSetupFragment extends Fragment {
                     return;
                 }
             }
+            String era = selectedEra();
             JSONObject data = buildData(name, bigCore);
+            if (!bigCore) {
+                // 用户取消勾选时显式写空，防止随后的设备规则又把它补成“只用大核”。
+                data.put("cpuList", "");
+                data.put("cpuListWoW64", "");
+            }
+            else if (GameEraPreset.isOldGameEra(era)) {
+                // 老游戏默认至少 4 个高性能核；写进容器本身，不只靠启动时兜底。
+                String perf = fingerprint != null
+                    ? DeviceProfileService.buildPerformanceCoreCsv(fingerprint) : "";
+                if (!perf.isEmpty()) {
+                    data.put("cpuList", perf);
+                    data.put("cpuListWoW64", perf);
+                }
+            }
             data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
             data.put("graphicsDriver", driverPicker.getGraphicsDriver());
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
@@ -695,7 +718,6 @@ public class ContainerQuickSetupFragment extends Fragment {
                 "create: data built driver=" + data.optString("graphicsDriver"));
             // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
             // 再让设备规则补 env，两边看到的才是同一份结果。
-            String era = selectedEra();
             ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily(), physicalRamMb());
             if (!era.isEmpty()) data.put("gameEra", era);
             // 预设改完驱动之后再过一遍黑名单：弹窗发生在套预设之前，
