@@ -48,7 +48,7 @@ public class GraphicsDriverPicker {
         return readGraphicsDriver(container);
     }
 
-    /** 不建实例也能读：年代预设/黑名单要在现有布局上同步驱动选择。 */
+    /** 不建实例也能读：年代预设在现有布局上同步驱动选择。 */
     public static String readGraphicsDriver(LinearLayout container) {
         if (container == null) return "";
         StringBuilder graphicsDriver = new StringBuilder();

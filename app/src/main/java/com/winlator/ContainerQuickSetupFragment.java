@@ -42,12 +42,10 @@ import com.winlator.core.FileUtils;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
-import com.winlator.deviceprofile.DeviceBlacklist;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.GameEraPreset;
-import com.winlator.deviceprofile.IncompatibilityDialog;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.OverrideStore;
 import com.winlator.container.GraphicsDriverPicker;
@@ -79,8 +77,6 @@ public class ContainerQuickSetupFragment extends Fragment {
 
     private View view;
     private GraphicsDriverPicker driverPicker;
-    /** 用户在"仍然保存"里点了放行，本次创建不再拦截。 */
-    private boolean blacklistBypass;
     private OptimizationPlan plan;
     private boolean adaptExpanded;
     /** 新 4 核亲和性算法的结果；空表示检测失败，保持全部核心。 */
@@ -308,18 +304,19 @@ public class ContainerQuickSetupFragment extends Fragment {
             + GameEraPreset.noteExtra(normalized, socFamily()));
     }
 
-    /** 这台设备是 Adreno 还是 Mali —— 年代预设的驱动矩阵靠它分流。 */
+    /** 这台设备是 Adreno 还是非 Adreno 安全路线。 */
     private String socFamily() {
         String family = fingerprint != null ? GameEraPreset.socFamily(fingerprint)
-            : GameEraPreset.SOC_UNKNOWN;
+            : GameEraPreset.SOC_NON_ADRENO;
         if (!family.isEmpty()) return family;
-        // 指纹还没预热完（异步采集）：退回 GL 探针，别把 Mali 当 Adreno 套 Vortek + Gladio。
+        // 指纹还没预热完（异步采集）：直接用 GL 探针走唯一判定，读不到就按非 Adreno。
         Context context = getContext();
-        if (context == null) return GameEraPreset.SOC_UNKNOWN;
+        if (context == null) return GameEraPreset.SOC_NON_ADRENO;
         Context appContext = context.getApplicationContext() != null
             ? context.getApplicationContext() : context;
-        return com.winlator.core.GPUHelper.isMali(appContext)
-            ? GameEraPreset.SOC_MALI : GameEraPreset.SOC_UNKNOWN;
+        return GameEraPreset.socFamily(
+            com.winlator.core.GPUHelper.glGetRenderer(appContext),
+            com.winlator.core.GPUHelper.glGetVendor(appContext), 0, "");
     }
 
     /**
@@ -337,26 +334,20 @@ public class ContainerQuickSetupFragment extends Fragment {
         }
     }
 
-    /**
-     * 预设必须"看得见"：选中就把分辨率、Windows 版本这些可见控件改掉，
-     * 用户看到的就是最终写进容器的值，也能随手再改回去。
-     */
+    /** 用户选档时把可见控件拨到预设值；之后用户手改的字段在创建时优先保留。 */
     private void applyEraToUi(String era) {
         if (view == null) return;
         String normalized = GameEraPreset.normalize(era);
 
         if (!GameEraPreset.isPreset(normalized)) {
-            // 切回自定义：预设强制改过的分辨率 / Windows 版本当场还原。
-            ContainerDetailFragment.setScreenSize(view, Container.DEFAULT_SCREEN_SIZE);
-            ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
-                WinVersions.DEFAULT_VERSION);
+            // 切回自定义只停止套预设，不擅自重置用户已经看到的字段。
             syncLockFpsCheckBox(normalized, false);
             updateBigCoreHint();
             return;
         }
 
         // 驱动矩阵也要当场体现在控件上：预设说骁龙用 Vortek + Gladio，
-        // 下拉框就必须显示 Vortek + Gladio，否则黑名单照着旧值弹窗、用户也以为预设没生效。
+        // 下拉框就必须显示 Vortek + Gladio，否则界面和实际落盘不一致，用户会以为预设没生效。
         syncGraphicsDriverForEra(normalized);
 
         // 古董档不再强设分辨率：空串表示保持用户当前选择。
@@ -364,20 +355,21 @@ public class ContainerQuickSetupFragment extends Fragment {
         if (!eraScreenSize.isEmpty()) ContainerDetailFragment.setScreenSize(view, eraScreenSize);
         ContainerDetailFragment.selectWinVersion((Spinner)view.findViewById(R.id.SWinVersion),
             GameEraPreset.winVersion(normalized));
-        // 锁帧开关只在古董档出现，选了就默认勾上，用户可随时取消。
-        syncLockFpsCheckBox(normalized, true);
+        // 三档默认不锁 30；用户要锁就自己勾，最终只走 DXVK maxFrameRate。
+        syncLockFpsCheckBox(normalized, false);
+        // 三档预设 D8VK 都关，用户之后仍可手动打开。
+        CheckBox d8vk = view.findViewById(R.id.CBD8VK);
+        if (d8vk != null) d8vk.setChecked(false);
         updateBigCoreHint();
     }
 
-    /** Mali 上选了跑不动的档（DX12 / DX10-11）时弹一次警告，别让用户以为能流畅玩。 */
+    /** 预设提示只写日志，不弹黑名单/兼容性拦截窗。 */
     private void showEraWarningIfAny(String era) {
         String warning = GameEraPreset.warning(era, socFamily());
-        if (warning.isEmpty() || getContext() == null) return;
-        new android.app.AlertDialog.Builder(getContext())
-            .setTitle("这台设备跑不动这一档")
-            .setMessage(warning)
-            .setPositiveButton("知道了", null)
-            .show();
+        if (!warning.isEmpty()) {
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
+                "era note: " + warning + " (era=" + era + ")");
+        }
     }
 
     /**
@@ -665,49 +657,14 @@ public class ContainerQuickSetupFragment extends Fragment {
 
         try {
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: begin name=" + name);
-            // 设备黑名单：这台机器上"一开就崩"的驱动/选项，先在创建前拦住。
-            // D8VK 现在是用户可选的实验开关，必须按控件的真实值参与黑名单判断。
-            if (!blacklistBypass) {
-                final String currentDriver = driverPicker.getGraphicsDriver();
-                final String currentD8vk = isD8VKChecked() ? "1" : "0";
-                final java.util.List<DeviceBlacklist.Issue> issues =
-                    DeviceBlacklist.check(context, currentDriver, currentD8vk);
-                if (!issues.isEmpty()) {
-                    final String fixedDriver = DeviceBlacklist.applySuggestions(issues, currentDriver);
-                    final String fixedD8vk = DeviceBlacklist.applyD8VK(issues, currentD8vk);
-                    final boolean hasD8vkIssue = DeviceBlacklist.hasD8VKIssue(issues);
-                    DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
-                        "blacklist hit on create: driver=" + currentDriver + " issues=" + issues.size());
-                    IncompatibilityDialog.show(
-                        getActivity() != null ? getActivity() : context,
-                        issues,
-                        () -> {
-                            driverPicker.setGraphicsDriver(fixedDriver);
-                            if (hasD8vkIssue) {
-                                CheckBox cb = view.findViewById(R.id.CBD8VK);
-                                if (cb != null) cb.setChecked("1".equals(fixedD8vk));
-                            }
-                            DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
-                                "blacklist autofix on create: driver " + currentDriver + " -> " + fixedDriver);
-                            boolean changed = !fixedDriver.equals(currentDriver)
-                                || (hasD8vkIssue && !fixedD8vk.equals(currentD8vk));
-                            if (!changed) {
-                                Toast.makeText(context, "这条没有可自动修改的项，请手动调整后创建",
-                                    Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            Toast.makeText(context,
-                                "已自动调整，正在创建…", Toast.LENGTH_LONG).show();
-                            // 控件已改好，立刻重走创建流程，不让用户猜"到底改没改"。
-                            view.postDelayed(() -> createContainer(), 250);
-                        },
-                        () -> {
-                            blacklistBypass = true;
-                            createContainer();
-                        });
-                    return;
-                }
-            }
+            ContainerProfileHelper.logBlacklist(context,
+                driverPicker.getGraphicsDriver(), isD8VKChecked() ? "1" : "0", "quick-create");
+            // 这些是用户当前可见的选择；套预设后若用户手改过，创建时保留这些值。
+            final String chosenScreen = ContainerDetailFragment.getScreenSize(view);
+            final String chosenWinVersion = selectedWinVersion();
+            final String chosenDriver = driverPicker.getGraphicsDriver();
+            final String chosenDriverConfig = driverPicker.getGraphicsDriverConfig();
+            final String chosenD8vk = isD8VKChecked() ? "1" : "0";
             String era = selectedEra();
             JSONObject data = buildData(name, applyAffinity);
             if (!applyAffinity) {
@@ -715,34 +672,29 @@ public class ContainerQuickSetupFragment extends Fragment {
                 data.put("cpuList", "");
                 data.put("cpuListWoW64", "");
             }
-            data.put("screenSize", ContainerDetailFragment.getScreenSize(view));
-            data.put("graphicsDriver", driverPicker.getGraphicsDriver());
+            data.put("screenSize", chosenScreen);
+            data.put("graphicsDriver", chosenDriver);
             data.put("graphicsDriverConfig", driverPicker.getGraphicsDriverConfig());
             data.put("drives", getDrives(view));
-            // 页面上能看到的 Windows 版本：预设会覆盖它（预设为主），但自定义档沿用用户选择。
-            data.put("winVersion", selectedWinVersion());
-            data.put("d8vk", isD8VKChecked() ? "1" : "0");
+            data.put("winVersion", chosenWinVersion);
+            data.put("d8vk", chosenD8vk);
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                 "create: data built driver=" + data.optString("graphicsDriver"));
-            // 先套年代预设（预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧），
-            // 再让设备规则补 env，两边看到的才是同一份结果。
+            // 先套年代预设写入隐藏配置（包装器/显存/env），再把用户可见的手动选择盖回去。
             ContainerProfileHelper.applyEra(data, era, isLockFpsChecked(), socFamily(), physicalRamMb());
-            if (!era.isEmpty()) data.put("gameEra", era);
-            // 预设改完驱动之后再过一遍黑名单：弹窗发生在套预设之前，
-            // 预设如果改出一个本机必崩的组合，刚才那次确认就被绕过去了。
-            String[] safe = ContainerProfileHelper.enforceBlacklist(context,
-                data.optString("graphicsDriver", ""), data.optString("d8vk", "0"));
-            data.put("graphicsDriver", safe[0]);
-            data.put("d8vk", safe[1]);
-            if (!safe[1].equals(isD8VKChecked() ? "1" : "0")) {
-                CheckBox cb = view.findViewById(R.id.CBD8VK);
-                if (cb != null) cb.setChecked("1".equals(safe[1]));
+            if (!era.isEmpty()) {
+                data.put("gameEra", era);
+                data.put("screenSize", chosenScreen);
+                data.put("winVersion", chosenWinVersion);
+                data.put("graphicsDriver", chosenDriver);
+                data.put("d8vk", chosenD8vk);
+                // 驱动配置非空说明用户打开过驱动配置或手动填过，按手动修改优先保留。
+                if (!chosenDriverConfig.isEmpty()) {
+                    data.put("graphicsDriverConfig", chosenDriverConfig);
+                }
             }
-            // 预设写进去的显存上限要同步回控件，点开 Turnip 配置才会显示 1 GB。
+            // 预设写进去的显存上限要同步回控件；驱动选择保持用户当前看到的值。
             driverPicker.setGraphicsDriverConfig(data.optString("graphicsDriverConfig", ""));
-            // 年代预设可能换 OpenGL 驱动（怀旧→VirGL），下拉框也得跟着变，界面和落盘才一致。
-            String eraDriver = data.optString("graphicsDriver", "");
-            if (!eraDriver.isEmpty()) driverPicker.setGraphicsDriver(eraDriver);
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "create: era applied era=" + era);
 
             OptimizationPlan resolved = ContainerProfileHelper.planFor(context, data);

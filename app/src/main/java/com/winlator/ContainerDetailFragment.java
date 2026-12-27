@@ -64,10 +64,8 @@ import com.winlator.core.WineRegistryEditor;
 import com.winlator.core.WineThemeManager;
 import com.winlator.core.WineUtils;
 import com.winlator.deviceprofile.Action;
-import com.winlator.deviceprofile.DeviceBlacklist;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
-import com.winlator.deviceprofile.IncompatibilityDialog;
 import com.winlator.deviceprofile.DeviceProfileService;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
@@ -232,7 +230,6 @@ public class ContainerDetailFragment extends Fragment {
         if (container == null || new File(container.getRootDir(), ".wine/system.reg").isFile()) {
             WinVersions.loadSpinner(container, sWinVersion);
         }
-        setupGameEra(view, sWinVersion);
         setupD8VKToggle(view);
         setupAlwaysShowCursorToggle(view);
 
@@ -250,9 +247,9 @@ public class ContainerDetailFragment extends Fragment {
 
         createWineConfigurationTab(view);
         envVarsView = createEnvVarsTab(view);
-        // 带着预设进来的新建流程：env 页也要立刻显示预设会加什么（老容器不主动改，免得覆盖用户手改）。
-        String initialEra = selectedEra(view);
-        if (!isEditMode() && !initialEra.isEmpty()) applyEraEnvToEnvTab(initialEra);
+        // 年代控件最后初始化：它需要 env 页和驱动/包装器 picker 都在，才能在用户选档时
+        // 一次性把预设真正写进所有控件；旧容器打开时不主动改任何已保存字段。
+        setupGameEra(view, sWinVersion, graphicsDriverPicker, dxwrapperPicker);
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         createDrivesTab(view);
 
@@ -260,57 +257,12 @@ public class ContainerDetailFragment extends Fragment {
             if (tabResId == R.id.LLTabAdvanced) if (getIntTag(sWinVersion, -1) == -1) WinVersions.loadSpinner(container, sWinVersion);
         }, R.id.LLTabWineConfiguration, R.id.LLTabWinComponents, R.id.LLTabEnvVars, R.id.LLTabDrives, R.id.LLTabAdvanced);
 
-        final boolean[] blacklistBypass = {false};
         view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
             try {
-                // 设备黑名单：这台机器上"一开就崩"的组合，在保存前拦住。
-                // 点【自动更改】就把建议真正写进控件，然后立刻保存一次（用户不用猜到底改没改）。
-                if (!blacklistBypass[0]) {
-                    final String currentDriver = graphicsDriverPicker.getGraphicsDriver();
-                    final String currentD8vk = d8vkForBlacklist(view);
-                    final List<DeviceBlacklist.Issue> issues =
-                        DeviceBlacklist.check(getContext(), currentDriver, currentD8vk);
-                    if (!issues.isEmpty()) {
-                        final String fixedDriver = DeviceBlacklist.applySuggestions(issues, currentDriver);
-                        final String fixedD8vk = DeviceBlacklist.applyD8VK(issues, currentD8vk);
-                        final boolean hasD8vkIssue = DeviceBlacklist.hasD8VKIssue(issues);
-                        DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
-                            "blacklist hit on save[" + (isEditMode() ? "edit" : "new") + "]: driver="
-                                + currentDriver + " d8vk=" + currentD8vk + " issues=" + issues.size());
-                        IncompatibilityDialog.show(
-                            getActivity() != null ? getActivity() : getContext(),
-                            issues,
-                            () -> {
-                                graphicsDriverPicker.setGraphicsDriver(fixedDriver);
-                                if (hasD8vkIssue) {
-                                    CheckBox cb = view.findViewById(R.id.CBD8VK);
-                                    if (cb != null) cb.setChecked("1".equals(fixedD8vk));
-                                }
-                                DeviceProfileFileLogger.info(DeviceProfileFileLogger.UI,
-                                    "blacklist autofix: driver " + currentDriver + " -> " + fixedDriver
-                                        + " d8vk " + currentD8vk + " -> " + (hasD8vkIssue ? fixedD8vk : currentD8vk));
-                                boolean changed = !fixedDriver.equals(currentDriver)
-                                    || (hasD8vkIssue && !fixedD8vk.equals(currentD8vk));
-                                if (!changed) {
-                                    // 建议值等于当前值：再点保存只会无限弹窗，直接告诉用户手动改。
-                                    Toast.makeText(getContext(),
-                                        "这条没有可自动修改的项，请手动调整后保存", Toast.LENGTH_LONG).show();
-                                    return;
-                                }
-                                Toast.makeText(getContext(),
-                                    "已自动改成 " + fixedDriver + (hasD8vkIssue
-                                        ? (", D8VK " + ("1".equals(fixedD8vk) ? "开" : "关")) : "")
-                                        + "，正在保存…", Toast.LENGTH_LONG).show();
-                                // 立刻重新走一遍保存：控件已经改好，这次黑名单不会再拦。
-                                v.postDelayed(v::performClick, 250);
-                            },
-                            () -> {
-                                blacklistBypass[0] = true;
-                                v.performClick();
-                            });
-                        return;
-                    }
-                }
+                // 黑名单只记录日志，不再弹窗、不拦保存、不自动改设置。
+                ContainerProfileHelper.logBlacklist(getContext(),
+                    graphicsDriverPicker.getGraphicsDriver(), d8vkForBlacklist(view),
+                    isEditMode() ? "edit" : "new");
                 String name = etName.getText().toString();
                 String screenSize = getScreenSize(view);
                 String envVars = envVarsView.getEnvVars();
@@ -332,72 +284,21 @@ public class ContainerDetailFragment extends Fragment {
                 final String gameEra = selectedEra(view);
 
                 if (isEditMode()) {
-                    // 编辑已有容器：预设的 env / 驱动配置先合并进"页面上正在编辑的值"，
-                    // 用户点保存时和容器一起落盘，审计不额外造备份。
-                    final String previousEra = container.getGameEra();
-                    final boolean lockFrameRate = isLockFpsChecked(view);
-                    JSONObject eraData = null;
-                    if (!gameEra.isEmpty() || com.winlator.deviceprofile.GameEraPreset.isPreset(previousEra)) {
-                        // 套预设前先留一份 container.json：万一某个组合起不来，用户还能拿它对照/回滚。
-                        try {
-                            File configFile = container.getConfigFile();
-                            if (configFile != null && configFile.isFile()) {
-                                FileUtils.copy(configFile,
-                                    new File(configFile.getParentFile(), "container.json.era-backup"));
-                            }
-                        }
-                        catch (Exception e) {
-                            Log.w(TAG_DEVICE_PROFILE, "cannot back up container.json before era preset", e);
-                        }
-
-                        eraData = new JSONObject();
-                        eraData.put("graphicsDriver", graphicsDriver);
-                        eraData.put("graphicsDriverConfig", graphicsDriverConfig);
-                        eraData.put("dxwrapper", dxwrapper);
-                        eraData.put("dxwrapperConfig", dxwrapperConfig);
-                        eraData.put("envVars", envVars);
-                        if (gameEra.isEmpty()) {
-                            // 从预设切回自定义：只把预设强制写过的参数清掉，env 一律不动。
-                            ContainerProfileHelper.resetEra(eraData, previousEra);
-                        }
-                        else {
-                            ContainerProfileHelper.applyEra(eraData, gameEra, lockFrameRate, socFamily(), physicalRamMb());
-                            OptimizationPlan eraPlan = planForNewContainer(context, eraData);
-                            String eraEnv = eraData.optString("envVars", envVars);
-                            envVars = eraUserSelected
-                                ? ContainerProfileHelper.mergePlanEnv(eraEnv, eraPlan)
-                                : ContainerProfileHelper.mergePlanEnvMissing(eraEnv, eraPlan);
-                        }
-                        graphicsDriverConfig = eraData.optString("graphicsDriverConfig", graphicsDriverConfig);
-                        dxwrapperConfig = eraData.optString("dxwrapperConfig", dxwrapperConfig);
-                        dxwrapper = eraData.optString("dxwrapper", dxwrapper);
-                        // 预设写进去的显存上限必须同步到驱动配置控件上：
-                        // 否则用户点开 Turnip 配置还看到旧的 0，会以为预设没生效。
-                        graphicsDriverPicker.setGraphicsDriverConfig(graphicsDriverConfig);
-                        // 年代预设会指定 OpenGL 驱动（怀旧→VirGL 等），下拉框也得跟着变，
-                        // 否则界面写着 Gladio、实际存的是 VirGL，用户又会以为预设没生效。
-                        String eraDriver = eraData.optString("graphicsDriver", "");
-                        if (!eraDriver.isEmpty()) {
-                            graphicsDriverPicker.setGraphicsDriver(eraDriver);
-                            // 关键：落盘用的是这个方法里的局部变量，之前只刷了下拉框没刷变量，
-                            // 于是"预设改驱动"在编辑模式里永远写不进容器（界面写了 Gladio，
-                            // container.json 还是旧值）。2026-12-13 复查发现。
-                            graphicsDriver = eraDriver;
-                        }
-                        // 系统版本只活在容器的 .wine/system.reg，不在 container.json 里：
-                        // 这里必须按预设把注册表改掉，否则选了古董档还是 Win10。
-                        applyWinVersionIdentifier(container, eraData.optString("winVersion", ""));
+                    // 预设只在用户切换年代时立即应用；普通保存不再重套整套矩阵，
+                    // 这样用户随后手改的驱动、包装器、显存、env 都会保留。
+                    // 唯一需要在保存时跟随控件同步的是 30 帧勾选框。
+                    if (GameEraPreset.OLD_3D.equals(GameEraPreset.normalize(gameEra))) {
+                        JSONObject frameData = new JSONObject();
+                        frameData.put("dxwrapperConfig", dxwrapperConfig);
+                        ContainerProfileHelper.applyFrameRateLimit(frameData, gameEra,
+                            isLockFpsChecked(view));
+                        dxwrapperConfig = frameData.optString("dxwrapperConfig", dxwrapperConfig);
                     }
 
                     container.setGameEra(gameEra);
-                    // D8VK 是独立实验开关，预设不再改写它。黑名单仍可强制判死。
-                    String beforeD8vk = d8vkForBlacklist(view);
-                    String[] safe = ContainerProfileHelper.enforceBlacklist(
-                        getContext(), graphicsDriver, beforeD8vk);
-                    graphicsDriver = safe[0];
+                    // D8VK 以控件为准；黑名单只写日志，不再强制关闭。
                     CheckBox cbD8VK = view.findViewById(R.id.CBD8VK);
                     if (cbD8VK != null) {
-                        if (!safe[1].equals(beforeD8vk)) cbD8VK.setChecked("1".equals(safe[1]));
                         container.putExtra("d8vk", cbD8VK.isChecked() ? "1" : "0");
                     }
                     // 鼠标开关和 D8VK 无关，编辑容器时无条件落盘。
@@ -463,14 +364,12 @@ public class ContainerDetailFragment extends Fragment {
                     data.put("alwaysShowCursor", isAlwaysShowCursorChecked(view) ? "1" : "0");
                     data.put("d8vk", d8vkForBlacklist(view));
 
-                    // 年代预设：预设为主，覆盖分辨率/系统版本/包装器/显存/可选锁帧。
-                    if (!gameEra.isEmpty()) {
-                        ContainerProfileHelper.applyEra(data, gameEra, isLockFpsChecked(view), socFamily(), physicalRamMb());
-                        // 引擎启动时要按年代选 OpenGL 驱动（古董/怀旧→Gladio+Vortek / 2D→骁龙 Gladio、Mali VirGL），必须落盘。
-                        data.put("gameEra", gameEra);
-                        // 同上：把预设写入的显存上限回填到驱动配置控件。
-                        graphicsDriverPicker.setGraphicsDriverConfig(
-                            data.optString("graphicsDriverConfig", graphicsDriverConfig));
+                    // 预设已在用户选档时写进控件；这里只落用户最终看到的值。
+                    // 新建的 30 帧勾选框仍通过 DXVK maxFrameRate 同步。
+                    data.put("gameEra", gameEra);
+                    if (GameEraPreset.OLD_3D.equals(GameEraPreset.normalize(gameEra))) {
+                        ContainerProfileHelper.applyFrameRateLimit(data, gameEra,
+                            isLockFpsChecked(view));
                     }
                     createContainerWithDeviceProfile(data);
                 }
@@ -520,27 +419,25 @@ public class ContainerDetailFragment extends Fragment {
     }
 
     /**
-     * 这台设备是 Adreno 还是 Mali —— 年代预设的驱动矩阵靠它分流。
-     * 指纹可能还没采完（异步预热），读不到就当未知（按 Adreno 处理）。
+     * 这台设备是 Adreno 还是非 Adreno 安全路线。指纹可能还没采完（异步预热），
+     * 读不到就按非 Adreno 处理，禁止猜 Adreno。
      */
     private String socFamily() {
         Context context = getContext();
-        if (context == null) return com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
+        if (context == null) return com.winlator.deviceprofile.GameEraPreset.SOC_NON_ADRENO;
         try {
             Context appContext = context.getApplicationContext() != null
                 ? context.getApplicationContext() : context;
             String family = com.winlator.deviceprofile.GameEraPreset.socFamily(
                 com.winlator.deviceprofile.DeviceProfileService.getFingerprint(appContext));
             if (!family.isEmpty()) return family;
-            // 指纹还没预热完（异步采集）：退回 GL 探针。
-            // 不能直接按 Adreno 兜底 —— 那会把 Mali 机器套成 Vortek + Gladio，而 Gladio
-            // 在 Mali 上出不了图，表现为"建完容器一启动就黑屏"。
-            return com.winlator.core.GPUHelper.isMali(appContext)
-                ? com.winlator.deviceprofile.GameEraPreset.SOC_MALI
-                : com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
+            // 指纹还没预热完（异步采集）：直接用 GL 探针值走唯一路线判定。
+            return com.winlator.deviceprofile.GameEraPreset.socFamily(
+                com.winlator.core.GPUHelper.glGetRenderer(appContext),
+                com.winlator.core.GPUHelper.glGetVendor(appContext), 0, "");
         }
         catch (Exception e) {
-            return com.winlator.deviceprofile.GameEraPreset.SOC_UNKNOWN;
+            return com.winlator.deviceprofile.GameEraPreset.SOC_NON_ADRENO;
         }
     }
 
@@ -767,7 +664,9 @@ public class ContainerDetailFragment extends Fragment {
         });
     }
 
-    private void setupGameEra(final View view, final Spinner sWinVersion) {
+    private void setupGameEra(final View view, final Spinner sWinVersion,
+                              final GraphicsDriverPicker graphicsDriverPicker,
+                              final DXWrapperPicker dxwrapperPicker) {
         final Spinner sGameEra = view.findViewById(R.id.SGameEra);
         if (sGameEra == null) return;
 
@@ -776,12 +675,12 @@ public class ContainerDetailFragment extends Fragment {
         initial = com.winlator.deviceprofile.GameEraPreset.normalize(initial);
         sGameEra.setSelection(indexOfEra(initial), false);
 
-        // Spinner 挂上监听后还会补发一次"当前项"回调；只有"还是那一项"的那次跳过，
-        // 否则会把用户已有的分辨率/Windows 版本覆盖成预设值。
+        // Spinner 挂上监听后还会补发一次"当前项"回调；那次只展示摘要，
+        // 旧容器打开时不改动任何已保存字段。
         final int initialIndex = indexOfEra(initial);
         final boolean[] initialCallbackHandled = {false};
-        // 编辑已有容器时，锁帧开关的真实状态看容器里已经写下的 30，而不是无脑勾上。
-        final boolean storedLockFps = !isEditMode() || "30".equals(
+        // 三档预设默认不锁 30；编辑旧容器时保留它已经写下的 30。
+        final boolean storedLockFps = isEditMode() && "30".equals(
             new KeyValueSet(isEditMode() ? container.getDXWrapperConfig() : "").get("framerate"));
         sGameEra.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -794,30 +693,21 @@ public class ContainerDetailFragment extends Fragment {
                 }
                 initialCallbackHandled[0] = true;
                 eraUserSelected = true;
-                applyEraToDetailUi(view, sWinVersion, ERA_VALUES[position], true);
+                applyEraToDetailUi(view, sWinVersion, ERA_VALUES[position],
+                    graphicsDriverPicker, dxwrapperPicker);
             }
 
             @Override
             public void onNothingSelected(AdapterView<?> parent) {}
         });
 
-        // 从简易页带过来的预设：分辨率已经由 prefillScreenSize 带过来（用户可能改过），
-        // 这里只补摘要文字 + Windows 版本，不拿预设值覆盖用户的分辨率。
+        // 从简易页带过来的新建预设：此时已能访问 env 页与所有 picker，
+        // 一次性把预设真正写进控件；旧容器不在这里套矩阵。
         if (!isEditMode() && com.winlator.deviceprofile.GameEraPreset.isPreset(initial)) {
-            updateEraNote(view, initial);
-            selectWinVersionWhenReady(sWinVersion,
-                com.winlator.deviceprofile.GameEraPreset.winVersion(initial), 20);
-            // 简易页带过来的预设：驱动下拉框也要按矩阵拨好，不然进高级页又回到默认值。
-            syncGraphicsDriverForEra(view, initial);
-            syncDXWrapperForEra(view, initial);
+            applyEraToDetailUi(view, sWinVersion, initial, graphicsDriverPicker, dxwrapperPicker);
         }
         else {
             updateEraNote(view, initial);
-            // 编辑已有容器且存了年代预设：保存时本来就会按矩阵重写驱动，
-            // 这里把控件先拨过去，避免"界面显示 Turnip、实际保存 Vortek"。
-            if (isEditMode() && com.winlator.deviceprofile.GameEraPreset.isPreset(initial)) {
-                syncGraphicsDriverForEra(view, initial);
-            }
         }
     }
 
@@ -880,61 +770,58 @@ public class ContainerDetailFragment extends Fragment {
     }
 
     /**
-     * 预设必须在前端看得见：选完就把分辨率、Windows 版本这些控件改成预设值，
-     * 用户看到的就是最终写进去的值，也可以再手动改回去。
+     * 用户选档时一次性把矩阵写进控件。之后保存只读控件，绝不重套整个矩阵，
+     * 所以用户随后手改的驱动、包装器、显存、env 和 D8VK 全部优先。
      */
-    private void applyEraToDetailUi(final View view, final Spinner sWinVersion, String era, boolean prefillControls) {
+    private void applyEraToDetailUi(final View view, final Spinner sWinVersion, String era,
+                                    final GraphicsDriverPicker graphicsDriverPicker,
+                                    final DXWrapperPicker dxwrapperPicker) {
         final String normalized = com.winlator.deviceprofile.GameEraPreset.normalize(era);
-        updateEraNote(view, normalized);
-        if (!prefillControls) return;
-
         if (!com.winlator.deviceprofile.GameEraPreset.isPreset(normalized)) {
-            // 切回自定义：预设强制改过的参数在这里一次性还原，用户看到的立刻回到默认。
-            setScreenSize(view, com.winlator.container.Container.DEFAULT_SCREEN_SIZE);
-            selectWinVersionWhenReady(sWinVersion,
-                com.winlator.win32.WinVersions.DEFAULT_VERSION, 20);
             syncLockFpsCheckBox(view, normalized, false);
+            updateEraNote(view, normalized);
             return;
         }
 
-        // 古董档不再强设分辨率：空串表示"保持用户当前选择"。
-        String eraScreenSize = com.winlator.deviceprofile.GameEraPreset.screenSize(normalized);
-        if (!eraScreenSize.isEmpty()) setScreenSize(view, eraScreenSize);
-        selectWinVersionWhenReady(sWinVersion, com.winlator.deviceprofile.GameEraPreset.winVersion(normalized), 20);
-        // 锁帧开关只在古董档出现，选了就默认勾上（之后用户随时可以取消）。
-        syncLockFpsCheckBox(view, normalized, true);
-        // 现代档要 VKD3D、2D 档要 WineD3D：控件也得跟着变，否则界面写着 DXVK、实际保存成别的。
-        syncDXWrapperForEra(view, normalized);
-        // 年代 × SoC 驱动矩阵同样要落到下拉框：预设说 Vortek + Gladio，界面就不能还停在 Turnip + Gladio，
-        // 否则保存时黑名单拿旧值弹窗、写进容器的也和注释不一致。
-        syncGraphicsDriverForEra(view, normalized);
-        applyEraEnvToEnvTab(normalized);
-    }
+        JSONObject data = new JSONObject();
+        try {
+            data.put("gameEra", normalized);
+            data.put("graphicsDriver", graphicsDriverPicker.getGraphicsDriver());
+            data.put("graphicsDriverConfig", graphicsDriverPicker.getGraphicsDriverConfig());
+            data.put("dxwrapper", dxwrapperPicker.getDXWrapper());
+            data.put("dxwrapperConfig", dxwrapperPicker.getDXWrapperConfig());
+            data.put("envVars", envVarsView != null ? envVarsView.getEnvVars() : "");
+            data.put("d8vk", d8vkForBlacklist(view));
+            data.put("winVersion", selectedWinVersion(view));
 
-    /** 预设要换 Direct3D 包装器时，把下拉框一起拨过去（现代→VKD3D，2D→WineD3D）。 */
-    private static void syncDXWrapperForEra(View view, String era) {
-        String wanted = com.winlator.deviceprofile.GameEraPreset.dxwrapper(era);
-        if (wanted.isEmpty()) return;
-        LinearLayout layout = view.findViewById(R.id.LLDXWrapper);
-        if (layout == null || layout.getChildCount() == 0) return;
-        View child = layout.getChildAt(0);
-        if (!(child instanceof TaggedSelectionBox)) return;
-        ((TaggedSelectionBox)child).setSelectedItem(DXWrappers.getName(wanted));
-    }
+            ContainerProfileHelper.applyEra(data, normalized, false, socFamily(), physicalRamMb());
 
-    /**
-     * 把年代 × SoC 矩阵写进驱动下拉框（新建和编辑两个页面都走这里）。
-     * 控件、落盘、黑名单校验看到的是同一个值，不会再"注释写 Vortek、控件还是 Turnip"。
-     */
-    private void syncGraphicsDriverForEra(View view, String era) {
-        LinearLayout layout = view.findViewById(R.id.LLGraphicsDriver);
-        if (layout == null) return;
-        String current = com.winlator.container.GraphicsDriverPicker.readGraphicsDriver(layout);
-        if (current.isEmpty()) return;
-        String updated = com.winlator.deviceprofile.GameEraPreset.applyDriverMatrix(
-            current, era, socFamily());
-        if (updated.equals(current)) return;
-        com.winlator.container.GraphicsDriverPicker.setGraphicsDriver(layout, updated);
+            String driver = data.optString("graphicsDriver", "");
+            if (!driver.isEmpty()) {
+                graphicsDriverPicker.setGraphicsDriver(driver);
+                graphicsDriverPicker.setGraphicsDriverConfig(
+                    data.optString("graphicsDriverConfig", ""));
+            }
+            String dxwrapper = data.optString("dxwrapper", "");
+            if (!dxwrapper.isEmpty()) {
+                dxwrapperPicker.setDXWrapper(dxwrapper);
+                dxwrapperPicker.setDXWrapperConfig(
+                    data.optString("dxwrapperConfig", ""));
+            }
+            String env = data.optString("envVars", "");
+            if (envVarsView != null) envVarsView.setEnvVars(new EnvVars(env));
+
+            String win = data.optString("winVersion", "");
+            if (!win.isEmpty()) selectWinVersionWhenReady(sWinVersion, win, 20);
+            CheckBox d8vk = view.findViewById(R.id.CBD8VK);
+            if (d8vk != null) d8vk.setChecked("1".equals(data.optString("d8vk", "0")));
+            // 三档默认不锁 30；用户要锁就自己勾，保存时只同步这一个键。
+            syncLockFpsCheckBox(view, normalized, false);
+        }
+        catch (JSONException e) {
+            Log.w(TAG_DEVICE_PROFILE, "cannot apply era preset to detail UI", e);
+        }
+        updateEraNote(view, normalized);
     }
 
     /** 锁帧开关只属于古董档；默认勾上，但状态由用户决定。 */
@@ -950,30 +837,6 @@ public class ContainerDetailFragment extends Fragment {
     private boolean isLockFpsChecked(View view) {
         CheckBox checkBox = view.findViewById(R.id.CBGameEraLockFps);
         return checkBox != null && checkBox.getVisibility() == View.VISIBLE && checkBox.isChecked();
-    }
-
-    /**
-     * 把预设的 env 直接写进环境变量页：用户切到那一页就能看到"这个年代到底加了什么"，
-     * 而不是等保存后才发现参数变了。已有的值优先，不会被覆盖。
-     */
-    private void applyEraEnvToEnvTab(String era) {
-        if (envVarsView == null) return;
-        JSONObject data = new JSONObject();
-        final Context context = getContext();
-        if (context == null) return;
-        try {
-            data.put("gameEra", era);
-            String current = envVarsView.getEnvVars();
-            // 预设自己写的那几行（mesa_glthread / Ren'Py 变量）也要立刻显示出来，
-            // 否则用户切到 2D 档后 env 页看着没变化，会以为预设没生效。
-            String withPreset = com.winlator.deviceprofile.EraConfigText.applyEnv(current, era);
-            String merged = ContainerProfileHelper.mergePlanEnv(withPreset,
-                planForNewContainer(context, data));
-            if (!merged.equals(current)) envVarsView.setEnvVars(new EnvVars(merged));
-        }
-        catch (JSONException e) {
-            Log.w(TAG_DEVICE_PROFILE, "cannot preview era env vars", e);
-        }
     }
 
     /** 编辑模式要等注册表读完、spinner 重新启用后再改，否则会被异步回填覆盖。 */

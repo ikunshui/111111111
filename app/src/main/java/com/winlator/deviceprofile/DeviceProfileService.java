@@ -169,15 +169,23 @@ public final class DeviceProfileService {
 
                     String renderer = GPUHelper.glGetRenderer(app);
                     if (renderer != null && !renderer.isEmpty()) facts.put(DeviceFingerprint.GL_RENDERER, renderer);
+                    String glVendor = GPUHelper.glGetVendor(app);
+                    if (glVendor != null && !glVendor.isEmpty()) facts.put(DeviceFingerprint.GL_VENDOR, glVendor);
 
                     short adrenoModelId = GPUHelper.getAdrenoModelId(app);
                     if (adrenoModelId > 0) facts.put(DeviceFingerprint.ADRENO_MODEL, String.valueOf(adrenoModelId));
+
                 }
             }
             catch (Throwable e) {
                 Log.e(TAG, "fingerprint collection partially failed, keeping collected fields", e);
                 DeviceProfileFileLogger.error(DeviceProfileFileLogger.RULES, "fingerprint collection partially failed", e);
             }
+            // 即使在采集 GPU 字段时发生异常，也要落唯一路线/T1-T3；缺失字段按非 Adreno、
+            // RAM 兜底，绝不让规则层拿到半套事实后多头判定。
+            DeviceFingerprint snapshot = new DeviceFingerprint(facts, System.currentTimeMillis());
+            facts.put(DeviceFingerprint.GPU_ROUTE, SocMatrix.gpuRoute(snapshot));
+            facts.put(DeviceFingerprint.CPU_TIER, SocMatrix.cpuTier(snapshot));
             fingerprint = new DeviceFingerprint(facts, System.currentTimeMillis());
             DeviceProfileFileLogger.fingerprint(DeviceProfileFileLogger.RULES, fingerprint);
             return fingerprint;
@@ -265,17 +273,51 @@ public final class DeviceProfileService {
     }
 
     private static String affinityLabel() {
-        return "up to 4 performance cores";
+        return "4-core affinity";
     }
 
-    /** 拓扑算法选出的 4 核列表；检测失败或非法时返回空串。 */
+    /**
+     * 拓扑算法选出的 4 核列表。检测失败（指纹里没有 cpu.perfList）时退回全核：
+     * 全核也是合法选择，并且不会越界；没有 cpu.cores 时返回空串，不下发动作。
+     */
     public static String buildAffinityCsv(DeviceFingerprint fingerprint) {
         if (fingerprint == null) return "";
         String perfList = fingerprint.get(DeviceFingerprint.CPU_PERF_LIST);
-        if (perfList.isEmpty() || !RuleSet.isValidCpuList(perfList)) {
-            return "";
+        if (!perfList.isEmpty() && RuleSet.isValidCpuList(perfList)) {
+            int cores = parseInt(fingerprint.get(DeviceFingerprint.CPU_CORES), 0);
+            if (cores <= 0 || validWithin(perfList, cores)) return perfList;
         }
-        return perfList;
+        // 同构/读不到/检测失败：全核。编号严格限定在 0..cores-1。
+        int cores = parseInt(fingerprint.get(DeviceFingerprint.CPU_CORES), 0);
+        if (cores <= 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < cores; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(i);
+        }
+        return sb.toString();
+    }
+
+    private static int parseInt(String text, int fallback) {
+        try {
+            return Integer.parseInt(text == null ? "" : text.trim());
+        }
+        catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static boolean validWithin(String csv, int cores) {
+        for (String item : csv.split(",")) {
+            try {
+                int index = Integer.parseInt(item.trim());
+                if (index < 0 || index >= cores) return false;
+            }
+            catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

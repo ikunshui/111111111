@@ -93,12 +93,12 @@ public final class ContainerProfileHelper {
     /**
      * 游戏年代预设落地：只处理规则表写不了的容器级配置。
      *
-     * - screenSize / winVersion / dxwrapper：分辨率、系统版本、包装器（现代档强制 VKD3D）；
+     * - winVersion / dxwrapper：系统版本、包装器；
      * - dxwrapperConfig：DirectDraw 包装器、可选帧率上限、DXVK 显存上限；
-     * - graphicsDriverConfig：Turnip 最大显存（老游戏"DXVK 卡加载"的主要开关）。
+     * - graphicsDriverConfig：老 3D / 2D 的 Adreno Vortek 显存上限。
      *
-     * **预设为主**：用户选了年代就以预设值覆盖容器里的旧值，不再"只填空缺"。
-     * DXVK 版本一律不写：2.4.1 兼容性最好，降级 2.3.1 会让别的游戏花屏/闪退。
+     * 预设只在用户明确选档时应用；之后用户在界面里手改的字段不会再被启动/保存
+     * 路径覆盖。D8VK 三档都写 0，但用户仍可在界面里手动打开。
      *
      * @param lockFrameRate 用户是否勾了"锁 30 帧"（只有老 3D 有；只走 DXVK maxFrameRate）
      */
@@ -138,6 +138,8 @@ public final class ContainerProfileHelper {
             // WineUtils.setWinVersion() 落到注册表。不写的话古董档会拿到默认的 Win10，
             // 红警2/CS1.6 这类老游戏直接起不来（用户实测就是这个现象）。
             data.put("winVersion", GameEraPreset.winVersion(normalized));
+            // 三档都要求 D8VK 关；这是预设值，之后用户手动打开仍会以控件为准。
+            data.put("d8vk", "0");
 
             String dxwrapper = GameEraPreset.dxwrapper(normalized, soc);
             // 现代档必须 VKD3D（DXVK 不实现 D3D12）；Mali 上 D3D 退回 WineD3D。
@@ -173,19 +175,9 @@ public final class ContainerProfileHelper {
             // 与上面 DXVK 侧的 maxDeviceMemory 是同一个数（双端严格同步）。
             applyVulkanMemoryConfig(data, normalized, soc, physicalRamMb);
 
-            // 环境变量：关掉 mesa_glthread、删掉 ZINK_* 这类现代变量，
-            // 并写入 Vulkan 侧显存池（Adreno 走 TU_OVERRIDE_HEAP_SIZE，Mali 跳过）。
+            // 环境变量：只写当前档唯一 env，先清空上一档的预设 env。
             data.put("envVars", EraConfigText.applyEnv(
                 data.optString("envVars", Container.DEFAULT_ENV_VARS), normalized, soc, physicalRamMb));
-
-            // 诊断用：DXVK 默认级别被写死成 none，闪退时什么线索都没有。
-            // 只影响日志，不影响渲染；容器自己设过就不动。
-            com.winlator.core.EnvVars vars =
-                new com.winlator.core.EnvVars(data.optString("envVars", Container.DEFAULT_ENV_VARS));
-            if (!vars.has("DXVK_LOG_LEVEL")) {
-                vars.put("DXVK_LOG_LEVEL", "warn");
-                data.put("envVars", vars.toString());
-            }
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH, "era applied: era=" + normalized
                 + " soc=" + (soc == null || soc.isEmpty() ? "unknown" : soc)
                 + " summary=" + GameEraPreset.summary(normalized, soc)
@@ -203,36 +195,50 @@ public final class ContainerProfileHelper {
     }
 
     /**
-     * 预设落盘前的最后一道闸：用「预设套完之后的最终值」再过一遍设备黑名单。
-     *
-     * 为什么需要：黑名单弹窗发生在套预设**之前**（用户点的是他看到的那个组合），
-     * 而年代矩阵在这之后还会改 Vulkan/OpenGL 段。预设一旦改出一个本机必崩的组合，
-     * 用户的那次确认就被静默覆盖了（2026-12-13 代码复查发现）。
-     *
-     * 这里不弹窗：该问的已经问过，直接按建议值修正并留痕。
-     *
-     * @return {driver, d8vk}，没有命中就原样返回。
+     * 只同步 30 帧勾选框。预设应用后用户可能再改这个开关，但其它手动参数不能重写。
+     * 勾选 = 写 30；取消 = 只移除仍是预设值的 30，用户自己填的 60 等保留。
      */
-    public static String[] enforceBlacklist(Context context, String driver, String d8vk) {
-        String currentDriver = driver == null ? "" : driver;
-        String currentD8vk = d8vk == null ? "0" : d8vk;
-        if (context == null) return new String[]{currentDriver, currentD8vk};
+    public static void applyFrameRateLimit(JSONObject data, String era, boolean lockFrameRate) {
+        if (data == null || !GameEraPreset.OLD_3D.equals(GameEraPreset.normalize(era))) return;
+        try {
+            String raw = data.optString("dxwrapperConfig", "");
+            Map<String, String> current = EraConfigText.firstSegment(raw);
+            if (lockFrameRate) {
+                Map<String, String> values = new LinkedHashMap<>();
+                values.put("framerate", String.valueOf(GameEraPreset.OLD_3D_FRAME_RATE));
+                data.put("dxwrapperConfig",
+                    EraConfigText.mergeFirstSegment(raw, values, new String[0]));
+            }
+            else if (String.valueOf(GameEraPreset.OLD_3D_FRAME_RATE).equals(current.get("framerate"))) {
+                data.put("dxwrapperConfig",
+                    EraConfigText.mergeFirstSegment(raw, new LinkedHashMap<String, String>(),
+                        new String[]{"framerate"}));
+            }
+        }
+        catch (JSONException e) {
+            Log.w(TAG, "cannot sync frame rate limit", e);
+        }
+    }
+
+    /**
+     * 黑名单只留日志：检测到就记录，但不弹窗、不拦截、不自动改用户设置。
+     * 返回命中的数量，方便调用方写日志。
+     */
+    public static int logBlacklist(Context context, String driver, String d8vk, String where) {
+        if (context == null) return 0;
         try {
             List<com.winlator.deviceprofile.DeviceBlacklist.Issue> issues =
-                com.winlator.deviceprofile.DeviceBlacklist.check(context, currentDriver, currentD8vk);
-            if (issues.isEmpty()) return new String[]{currentDriver, currentD8vk};
-            String fixedDriver = com.winlator.deviceprofile.DeviceBlacklist
-                .applySuggestions(issues, currentDriver);
-            String fixedD8vk = com.winlator.deviceprofile.DeviceBlacklist
-                .applyD8VK(issues, currentD8vk);
+                com.winlator.deviceprofile.DeviceBlacklist.check(context, driver, d8vk);
+            if (issues.isEmpty()) return 0;
             DeviceProfileFileLogger.warn(DeviceProfileFileLogger.UI,
-                "blacklist after preset: driver " + currentDriver + " -> " + fixedDriver
-                    + ", d8vk " + currentD8vk + " -> " + fixedD8vk);
-            return new String[]{fixedDriver, fixedD8vk};
+                "blacklist log-only[" + (where == null ? "" : where) + "]: driver=" + driver
+                    + " d8vk=" + d8vk + " issues=" + issues.size()
+                    + " detail=" + com.winlator.deviceprofile.DeviceBlacklist.describe(issues));
+            return issues.size();
         }
         catch (Throwable e) {
-            Log.w(TAG, "cannot enforce blacklist after preset", e);
-            return new String[]{currentDriver, currentD8vk};
+            Log.w(TAG, "cannot log blacklist", e);
+            return 0;
         }
     }
 
@@ -241,9 +247,9 @@ public final class ContainerProfileHelper {
      *
      * - 分辨率回默认、gameEra 清空（Windows 版本由页面/注册表那边一起改）；
      * - dxwrapperConfig 里该档拥有的键全部移除，历史遗留的 2.3.1 也一并清掉；
-     * - 现代档强制写过的 VKD3D 还原成 DXVK，用户自己选的 WINED3D 不碰。
+     * - 用户自己选的 WINED3D 不碰。
      */
-    public static void resetEra(JSONObject data, String previousEra) {
+    public static void resetEra(JSONObject data, String previousEra, String route) {
         if (data == null) return;
         String previous = GameEraPreset.normalize(previousEra);
         try {
@@ -251,24 +257,24 @@ public final class ContainerProfileHelper {
             if (!GameEraPreset.isPreset(previous)) return;
 
             data.put("screenSize", Container.DEFAULT_SCREEN_SIZE);
-            // 切回自定义：系统版本也回默认，否则用户从古董档切回来会一直停在 XP。
+            // 切回自定义：系统版本回默认。
             data.put("winVersion", com.winlator.win32.WinVersions.DEFAULT_VERSION);
 
             String currentDXWrapper = data.optString("dxwrapper", "");
-            String previousDXWrapper = GameEraPreset.dxwrapper(previous);
+            String previousDXWrapper = GameEraPreset.dxwrapper(previous, route);
             if (!previousDXWrapper.isEmpty() && previousDXWrapper.equals(currentDXWrapper)) {
                 data.put("dxwrapper", Container.DEFAULT_DXWRAPPER);
             }
 
             data.put("envVars", EraConfigText.resetEnv(
-                data.optString("envVars", Container.DEFAULT_ENV_VARS), previous));
+                data.optString("envVars", Container.DEFAULT_ENV_VARS), previous, route));
             data.put("dxwrapperConfig",
-                EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous));
+                EraConfigText.resetPreset(data.optString("dxwrapperConfig", ""), previous, route));
 
             // Vulkan 侧的显存池两个驱动都有（Turnip / Vortek 共用 maxDeviceMemory 键）。
             if (isTurnip(data) || isVortek(data)) {
                 data.put("graphicsDriverConfig",
-                    EraConfigText.resetTurnipPreset(data.optString("graphicsDriverConfig", ""), previous));
+                    EraConfigText.resetTurnipPreset(data.optString("graphicsDriverConfig", ""), previous, route));
             }
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
                 "era reset to custom from=" + previous);
@@ -293,19 +299,16 @@ public final class ContainerProfileHelper {
     }
 
     /**
-     * Vulkan 侧显存池。Turnip 读 maxDeviceMemory 出 TU_OVERRIDE_HEAP_SIZE，
-     * Vortek 读同一段配置自己的 maxDeviceMemory（VortekRendererComponent）。
-     *
-     * 注意：这里不能因为"这一档不压显存"就提前 return，否则老预设留下的 1024
-     * 会一直赖在配置里（2026-12-13 圣安地列斯全黑那次就是它）。
-     * Mali 走 VirGL，没有 Vulkan 池可压，直接跳过。
+     * Vulkan 侧显存池。老 3D / 2D 的 Adreno（Vortek）写 1024；新 3D 不强制。
+     * 非 Adreno 的 Vulkan 段保持用户当前值，什么都不写。
      */
     private static void applyVulkanMemoryConfig(JSONObject data, String era, String soc,
                                                int physicalRamMb) throws JSONException {
-        if (GameEraPreset.isMali(soc)) return;
+        if (!GameEraPreset.isAdreno(soc)) return;
         if (!isTurnip(data) && !isVortek(data)) return;
         data.put("graphicsDriverConfig",
-            EraConfigText.applyTurnipPreset(data.optString("graphicsDriverConfig", ""), era, physicalRamMb));
+            EraConfigText.applyTurnipPreset(data.optString("graphicsDriverConfig", ""), era, soc,
+                physicalRamMb));
     }
 
     /**
@@ -465,7 +468,7 @@ public final class ContainerProfileHelper {
 
             if (wantedOpenGL.equals(currentOpenGL)) return;
 
-            // Vulkan 段被显式关掉（none）是用户/黑名单给出的逃生口：
+            // Vulkan 段被显式关掉（none）是用户给出的逃生口：
             // 这台机器的 Vulkan 一建 instance 就崩，别再按 Mali 规则把 OpenGL 段改走。
             if (GraphicsDrivers.isVulkanDisabled(currentIds[0])) {
                 DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,

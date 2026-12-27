@@ -17,8 +17,10 @@ public final class DeviceFingerprint {
     /** 新 CPU 拓扑算法选出的 4 核亲和性列表（native 与 WoW64 共用）。 */
     public static final String CPU_PERF_LIST = "cpu.perfList";
     public static final String CPU_MAX_MHZ = "cpu.maxMhz";
-    /** 1 = 纯小核 / <=2 核，已下发低性能 WARN。 */
+    /** 1 = 纯小核，已下发低性能提示。 */
     public static final String CPU_LOW_PERF = "cpu.lowPerf";
+    /** 唯一 CPU 档位：t1 / t2 / t3，由 SocMatrix 固定顺序首个命中生成。 */
+    public static final String CPU_TIER = "cpu.tier";
     public static final String RAM_MB = "ram.mb";
     public static final String ADRENO_MODEL = "gpu.adrenoModel";
     public static final String GL_RENDERER = "gl.renderer";
@@ -27,6 +29,8 @@ public final class DeviceFingerprint {
     public static final String VK_API_VERSION = "vk.apiVersion";
     public static final String DRIVER_NAME = "driver.name";
     public static final String DRIVER_VERSION = "driver.version";
+    /** 唯一 GPU 路线：adreno / nonadreno；未知或缺字段也必须落到 nonadreno。 */
+    public static final String GPU_ROUTE = "gpu.route";
     /** 由调用方补入容器当前选择，不属于设备自身属性。 */
     public static final String PRIMARY_DRIVER = "graphics.primaryDriver";
     /** 容器当前选择的 DXVK 分支版本；DXVK_ASYNC 只对含 async 的版本有效。 */

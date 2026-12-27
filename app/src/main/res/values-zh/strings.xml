@@ -234,30 +234,30 @@
     <string name="quick_setup_adapt_failed">适配状态：规则不可用，将使用默认值</string>
     <string name="quick_setup_expand">展开</string>
     <string name="quick_setup_collapse">收起</string>
-    <string name="quick_setup_big_core">限制到 4 个性能核（CPU 亲和性）</string>
-    <string name="quick_setup_big_core_on">这个容器使用最多 4 个性能核 %1$s（默认）。2/4 核或同构设备使用全核；native 与 WoW64 同步；取消勾选则使用全部核心。</string>
+    <string name="quick_setup_big_core">限制到最多 4 个性能核（CPU 亲和性）</string>
+    <string name="quick_setup_big_core_on">这个容器使用 %1$s（最多 4 核）。6/8 核按最高频簇取，纯小核取前 4 核；native 与 WoW64 同步；取消勾选则使用全部核心。</string>
     <string name="quick_setup_big_core_unavailable">这台机器读不到 CPU 拓扑，将使用全部核心。</string>
     <string name="quick_setup_create">创建容器</string>
     <string name="quick_setup_advanced">高级设置</string>
     <string name="quick_setup_name_required">请填写容器名称</string>
-    <string name="quick_setup_big_core_hint">默认最多选 4 个性能核；2/4 核或同构设备使用全核。取消勾选则使用全部核心。</string>
+    <string name="quick_setup_big_core_hint">最多 4 核：≤4 核或同构全核，6/8 核按最高频簇取，纯小核取前 4 核。取消勾选则使用全部核心。</string>
     <string name="game_era">游戏预设</string>
-    <string name="era_entry_old3d">老3D游戏</string>
-    <string name="era_entry_any2d">任何2D游戏</string>
-    <string name="era_entry_new3d">新3D游戏（效果可能不理想，最好用云游戏）</string>
+    <string name="era_entry_old3d">经典老游戏 DX7-DX9（2000-2010）</string>
+    <string name="era_entry_any2d">2D / 视觉小说 / Galgame（不限年代）</string>
+    <string name="era_entry_new3d">3D 中高 / 次世代 DX10+（2011 至今）</string>
     <string name="era_entry_custom">自定义</string>
     <string name="game_era_note_custom">自定义：不套预设，完全按设备适配和你自己的设置执行。</string>
-    <string name="game_era_note_old3d">老3D游戏（DX7–DX9，红警2 / CS 1.6 / 罪恶都市 / 魔兽3）。骁龙（Adreno）：Vortek + Gladio + DXVK 1.10.3；天玑/麒麟（Mali）：VirGL + WineD3D。D8VK 默认关、显存 1GB、800x600、WinXP。清除 ZINK_DESCRIPTORS / ZINK_DEBUG，注入 mesa_glthread=false、TU_DEBUG=noconform。30 帧只走 DXVK maxFrameRate（下面的勾选框）；D8VK 是默认关闭的实验性高帧开关，部分老游戏不支持。</string>
-    <string name="game_era_note_any2d">任何2D游戏（DirectDraw / Ren\'Py / 视觉小说）。骁龙（Adreno）：Vortek + Gladio；天玑/麒麟（Mali）：VirGL + WineD3D；D8VK 关、cnc-ddraw、显存 1GB、1024x768、Win7。统一注入 RENPY_LESS_MEMORY=1、RENPY_GL_VSYNC=0、RENPY_DISABLE_JOYSTICK=1、mesa_glthread=false、TU_DEBUG=noconform。</string>
-    <string name="game_era_note_new3d">新3D游戏（DX10/11 + DX12）。骁龙（Adreno）：Turnip + DXVK 2.3.1（DX10/11）+ VKD3D（DX12）；天玑/麒麟（Mali）：VirGL + WineD3D。1280x720、Win10，不压 1GB 显存上限，不启用阻塞式 host 限帧。效果可能不理想，最好用云游戏。</string>
+    <string name="game_era_note_old3d">经典老游戏（DX7–DX9，2000-2010）。Adreno：Vortek + Gladio + WineD3D；DXVK 1.10.3 仅在手动切到 DXVK 时生效。非 Adreno 安全路线：VirGL + WineD3D。D8VK 关、显存 1GB、Win7，分辨率保持当前；Adreno 注入 mesa_glthread=false、TU_DEBUG=noconform，两条路线都写 MESA_EXTENSION_MAX_YEAR=2003，非 Adreno 不注入 TU_DEBUG。30 帧只走 DXVK maxFrameRate。</string>
+    <string name="game_era_note_any2d">2D / 视觉小说 / Galgame（不限年代）。Adreno：Vortek + Gladio + WineD3D；非 Adreno：VirGL + WineD3D。D8VK 关、cnc-ddraw、显存 1GB、Win7，分辨率保持当前。注入 mesa_glthread=false、RENPY_LESS_MEMORY=1、RENPY_GL_VSYNC=0、RENPY_DISABLE_JOYSTICK=1；只有 Adreno 再注入 TU_DEBUG=noconform。</string>
+    <string name="game_era_note_new3d">3D 中高 / 次世代（DX10+，2011 至今）。Adreno：Turnip + DXVK 2.3.1（DX10/11）+ VKD3D（DX12），OpenGL 保持当前，仅注入 TU_DEBUG=noconform。非 Adreno：Vulkan 保持当前、VirGL + WineD3D，不注入 Turnip env。D8VK 关、Win10、分辨率保持当前，显存不强制；效果可能不理想，最好用云游戏。</string>
     <string name="game_era_locked">已手动修改图形设置，预设切回「自定义」</string>
-    <string name="game_era_tip">提示：现在只有老3D游戏、任何2D游戏、新3D游戏三个核心预设和自定义。每档会按这台设备的 SoC 自动选一套驱动，说明里会写清楚最终用的是哪套；切回「自定义」会还原预设参数。</string>
+    <string name="game_era_tip">提示：三个年代预设 + 自定义。GPU 只按 Adreno / 非 Adreno 两条路线唯一判定，CPU 和 Box64 参数按厂商型号固定优先级命中 T1/T2/T3；旧预设 ID 会自动映射，旧容器不会在启动时被改参数。</string>
     <string name="game_era_tip_ok">知道了</string>
     <string name="game_era_note_with_summary">%1$s\n将套用：%2$s · %3$s</string>
     <string name="always_show_cursor_toggle">鼠标始终显示在最上层（关闭＝原版行为，只在窗口里显示）</string>
     <string name="d8vk_toggle">实验性高帧模式：D3D8 走 D8VK（默认关闭）</string>
     <string name="d8vk_warning">实验性：部分老游戏不支持 D8VK。开启后若黑屏、闪退或卡死，请关闭此开关。</string>
-    <string name="game_era_lock_fps">锁 30 帧上限（只走 DXVK maxFrameRate；老3D游戏可选）</string>
+    <string name="game_era_lock_fps">锁 30 帧上限（只走 DXVK maxFrameRate；经典老游戏可选）</string>
     <string name="game_era_applied">预设已套用：%1$s · %2$s</string>
     <string name="game_era_screen">分辨率 %1$s</string>
     <string name="game_era_keep_screen">分辨率保持当前</string>

@@ -1,8 +1,6 @@
 package com.winlator.deviceprofile;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -66,162 +64,105 @@ public final class EraConfigText {
     }
 
     /**
-     * 预设落地：写该档真正需要的键（显存 / DXVK 版本 / cnc-ddraw / 老 3D 可选锁帧），
-     * 同时把不属于当前档的旧版本值清掉。
+     * 预设落地：清掉上一档可能留下的所有预设键，再写当前档的唯一值。
+     * 这样从 2D 切到新 3D 不会残留下一个世界的 cnc-ddraw / 1GB 显存 / DXVK 版本。
      */
-    public static String applyPreset(String raw, String era, boolean lockFrameRate) {
-        return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_UNKNOWN, 0);
-    }
-
-    public static String applyPreset(String raw, String era, boolean lockFrameRate, String soc) {
-        return applyPreset(raw, era, lockFrameRate, soc, 0);
-    }
-
-    /**
-     * @param physicalRamMb 设备物理内存（MB），0 = 未知。用于把显存上限压到
-     *                      "物理内存 1/4"以内，防止显存池把安卓顶到 OOM。
-     */
-    public static String applyPreset(String raw, String era, boolean lockFrameRate, String soc,
+    public static String applyPreset(String raw, String era, boolean lockFrameRate, String route,
                                      int physicalRamMb) {
-        String normalized = GameEraPreset.normalize(era);
         Map<String, String> current = firstSegment(raw);
         Map<String, String> values =
-            fillOnly(GameEraPreset.dxwrapperConfig(normalized, lockFrameRate, soc, physicalRamMb), current);
-        List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
-        if (GameEraPreset.OLD_3D.equals(normalized) && !lockFrameRate
-            && String.valueOf(GameEraPreset.OLD_3D_FRAME_RATE).equals(current.get("framerate"))) {
-            remove.add("framerate");
-        }
-        return mergeFirstSegment(raw, values, remove.toArray(new String[0]));
+            GameEraPreset.dxwrapperConfig(era, lockFrameRate, route, physicalRamMb);
+        // 只清当前档拥有的键；用户在本档里后来手动改的其它键保持不动。
+        String[] remove = GameEraPreset.dxwrapperKeys(era, route);
+        return mergeFirstSegment(raw, values, remove);
     }
 
-    /**
-     * 显存这类键"以用户为准"：
-     * 用户已经填过非空、非 0 的值就原样保留，只给空白/默认的容器注入预设值。
-     */
-    private static Map<String, String> fillOnly(Map<String, String> preset, Map<String, String> current) {
-        Map<String, String> result = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : preset.entrySet()) {
-            if (GameEraPreset.isFillOnlyKey(entry.getKey())) {
-                String existing = current.get(entry.getKey());
-                if (existing != null && !existing.isEmpty() && !existing.equals("0")) continue;
-            }
-            result.put(entry.getKey(), entry.getValue());
-        }
-        return result;
+    public static String applyPreset(String raw, String era, boolean lockFrameRate, String route) {
+        return applyPreset(raw, era, lockFrameRate, route, 0);
     }
 
-    /** 切回自定义：清掉该档拥有的键 + 旧版本遗留的毒点。 */
+    public static String applyPreset(String raw, String era, boolean lockFrameRate) {
+        return applyPreset(raw, era, lockFrameRate, GameEraPreset.SOC_NON_ADRENO, 0);
+    }
+
+    /** 切回自定义：清掉预设拥有的 dxwrapper 键。 */
+    public static String resetPreset(String raw, String era, String route) {
+        String normalized = GameEraPreset.normalize(era);
+        if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
+        return mergeFirstSegment(raw, new LinkedHashMap<String, String>(),
+            GameEraPreset.dxwrapperKeys(normalized, route));
+    }
+
     public static String resetPreset(String raw, String era) {
-        return resetPreset(raw, era, GameEraPreset.SOC_UNKNOWN);
+        return resetPreset(raw, era, GameEraPreset.SOC_NON_ADRENO);
     }
 
-    public static String resetPreset(String raw, String era, String soc) {
+    /**
+     * Vulkan 侧显存上限（Vortek / Turnip 的 maxDeviceMemory）。
+     * 老 3D / 2D 的 Adreno 写 1024；新 3D 不强制，但切档时移除上一档的预设值。
+     */
+    public static String applyTurnipPreset(String raw, String era, String route, int physicalRamMb) {
         String normalized = GameEraPreset.normalize(era);
         if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
-
-        Map<String, String> current = firstSegment(raw);
-        List<String> remove = new ArrayList<>(legacyKeysToRemove(current, normalized, soc));
-        for (String key : GameEraPreset.dxwrapperKeys(normalized, soc)) remove.add(key);
-        // 显存撤掉"这一档预设写进去的那个值"；用户自己设的其它值保留。
-        if (String.valueOf(GameEraPreset.maxDeviceMemoryMb(normalized))
-            .equals(current.get("maxDeviceMemory"))) {
-            remove.add("maxDeviceMemory");
-        }
-        return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), remove.toArray(new String[0]));
+        Map<String, String> values = GameEraPreset.turnipConfig(normalized, route);
+        // 预设切档时清掉旧的 maxDeviceMemory，再把当前档应写的值写回。
+        // 新 3D 的“显存不强制”由此真正生效，不会继承上一档的 1GB。
+        return mergeFirstSegment(raw, values, new String[]{"maxDeviceMemory"});
     }
 
-    /**
-     * 旧版本预设写进去的值：DXVK 2.3.1、cnc-ddraw、1024MB 显存。
-     * 只在值确实等于我们写的那一个时才删，避免误伤用户自己设的其它值。
-     */
-    private static List<String> legacyKeysToRemove(Map<String, String> current, String era, String soc) {
-        List<String> remove = new ArrayList<>();
-        // 2.3.1 和 cnc-ddraw 以前是"毒点"，现在按年代 × SoC 矩阵分档启用：
-        // 这一档自己就要用它们的时候不能再删，否则预设刚写进去的版本/包装器立刻被清掉。
-        List<String> owned = new ArrayList<>();
-        for (String key : GameEraPreset.dxwrapperKeys(era, soc)) owned.add(key);
-        if (GameEraPreset.LEGACY_PINNED_DXVK_VERSION.equals(current.get("version"))
-            && !owned.contains("version")) {
-            remove.add("version");
-        }
-        if (GameEraPreset.LEGACY_DDRAW_WRAPPER.equals(current.get("ddrawWrapper"))
-            && !owned.contains("ddrawWrapper")) {
-            remove.add("ddrawWrapper");
-        }
-        return remove;
-    }
-
-    /**
-     * Vulkan 侧显存上限（Turnip 的 TU_OVERRIDE_HEAP_SIZE / Vortek 的 maxDeviceMemory）。
-     */
-    public static String applyTurnipPreset(String raw, String era) {
-        return applyTurnipPreset(raw, era, 0);
-    }
-
-    /**
-     * Vulkan 侧（Turnip / Vortek 的 maxDeviceMemory）：必须和 DXVK 侧同值，
-     * 所以物理内存兜底也要用同一个参数算。
-     */
     public static String applyTurnipPreset(String raw, String era, int physicalRamMb) {
-        String normalized = GameEraPreset.normalize(era);
-        Map<String, String> current = firstSegment(raw);
-        Map<String, String> values = fillOnly(GameEraPreset.turnipConfig(normalized, physicalRamMb), current);
-        if (values.isEmpty()) return raw == null ? "" : raw;
-        return mergeFirstSegment(raw, values, new String[0]);
+        return applyTurnipPreset(raw, era, GameEraPreset.SOC_NON_ADRENO, physicalRamMb);
     }
 
-    /**
-     * 切回自定义：只撤回"这一档预设写进去的那个值"，用户自己设的其它值保留。
-     * 预设值是年代映射出来的（1G/2G/4G 或物理内存兜底后的数），不是我们写的一律不动。
-     */
-    public static String resetTurnipPreset(String raw, String era) {
-        return resetTurnipPreset(raw, era, 0);
-    }
-
-    public static String resetTurnipPreset(String raw, String era, int physicalRamMb) {
+    public static String resetTurnipPreset(String raw, String era, String route) {
         String normalized = GameEraPreset.normalize(era);
         if (!GameEraPreset.isPreset(normalized)) return raw == null ? "" : raw;
         Map<String, String> current = firstSegment(raw);
-        String written = String.valueOf(GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb));
-        if (GameEraPreset.maxDeviceMemoryMb(normalized, physicalRamMb) <= 0
-            || !written.equals(current.get("maxDeviceMemory"))) {
+        int written = GameEraPreset.vulkanMemoryMb(normalized, route);
+        if (written <= 0 || !String.valueOf(written).equals(current.get("maxDeviceMemory"))) {
             return raw == null ? "" : raw;
         }
         return mergeFirstSegment(raw, new LinkedHashMap<String, String>(), new String[]{"maxDeviceMemory"});
     }
 
-    // ---- 环境变量串（"K=V K=V"，按空白分隔） ----
-
-    /** 把预设的 env 强制写进去（同名键覆盖），删掉现代变量，其它键原样保留。 */
-    public static String applyEnv(String rawEnv, String era) {
-        return applyEnv(rawEnv, era, GameEraPreset.SOC_UNKNOWN, 0);
+    public static String resetTurnipPreset(String raw, String era) {
+        return resetTurnipPreset(raw, era, GameEraPreset.SOC_NON_ADRENO);
     }
 
-    public static String applyEnv(String rawEnv, String era, String soc, int physicalRamMb) {
+    // ---- 环境变量串（"K=V K=V"，按空白分隔） ----
+
+    /** 预设拥有的 env 全部替换成当前档的唯一值；其它用户变量原样保留。 */
+    public static String applyEnv(String rawEnv, String era, String route, int physicalRamMb) {
         String normalized = GameEraPreset.normalize(era);
-        Map<String, String> values = GameEraPreset.envVars(normalized, soc, physicalRamMb);
-        String[] remove = GameEraPreset.envVarsToRemove(normalized);
-        if (values.isEmpty() && remove.length == 0) return rawEnv == null ? "" : rawEnv;
+        if (!GameEraPreset.isPreset(normalized)) return rawEnv == null ? "" : rawEnv;
         Map<String, String> env = parseEnv(rawEnv);
-        for (String key : remove) env.remove(key);
-        env.putAll(values);
+        for (String key : GameEraPreset.controlledKeys()) env.remove(key);
+        env.putAll(GameEraPreset.envVars(normalized, route, physicalRamMb));
         return joinEnv(env);
     }
 
-    /** 切回自定义：把预设写过、且值仍是预设值的 env 摘掉，用户改过的值保留。 */
-    public static String resetEnv(String rawEnv, String era) {
-        return resetEnv(rawEnv, era, GameEraPreset.SOC_UNKNOWN, 0);
+    public static String applyEnv(String rawEnv, String era, String route) {
+        return applyEnv(rawEnv, era, route, 0);
     }
 
-    public static String resetEnv(String rawEnv, String era, String soc, int physicalRamMb) {
-        Map<String, String> values = GameEraPreset.envVars(GameEraPreset.normalize(era), soc, physicalRamMb);
+    public static String applyEnv(String rawEnv, String era) {
+        return applyEnv(rawEnv, era, GameEraPreset.SOC_NON_ADRENO, 0);
+    }
+
+    /** 切回自定义：只摘掉仍是预设值的 env，用户手改过的值保留。 */
+    public static String resetEnv(String rawEnv, String era, String route, int physicalRamMb) {
+        Map<String, String> values =
+            GameEraPreset.envVars(GameEraPreset.normalize(era), route, physicalRamMb);
         if (values.isEmpty()) return rawEnv == null ? "" : rawEnv;
         Map<String, String> env = parseEnv(rawEnv);
         for (Map.Entry<String, String> entry : values.entrySet()) {
             if (entry.getValue().equals(env.get(entry.getKey()))) env.remove(entry.getKey());
         }
         return joinEnv(env);
+    }
+
+    public static String resetEnv(String rawEnv, String era) {
+        return resetEnv(rawEnv, era, GameEraPreset.SOC_NON_ADRENO, 0);
     }
 
     public static Map<String, String> parseEnv(String rawEnv) {

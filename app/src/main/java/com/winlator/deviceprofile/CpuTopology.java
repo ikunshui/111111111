@@ -13,28 +13,23 @@ import java.util.Set;
 /**
  * CPU 拓扑与 4 核亲和性选择。
  *
- * 规则：优先凑够 4 个性能核；没有 4 个可凑的核心时选全部核心；不硬编码核心号。
- * 主频 / cpu_capacity 只用于“实际拓扑”分类，不是 SoC 型号表。
+ * 固定优先级，唯一结果，不硬编码核心号：
  *
- * 选择策略：
- * - 2 核或 4 核：全部核心；
- * - 同构（只有一个性能层）或检测失败：全核，不限制；
- * - 纯小核 / <=2 核：全核硬跑，并返回 {@link #LOW_PERF_WARNING}；
- * - 有三层（超大核/大核/小核）：优先 2 个超大核（不足用大核顶），再取到 4 个；
- * - 只有大核+小核（没有超大核层）：从大核层开始取到 4 个，不够再用小核补；
- * - 没有小核：优先 2 个超大核（不足用大核顶），再取大核，凑够 4 个。
+ * - ≤4 核：全核；
+ * - 6/8 核：按实际频率/容量分簇，最高频簇先取，不足 4 个再从次高簇补，
+ *   最高簇超过 4 个只取该簇最高的 4 个；
+ * - 纯小核：按核编号取前 4 个，并返回低性能警告；
+ * - 同构、读不到或检测失败：全核。
  *
- * 所有返回的核心编号都来自实际读到的核心列表，保证不会越界。
+ * 主频 / cpu_capacity 只用于拓扑分簇，不是 SoC 型号表。所有返回的核心编号都来自
+ * 实际读到的核心列表，保证不会越界。native 与 WoW64 使用同一份列表（由调用方
+ * 以 key=both 下发），这里不区分进程位数。
  */
 public final class CpuTopology {
 
     public static final String SYSFS_CPU_ROOT = "/sys/devices/system/cpu";
 
     public static final int TARGET_CORES = 4;
-    /** capacity 是 Android 归一化相对性能值；低于最高核这个比例视为小核。 */
-    private static final double LITTLE_CAPACITY_RATIO = 0.65;
-    /** 没有 cpu_capacity 时退回主频；低频簇低于最高主频这个比例视为小核。 */
-    private static final double LITTLE_FREQ_RATIO = 0.80;
     /** 最高主频不超过它时，按低性能/纯小核处理（下发 WARN）。 */
     private static final long LOW_PERF_MAX_KHZ = 2_000_000L;
 
@@ -79,18 +74,21 @@ public final class CpuTopology {
     private final List<Tier> tiers;
     private final boolean useCapacity;
     private final boolean lowPerformance;
+    /** 至少有一个核心读不到主频时为 false：按检测失败处理，全核、不猜分簇。 */
+    private final boolean reliable;
 
     private CpuTopology(List<Core> cores) {
         this.cores = Collections.unmodifiableList(new ArrayList<>(cores));
         boolean allCap = !cores.isEmpty();
+        boolean allFreq = !cores.isEmpty();
         for (Core core : cores) if (core.capacity <= 0) { allCap = false; break; }
+        for (Core core : cores) if (core.maxFreqKhz <= 0) { allFreq = false; break; }
         this.useCapacity = allCap;
+        this.reliable = allFreq;
         this.tiers = buildTiers(this.cores, useCapacity);
-        this.lowPerformance = !this.cores.isEmpty()
-            && (this.cores.size() <= 2 || maxFreqKhz(this.cores) <= LOW_PERF_MAX_KHZ);
-        this.selected = Collections.unmodifiableList(lowPerformance
-            ? new ArrayList<>(this.cores)
-            : select(this.cores, this.tiers, useCapacity));
+        this.lowPerformance = this.reliable && maxFreqKhz(this.cores) <= LOW_PERF_MAX_KHZ;
+        this.selected = Collections.unmodifiableList(select(this.cores, this.tiers,
+            this.reliable, this.lowPerformance));
     }
 
     public static CpuTopology empty() {
@@ -107,8 +105,10 @@ public final class CpuTopology {
         int limit = Math.max(1, Math.min(maxCores, 256));
         for (int i = 0; i < limit; i++) {
             File dir = new File(cpuRoot, "cpu" + i);
+            // 目录存在但 cpufreq 读不到也要保留这个核心：这样“读不到主频”会走
+            // reliable=false 的全核兜底，而不是把核心悄悄漏掉。
+            if (!dir.isDirectory()) continue;
             long khz = readLong(new File(new File(dir, "cpufreq"), "cpuinfo_max_freq"));
-            if (khz <= 0) continue;
             int capacity = (int)Math.min(Integer.MAX_VALUE, readLong(new File(dir, "cpu_capacity")));
             found.add(new Core(i, khz, Math.max(0, capacity)));
         }
@@ -167,6 +167,7 @@ public final class CpuTopology {
         if (cores.isEmpty()) return "cpu topology: unavailable (sysfs not readable)";
         StringBuilder sb = new StringBuilder("cpu topology: cores=").append(cores.size())
             .append(" tiers=").append(tiers.size())
+            .append(" reliable=").append(reliable)
             .append(" selected=").append(affinityCoreCsv())
             .append(" maxMhz=").append(maxFreqMhz())
             .append(" layout=[");
@@ -207,42 +208,34 @@ public final class CpuTopology {
     }
 
     /**
-     * 只从实读核心中选，返回数量最多 {@link #TARGET_CORES} 的列表。
-     * 选择顺序最终会按核编号排序，避免 UI 和日志乱序。
+     * 固定优先级选择唯一列表。
+     *
+     * - ≤4 核：全核；
+     * - 检测失败（任一主频缺失）：全核；
+     * - 纯小核：按编号取前 4 个；
+     * - 同构（只有一个簇）：全核；
+     * - 6/8 核：从最高频簇开始按簇取，最多取 4 个；簇内先取编号靠后的核心，
+     *   这样同一簇的编号选择稳定（本机 8 核得到 4,5,6,7）。
      */
-    private static List<Core> select(List<Core> all, List<Tier> tiers, boolean useCapacity) {
+    private static List<Core> select(List<Core> all, List<Tier> tiers,
+                                     boolean reliable, boolean lowPerformance) {
         if (all.isEmpty()) return new ArrayList<>();
-        if (all.size() <= TARGET_CORES || tiers.size() <= 1) return new ArrayList<>(all);
-
-        long maxMetric = tiers.get(0).metric;
-        double littleRatio = useCapacity ? LITTLE_CAPACITY_RATIO : LITTLE_FREQ_RATIO;
-        List<Tier> performance = new ArrayList<>();
-        List<Tier> little = new ArrayList<>();
-        for (Tier tier : tiers) {
-            if (tier.metric < maxMetric * littleRatio) little.add(tier);
-            else performance.add(tier);
+        if (all.size() <= TARGET_CORES) return new ArrayList<>(all);
+        if (!reliable) return new ArrayList<>(all);
+        if (lowPerformance) {
+            List<Core> out = new ArrayList<>(all);
+            Collections.sort(out, (a, b) -> Integer.compare(a.index, b.index));
+            return new ArrayList<>(out.subList(0, Math.min(TARGET_CORES, out.size())));
         }
+        if (tiers.size() <= 1) return new ArrayList<>(all);
 
         Set<Integer> picked = new HashSet<>();
         List<Core> out = new ArrayList<>();
-        if (!performance.isEmpty()) {
-            if (!little.isEmpty() && performance.size() == 1) {
-                // 只有一层性能核 + 小核：没有可区分的超大核，直接先挑这一层。
-                addTier(out, picked, performance.get(0), TARGET_CORES);
-            }
-            else {
-                // 有超大核层时最多取 2 个；大核/超大核补足到 4 个。
-                addTier(out, picked, performance.get(0), Math.min(2, TARGET_CORES));
-                for (int i = 1; i < performance.size() && out.size() < TARGET_CORES; i++) {
-                    addTier(out, picked, performance.get(i), TARGET_CORES - out.size());
-                }
-            }
-        }
-        for (Tier tier : little) {
+        for (Tier tier : tiers) {
             if (out.size() >= TARGET_CORES) break;
             addTier(out, picked, tier, TARGET_CORES - out.size());
         }
-        // 极端情况下（拓扑有缺口）再把所有还没选中的核心补齐，绝不硬编码编号。
+        // 拓扑有缺口时补齐；仍然是实读核心，绝不写不存在的编号。
         for (Tier tier : tiers) {
             if (out.size() >= TARGET_CORES) break;
             addTier(out, picked, tier, TARGET_CORES - out.size());

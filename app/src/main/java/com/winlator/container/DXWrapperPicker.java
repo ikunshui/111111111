@@ -70,6 +70,28 @@ public class DXWrapperPicker {
         return dxwrapperConfig.toString();
     }
 
+    /** 年代预设选档时回填 Direct3D 包装器。 */
+    public void setDXWrapper(String dxwrapper) {
+        if (container.getChildCount() == 0) return;
+        View child = container.getChildAt(0);
+        if (!(child instanceof TaggedSelectionBox)) return;
+        String id = DXWrappers.parseIdentifier(dxwrapper);
+        ((TaggedSelectionBox)child).setSelectedItem(DXWrappers.getName(id));
+    }
+
+    /**
+     * 回填包装器配置（DXVK 版本 / cnc-ddraw / 显存 / DirectX 12 段）。
+     * 调用方先 {@link #setDXWrapper(String)}，再调用这里。
+     */
+    public void setDXWrapperConfig(String dxwrapperConfig) {
+        KeyValueSet[] configs = DXWrappers.parseConfigs(getDXWrapper(), dxwrapperConfig);
+        for (int i = 0; i < container.getChildCount() && i < configs.length; i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof TaggedSelectionBox)) continue;
+            ((TaggedSelectionBox) child).setTag(configs[i].toString());
+        }
+    }
+
     private static void showDXWrapperConfigDialog(String dxwrapper, String graphicsDriver, View anchor) {
         switch (dxwrapper) {
             case DXWrappers.DXVK:

@@ -1,4 +1,4 @@
-name: Publish built APK to existing release
+name: Publish built APK to public release
 
 on:
   workflow_dispatch:
@@ -6,15 +6,19 @@ on:
       run_id:
         description: '包含 Winlator-Debug-APK 产物的 Actions run id'
         required: true
-        default: '51961115585'
+        default: ''
       tag:
-        description: '要覆盖的 Release tag'
+        description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.2-beta'
+        default: 'v1.3-beta'
       asset_name:
-        description: 'Release 里要覆盖的 APK 文件名'
+        description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.2Beta.apk'
+        default: 'Winlatorikun1.3Beta.apk'
+      release_title:
+        description: 'Release 标题'
+        required: true
+        default: 'Winlator 深度优化版 1.3 Beta'
 
 permissions:
   actions: read
@@ -33,14 +37,31 @@ jobs:
           gh run download "$RUN_ID" -n Winlator-Debug-APK -D dist -R "$GITHUB_REPOSITORY"
           find dist -type f -name '*.apk' -print
 
-      - name: Overwrite release asset
+      - name: Create or overwrite public release asset
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
           ASSET_NAME: ${{ inputs.asset_name }}
+          RELEASE_TITLE: ${{ inputs.release_title }}
         run: |
           APK=$(find dist -type f -name '*.apk' | head -n 1)
           test -n "$APK"
           cp "$APK" "$ASSET_NAME"
-          gh release upload "$TAG" "$ASSET_NAME" --clobber -R "$GITHUB_REPOSITORY"
+          NOTES=$(cat <<'EOF'
+          1.3 更新：
+          - 年代预设重做为三档：经典老游戏 DX7-DX9、2D/视觉小说/Galgame、3D 中高/次世代 DX10+。
+          - GPU 改为 Adreno / 非 Adreno 安全路线唯一判定；非 Adreno 使用 VirGL + WineD3D。
+          - CPU 改为骁龙/天玑/麒麟/Exynos/Tensor/展锐固定优先级 T1/T2/T3，Box64 按档位唯一下发。
+          - CPU 亲和性最多 4 核：≤4 核、同构全核；6/8 核按最高频簇；纯小核取前 4 核并提示；native 与 WoW64 同列表。
+          - 三档预设 D8VK 关、Win7/Win10、驱动与 env 按唯一矩阵写入；显存/分辨率不再继承旧档。
+          - 删除黑名单拦截弹窗和自动修正，只保留日志；启动不再覆盖用户手改参数。
+          - 修复旧预设 ID 兼容映射、旧容器启动不重写配置。
+          EOF
+          )
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET_NAME" --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "$RELEASE_TITLE" --notes "$NOTES" -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$ASSET_NAME" --title "$RELEASE_TITLE" --notes "$NOTES" -R "$GITHUB_REPOSITORY"
+          fi
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size)"' -R "$GITHUB_REPOSITORY"

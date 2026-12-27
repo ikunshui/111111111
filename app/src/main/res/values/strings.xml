@@ -383,29 +383,29 @@
     <string name="quick_setup_adapt_failed">Adaptation status: rules unavailable, defaults will be used</string>
     <string name="quick_setup_expand">Expand</string>
     <string name="quick_setup_collapse">Collapse</string>
-    <string name="quick_setup_big_core">Limit to 4 performance cores (CPU affinity)</string>
-    <string name="quick_setup_big_core_on">This container uses up to 4 performance cores %1$s (default). 2/4-core or homogeneous devices use all cores; native and WoW64 stay in sync. Untick to use all cores.</string>
+    <string name="quick_setup_big_core">Limit to at most 4 performance cores (CPU affinity)</string>
+    <string name="quick_setup_big_core_on">This container uses %1$s (at most 4 cores). 6/8-core devices take the highest-frequency clusters; pure little-core devices take the first 4. Native and WoW64 stay in sync; untick to use all cores.</string>
     <string name="quick_setup_big_core_unavailable">CPU topology not readable on this device, all cores will be used.</string>
     <string name="quick_setup_create">Create container</string>
     <string name="quick_setup_advanced">Advanced settings</string>
     <string name="quick_setup_name_required">Please enter a container name</string>
-    <string name="quick_setup_big_core_hint">Uses up to 4 performance cores by default; 2/4-core or homogeneous devices use all cores. Untick to use all cores.</string>
+    <string name="quick_setup_big_core_hint">At most 4 cores: ≤4-core or homogeneous devices use all, 6/8-core devices take the highest-frequency clusters, pure little-core devices take the first 4. Untick to use all cores.</string>
     <string name="game_era">Game preset</string>
-    <string name="era_entry_old3d">Older 3D games · DX7–DX9</string>
-    <string name="era_entry_any2d">Any 2D game · DirectDraw / Ren\'Py</string>
-    <string name="era_entry_new3d">New 3D games (may perform poorly; cloud gaming recommended)</string>
+    <string name="era_entry_old3d">Classic games DX7-DX9 (2000-2010)</string>
+    <string name="era_entry_any2d">2D / Visual novel / Galgame (any era)</string>
+    <string name="era_entry_new3d">Mid/high 3D · DX10+ (2011+)</string>
     <string name="era_entry_custom">Custom</string>
     <string name="game_era_note_custom">Custom: no preset, everything follows the device rules and your own settings.</string>
-    <string name="game_era_note_old3d">Older 3D (DX7–DX9; Red Alert 2 / CS 1.6 / GTA Vice City / Warcraft III). Adreno: Vortek + Gladio + DXVK 1.10.3; Mali: VirGL + WineD3D. D8VK off by default, 1 GB video memory, 800x600, Windows XP. ZINK_DESCRIPTORS/ZINK_DEBUG are removed; mesa_glthread=false and TU_DEBUG=noconform are injected. 30 fps only through DXVK maxFrameRate (checkbox). D8VK is an experimental high-frame switch and some old games do not support it.</string>
-    <string name="game_era_note_any2d">Any 2D game (DirectDraw / Ren\'Py / visual novels). Adreno: Vortek + Gladio; Mali: VirGL + WineD3D; D8VK off, cnc-ddraw, 1 GB video memory, 1024x768, Windows 7. Injects RENPY_LESS_MEMORY=1, RENPY_GL_VSYNC=0, RENPY_DISABLE_JOYSTICK=1, mesa_glthread=false, TU_DEBUG=noconform.</string>
-    <string name="game_era_note_new3d">New 3D (DX10/11 + DX12). Adreno: Turnip + DXVK 2.3.1 (DX10/11) + VKD3D (DX12); Mali: VirGL + WineD3D. 1280x720, Windows 10, no 1 GB video-memory cap, no blocking host frame limiter. Performance may be poor; cloud gaming is recommended.</string>
+    <string name="game_era_note_old3d">Classic games (DX7–DX9, 2000-2010). Adreno: Vortek + Gladio + WineD3D; DXVK 1.10.3 applies only after a manual switch to DXVK. Non-Adreno safe route: VirGL + WineD3D. D8VK off, 1 GB video memory, Windows 7, resolution unchanged; Adreno injects mesa_glthread=false and TU_DEBUG=noconform, both routes write MESA_EXTENSION_MAX_YEAR=2003, and non-Adreno gets no TU_DEBUG. 30 fps only via DXVK maxFrameRate.</string>
+    <string name="game_era_note_any2d">2D / visual novel / Galgame (any era). Adreno: Vortek + Gladio + WineD3D; non-Adreno: VirGL + WineD3D. D8VK off, cnc-ddraw, 1 GB video memory, Windows 7, resolution unchanged. Injects mesa_glthread=false, RENPY_LESS_MEMORY=1, RENPY_GL_VSYNC=0, RENPY_DISABLE_JOYSTICK=1; only Adreno also gets TU_DEBUG=noconform.</string>
+    <string name="game_era_note_new3d">Mid/high 3D (DX10+, 2011+). Adreno: Turnip + DXVK 2.3.1 (DX10/11) + VKD3D (DX12), OpenGL unchanged, only TU_DEBUG=noconform injected. Non-Adreno: Vulkan unchanged, VirGL + WineD3D, no Turnip env. D8VK off, Windows 10, resolution unchanged, no forced video-memory cap; performance may be poor, cloud gaming recommended.</string>
     <string name="game_era_locked">Graphics settings changed manually, preset switched back to Custom</string>
-    <string name="game_era_tip">Tip: there are now three core presets — Older 3D, Any 2D, and New 3D — plus Custom. Each chooses its driver stack from your SoC; the note under the picker shows the exact stack. Switching back to Custom restores preset parameters.</string>
+    <string name="game_era_tip">Tip: three era presets plus Custom. GPU uses exactly one Adreno/non-Adreno safe route, CPU and Box64 use a single first-match T1/T2/T3 rule. Old preset IDs map automatically, and existing containers are never rewritten at launch.</string>
     <string name="game_era_tip_ok">Got it</string>
     <string name="always_show_cursor_toggle">Always draw the cursor on top (off = stock behaviour, cursor only inside windows)</string>
     <string name="d8vk_toggle">Experimental high-frame mode: translate D3D8 with D8VK (off by default)</string>
     <string name="d8vk_warning">Experimental: some older games do not support D8VK. If a game shows a black screen, crashes, or hangs, turn this off.</string>
-    <string name="game_era_lock_fps">Cap at 30 fps (DXVK maxFrameRate only; older 3D games)</string>
+    <string name="game_era_lock_fps">Cap at 30 fps (DXVK maxFrameRate only; classic games)</string>
     <string name="game_era_note_with_summary">%1$s\nApplies: %2$s · %3$s</string>
     <string name="game_era_applied">Preset applied: %1$s · %2$s</string>
     <string name="game_era_screen">Resolution %1$s</string>

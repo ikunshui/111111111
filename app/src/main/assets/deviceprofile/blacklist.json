@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "listId": "winlator-device-blacklist",
-  "listVersion": "1.2.0",
-  "note": "设备不兼容黑名单：命中即在新建/修改容器保存前拦截，并给出可一键执行的修改建议。when 与 rules.json 的条件树同构（all/any/none + eq/neq/in/none_of/contains/gte/lte），facts 取自设备指纹。分界线：Turnip 只支持 Adreno 6xx/7xx/8xx；非 Adreno（Mali / PowerVR / Xclipse）一律只能用 Vortek。Vulkan 建 instance 就崩的机型（Mali-G51 这一档实测）直接建议 Vulkan=none，只走 OpenGL。",
+  "listVersion": "1.3.0",
+  "note": "仅诊断日志：命中只写日志，不弹窗、不拦截保存、不自动修改用户设置。GPU 路线以 SocMatrix 唯一判定为准，规则树按固定优先级首个命中；此文件不再驱动任何 UI 拦截。",
   "entries": [
     {
       "id": "gpu.mali.g51.vulkan.vortek",

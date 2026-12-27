@@ -262,30 +262,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 if (intent.hasExtra("exec_path")) win32AppWorkarounds.applyStartupWorkarounds(FileUtils.getName(intent.getStringExtra("exec_path")));
             }
 
-            // 年代预设：古董档本来想用 Zink 跑老游戏的 D3D8，但 Mali 上 Zink 必崩（Vortek 包装的
-            // Vulkan 一进游戏整进程消失），所以降级成 VirGL。
-            // 关键：这里只改"还是 Zink"的情况。用户在容器里明确改成了 Gladio/VirGL 时，
-            // 说明他自己试过并选了这条路，不能再被年代预设悄悄改回去——否则界面上写着 Gladio，
-            // 实际跑的是 VirGL，测多少轮都看不到变化（2026-12-12 实机踩到）。
-            final String launchEra = GameEraPreset.normalize(container.getGameEra());
-            // 年代 × SoC 矩阵：Mali 上 Gladio 不可用，统一降到 VirGL（GameEraPreset 内部已按 soc 分流）。
-            final String launchSoc = com.winlator.core.GPUHelper.isMali(this)
-                ? GameEraPreset.SOC_MALI : GameEraPreset.SOC_ADRENO;
-            String eraOpenGL = GameEraPreset.openGLDriver(launchEra, launchSoc);
-            if (!eraOpenGL.isEmpty()) {
-                String currentOpenGL = GraphicsDrivers.parseIdentifiers(graphicsDriver)[1];
-                // 只改"还是 Zink"的情况（默认值）。用户明确改成了 Gladio/VirGL，
-                // 说明他试过并选了这条路，预设不能再悄悄改回去（2026-12-12 实机踩过）。
-                if (GraphicsDrivers.ZINK.equals(currentOpenGL)) {
-                    graphicsDriver = GraphicsDrivers.replaceOpenGLDriver(graphicsDriver, eraOpenGL);
-                    DeviceProfileFileLogger.step(launchEra + " era: OpenGL driver forced to "
-                        + eraOpenGL + " (from " + currentOpenGL + ", soc=" + launchSoc + ")");
-                }
-                else {
-                    DeviceProfileFileLogger.step(launchEra + " era: keep user OpenGL driver "
-                        + currentOpenGL + ", era override skipped");
-                }
-            }
             this.graphicsDriver = GraphicsDrivers.parseIdentifiers(graphicsDriver);
             this.graphicsDriverConfig = GraphicsDrivers.parseConfigs(graphicsDriver, graphicsDriverConfig);
             this.dxwrapper = DXWrappers.parseIdentifier(dxwrapper);
@@ -301,29 +277,8 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
             }
             this.dxwrapperConfig = DXWrappers.parseConfigs(this.dxwrapper, dxwrapperConfig);
 
-            // 显存上限最后一道保险：保存路径、启动路径、规则表都可能把 1GB 覆盖掉，
-            // 这里在真正拉起 wine 之前再核一遍并写日志。
-            // 老引擎（RenderWare / 早期 2D / Ren'Py）都是按驱动上报的显存来申请表面，
-            // 报成 0（无上限）在手机上会直接"爆显存 → c0000005"。
-            // 必须放在 dxwrapperConfig 解析之后：之前放在前面读到的是 null 字段，
-            // 容器一打开就 NPE 直接闪退（2026-12-13 实机踩到，见 device_profile_session 日志）。
-            if (GameEraPreset.wantsVideoMemoryCap(launchEra)) {
-                String cap = String.valueOf(GameEraPreset.maxDeviceMemoryMb(launchEra));
-                if (DXWrappers.DXVK.equals(this.dxwrapper)) {
-                    String currentDxCap = this.dxwrapperConfig[0].get("maxDeviceMemory", "0");
-                    if ("0".equals(currentDxCap) || currentDxCap.isEmpty()) {
-                        this.dxwrapperConfig[0].put("maxDeviceMemory", cap);
-                        DeviceProfileFileLogger.step(launchEra + " era: DXVK maxDeviceMemory forced to " + cap + "MB");
-                    }
-                }
-                if (GraphicsDrivers.TURNIP.equals(this.graphicsDriver[0])) {
-                    String currentHeap = this.graphicsDriverConfig[0].get("maxDeviceMemory", "0");
-                    if ("0".equals(currentHeap) || currentHeap.isEmpty()) {
-                        this.graphicsDriverConfig[0].put("maxDeviceMemory", cap);
-                        DeviceProfileFileLogger.step(launchEra + " era: TU_OVERRIDE_HEAP_SIZE forced to " + cap + "MB");
-                    }
-                }
-            }
+            // 年代预设只在用户选档时写容器配置；启动路径不再悄悄改驱动、显存或 env，
+            // 保证用户在界面里手改的值优先。
         }
 
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("graphics config parsed: driver="
@@ -686,28 +641,6 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
             envVars.putAll(container.getEnvVars());
             if (shortcut != null) envVars.putAll(shortcut.getExtra("envVars"));
-            // 旧版本升级上来的容器可能残留 ZINK_*：这几档（古董 / 怀旧 / 2D）已经完全不碰 Zink，
-            // 保存路径会删，但"只启动不保存"的老容器只有这里能兜住 —— 否则 ZINK_DEBUG
-            // 会被 Zink 之外的驱动当成噪声带进环境。只删不写，不动用户自己设的其他变量。
-            for (String legacyKey : GameEraPreset.envVarsToRemove(container.getGameEra())) {
-                if (envVars.has(legacyKey)) {
-                    envVars.remove(legacyKey);
-                    DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
-                        "legacy env dropped: " + legacyKey + " (era=" + container.getGameEra() + ")");
-                }
-            }
-            if (GameEraPreset.needsGlThreadDisabled(container.getGameEra())) {
-                // 老 3D 与任何 2D 都强制关闭 Mesa glthread。Gladio 不保证支持 Mesa 的
-                // glthread 线程模型；即使变量被忽略，也按"关闭"处理并留下原因，避免
-                // 老游戏把渲染/音频线程再拆成更多 GL worker。
-                boolean changed = !"false".equals(envVars.get("mesa_glthread"));
-                envVars.put("mesa_glthread", "false");
-                envVars.put("MESA_GLTHREAD", "false");
-                DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
-                    "era env forced: mesa_glthread=false (era=" + container.getGameEra()
-                        + ", Gladio old-game policy, no Mesa glthread guarantee"
-                        + (changed ? ", changed" : "") + ")");
-            }
             if (!envVars.has("WINEESYNC")) envVars.put("WINEESYNC", "1");
 
             guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());
@@ -1224,16 +1157,12 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         return inputControlsView;
     }
 
-    /** 容器/快捷方式上的 D8VK 开关，默认开；关掉则用 Wine 自带 d3d8。 */
+    /** 容器/快捷方式上的 D8VK 实验开关，默认关；关掉则用 Wine 自带 d3d8。 */
     private boolean isD8VKEnabled() {
-        // D8VK 是 D3D8 -> Vulkan，最终落到 Vortek；Mali 上这条链路出不了图，
-        // 进游戏直接崩（麒麟 710A 实测：esync 之后就没了）。Mali 一律走 Wine 自带 d3d8。
+        // D8VK 三档预设都关，但用户手动打开优先；这里只保留 Vulkan 被彻底关掉时
+        // 的硬技术约束（没有 Vulkan 就无法运行 D8VK）。
         if (GraphicsDrivers.isVulkanDisabled(graphicsDriver[0])) {
             DeviceProfileFileLogger.step("d8vk disabled: Vulkan turned off for this container, using wine d3d8");
-            return false;
-        }
-        if (com.winlator.core.GPUHelper.isMali(this)) {
-            DeviceProfileFileLogger.step("d8vk disabled: Mali has no usable Vulkan path, using wine d3d8");
             return false;
         }
         try {

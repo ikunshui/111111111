@@ -250,6 +250,8 @@ public class DeviceProfileFragment extends Fragment {
         appendLine(sb, "ABI", fingerprint.get(DeviceFingerprint.ABI));
         appendLine(sb, "Android API", fingerprint.get(DeviceFingerprint.ANDROID_API));
         appendLine(sb, "SoC", fingerprint.get(DeviceFingerprint.SOC_MODEL));
+        appendLine(sb, "GPU route", fingerprint.get(DeviceFingerprint.GPU_ROUTE));
+        appendLine(sb, "CPU tier", fingerprint.get(DeviceFingerprint.CPU_TIER));
         appendLine(sb, "CPU cores", fingerprint.get(DeviceFingerprint.CPU_CORES));
         String affinity = fingerprint.get(DeviceFingerprint.CPU_PERF_LIST);
         if (!affinity.isEmpty()) appendLine(sb, "CPU affinity", affinity);

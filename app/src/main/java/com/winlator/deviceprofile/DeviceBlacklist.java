@@ -13,12 +13,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 设备不兼容黑名单：某些 SoC/GPU 上有"一开就崩"的选项组合。
+ * 设备不兼容诊断：某些 SoC/GPU 上有"一开就崩"的选项组合。
  *
- * 和 rules.json 的分工：
- * - rules.json 负责"这台设备该用什么"（自动参数优化）；
- * - 黑名单负责"这台设备绝对不能用什么"（拦截 + 可一键修正），只做提示与建议，
- *   不在后台偷偷改用户设置 —— 改不改由用户在弹窗里点。
+ * 1.3 起只保留日志：不再弹窗、不再拦截保存、不再自动更改用户设置。
  *
  * 匹配条件复用 {@link Condition}，facts 就是设备指纹，两条链路的口径完全一致。
  *
@@ -51,13 +48,6 @@ public final class DeviceBlacklist {
             this.detail = detail == null ? "" : detail;
         }
 
-        /** 给弹窗用的一行摘要：Mali 用 Zink 会直接崩 → 改为 vortek,gladio */
-        public String summary() {
-            StringBuilder sb = new StringBuilder();
-            sb.append(title);
-            if (!suggestValue.isEmpty()) sb.append("  →  改成 ").append(suggestValue);
-            return sb.toString();
-        }
     }
 
     private static List<Entry> cached;
@@ -97,7 +87,7 @@ public final class DeviceBlacklist {
         values.put("graphicsDriver", graphicsDriver == null ? "" : graphicsDriver);
         values.put("d8vk", d8vk == null ? "0" : d8vk);
 
-        // 内建规则不依赖 json，即使设备黑名单加载失败也要生效。
+        // 内建规则不依赖 json，即使设备黑名单加载失败也保留诊断。
         List<Entry> entries = entries(context);
 
         List<Issue> issues = new ArrayList<>();
@@ -116,7 +106,7 @@ public final class DeviceBlacklist {
         // 2026-12-13 曾有过一条内建规则「Turnip + Gladio → 黑屏只剩声音」，已删除。原因：
         // 它来自《圣安地列斯》（老 3D）一轮对照，但那只是"这套组合跑不动这个 3D 游戏"，
         // 当天用《心跳文学部》（Ren'Py / 2D）实测 Turnip + Gladio 完全正常，能进主菜单。
-        // 黑名单的口径是"这台设备上确定一开就崩、一点都用不了"，
+        // 诊断的口径是"这台设备上确定一开就崩、一点都用不了"，
         // "某个游戏类型下不好用"属于预设/说明的范畴，不能拿去拦所有人的容器保存。
         // 老 3D 游戏改用 Vortek + Gladio 的建议写在老 3D 预设说明里。
         return issues;
@@ -138,41 +128,10 @@ public final class DeviceBlacklist {
         return null;
     }
 
-    /**
-     * 把所有建议合成一个新的 graphicsDriver 值：只替换命中项所属的那一段，
-     * 另一段保持用户原来的选择。
-     */
-    public static String applySuggestions(List<Issue> issues, String graphicsDriver) {
-        String[] parts = GraphicsDrivers.parseIdentifiers(graphicsDriver);
-        String vulkan = parts[0];
-        String openGL = parts[1];
-        for (Issue issue : issues) {
-            if (!"graphicsDriver".equals(issue.field) || issue.suggestValue.isEmpty()) continue;
-            String[] suggest = GraphicsDrivers.parseIdentifiers(issue.suggestValue);
-            if ("opengl".equalsIgnoreCase(issue.slot)) openGL = suggest[1];
-            else vulkan = suggest[0];
-        }
-        return vulkan + "," + openGL;
-    }
-
-    /** 建议后的 D8VK 开关；没有相关条目就原样返回。 */
-    public static String applyD8VK(List<Issue> issues, String d8vk) {
-        String value = d8vk == null ? "0" : d8vk;
-        for (Issue issue : issues) {
-            if ("d8vk".equals(issue.field) && !issue.suggestValue.isEmpty()) value = issue.suggestValue;
-        }
-        return value;
-    }
-
-    public static boolean hasD8VKIssue(List<Issue> issues) {
-        for (Issue issue : issues) if ("d8vk".equals(issue.field)) return true;
-        return false;
-    }
-
-    /** 把多条 issue 拼成弹窗正文。 */
+    /** 把多条命中拼成日志正文（仅日志，不弹窗、不阻断）。 */
     public static String describe(List<Issue> issues) {
         StringBuilder sb = new StringBuilder();
-        sb.append("部分设置与你的设备不兼容，启动就爆炸！请更改：\n");
+        sb.append("设备不兼容提示（仅日志，不拦截）：\n");
         int index = 1;
         for (Issue issue : issues) {
             sb.append('\n').append(index++).append(". ").append(issue.title).append('\n');
@@ -216,7 +175,7 @@ public final class DeviceBlacklist {
                         entry.when = RuleSet.parseCondition(map.get("when"));
                     }
                     catch (IllegalArgumentException bad) {
-                        // 单条写坏不能拖垮整张黑名单：跳过并记账，其余条目照常拦截。
+                        // 单条写坏不能拖垮整张诊断表：跳过并记账，其余条目照常记录。
                         DeviceProfileFileLogger.warn(DeviceProfileFileLogger.RULES,
                             "blacklist entry skipped (bad when): " + entry.id);
                         continue;

@@ -1,550 +1,32 @@
 {
   "schemaVersion": 1,
   "rulesetId": "winlator-device-rules",
-  "rulesetVersion": "0.4.2",
-  "source": "repo",
-  "minConfidence": "MEDIUM",
+  "rulesetVersion": "1.3.0",
+  "source": "repo-1.3-single-hit-matrix",
+  "minConfidence": "LOW",
   "existingContainerPolicy": "dry-run-only",
   "unknownFieldPolicy": "skip",
   "unsupported": [
-    "wine.fsync: repository has no implementation; never emit FSYNC variables",
-    "turnip.descriptor_buffer: no config key exists in TurnipConfigDialog",
-    "box64.tso: no variable name is verifiable in this repo",
-    "box64.override: supported via the rc [*] section generated at launch (never via env); merged into an existing [*] section and read back for verification",
-    "turnip.deck_emu: value unverifiable, rule disabled until measured on device",
-    "wincomponents/rootfs_patches/container_pattern/wine-install: no dry-run gate",
-    "game.era env rules: removed in 0.4.1 — the K9 env (MESA_GL_VERSION_OVERRIDE / WINEESYNC=0 …) crashed GTA VC on SM7250; era presets are config-only now",
-    "mali.force_virgl: 规则保留；MatePad SE 崩溃已定位到 D8VK（Mali 上运行时强制关），virgl 待真机复验"
+    "旧版全厂商重叠梯队规则、骁龙专属降档、内存梯队竞争已删除：CPU 档位由 SocMatrix 固定顺序唯一命中，结果写入 cpu.tier",
+    "旧版 Mali/Kirin/Exynos/Tensor/Adreno 环境规则已删除：GPU 路线由 SocMatrix 唯一判定，三档时代预设负责 env，禁止重复注入",
+    "旧版黑名单弹窗、自动修正和设备适配自动修改已删除：黑名单只写日志，不改变任何用户设置",
+    "blacklist JSON 仅用于诊断日志，不再驱动 UI 拦截"
   ],
   "rules": [
     {
-      "id": "warn.exynos.xclipse",
-      "priority": 200,
-      "enabled": true,
-      "confidence_required": "HIGH",
-      "source": "Xclipse (RDNA2/940) is not driven by Turnip; Exynos 2200 = s5e9925, 2400 = s5e9945",
-      "reason": "Exynos 2200/2300/2400 的 Xclipse GPU 走不了 Turnip：营销名(exynos2*)与硬件编号(s5e99*)都要能命中",
-      "condition": {
-        "all": [
-          {
-            "any": [
-              {
-                "field": "soc.model",
-                "op": "contains",
-                "value": "exynos2"
-              },
-              {
-                "field": "soc.model",
-                "op": "contains",
-                "value": "s5e99"
-              }
-            ]
-          },
-          {
-            "field": "gl.renderer",
-            "op": "contains",
-            "value": "Xclipse"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "WARN",
-          "key": "exynos_xclipse",
-          "value": "三星 Xclipse 显卡暂不支持 Turnip，建议放弃游玩 3D 游戏，它会立马爆炸"
-        }
-      ]
-    },
-    {
-      "id": "tier3.explicit",
-      "priority": 85,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第三梯队（骁龙6系及以下 / 展锐 T3/T6/T7 低端具体型号与 SC98 / Exynos 5~6 系，含 s5e54xx、s5e38xx 硬件编号）：BIGBLOCK=1、FORWARD=128，已在地板上。麒麟不在此处按 contains 粗匹配，改由 tier3.kirin.lowend 精确命中，避免麒麟 9000 被误降到地板",
-      "condition": {
-        "any": [
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "SM6"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "MT67"
-          },
-          {
-            "field": "soc.model",
-            "op": "in",
-            "value": [
-              "T310",
-              "T606",
-              "T610",
-              "T612",
-              "T616",
-              "T618",
-              "T700",
-              "T720",
-              "T760"
-            ]
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": " t3"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": " t6"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": " t7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "SC98"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos5"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos6"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e5422"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e5420"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e38"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BLOCK",
-          "key": "low_perf_notice",
-          "value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "1",
-          "fallback_value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "128",
-          "fallback_value": "128"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "0",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "2",
-          "fallback_value": "2"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_X87DOUBLE",
-          "value": "1",
-          "fallback_value": "1"
-        }
-      ]
-    },
-    {
-      "id": "tier3.kirin.lowend",
-      "priority": 95,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "Kirin 710/710A/720 = 4x A73 + 4x A53（硬件编号 hi6250/hi6260 系）；实测平台 MatePad SE 8GB",
-      "reason": "麒麟低端（710/710A/720）单核吞吐不足以撑 BIGBLOCK=2，按第三梯队跑。priority 95 高于全部内存评级规则（tier1.ram 79 / tier2.ram 78 / tier3.ram 70）与 tier3.explicit 85，保证 CPU 太弱时内存再大也按最低档；exclusive_group=tier 先到先得，故这里补齐第三梯队全套动作，不依赖 tier3.explicit 一起命中",
-      "condition": {
-        "any": [
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin6"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 6"
-          },
-          {
-            "field": "soc.model",
-            "op": "in",
-            "value": [
-              "hi6220",
-              "hi6250",
-              "hi6260",
-              "hi6261",
-              "hi6262"
-            ]
-          },
-          {
-            "field": "board",
-            "op": "contains",
-            "value": "kirin7"
-          },
-          {
-            "field": "gl.renderer",
-            "op": "contains",
-            "value": "Mali-G51"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BLOCK",
-          "key": "low_perf_notice",
-          "value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "1",
-          "fallback_value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "128",
-          "fallback_value": "128"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "0",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "2",
-          "fallback_value": "2"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_X87DOUBLE",
-          "value": "1",
-          "fallback_value": "1"
-        }
-      ]
-    },
-    {
-      "id": "gpu.mali.hisilicon.warn",
-      "priority": 92,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "source": "Turnip 只支持 Adreno；Mali 无 Turnip 驱动路径（见 unsupported: mali.force_vortek）",
-      "reason": "麒麟/Mali 设备上 Turnip 必然不可用，明确提示用户改回 Vortex+Gladio 默认组合，避免黑屏或闪退。作用域只限麒麟/HiSilicon：不含条件则不写任何 env（TU_DEBUG 在非 Turnip 下是无意义注入，且与 baseline 的 ENV_APPEND 同键会触发 ConflictDetector，导致整份 plan 被拒）",
-      "condition": {
-        "all": [
-          {
-            "any": [
-              {
-                "field": "soc.model",
-                "op": "contains",
-                "value": "kirin"
-              },
-              {
-                "field": "soc.model",
-                "op": "contains",
-                "value": "hi6"
-              },
-              {
-                "field": "board",
-                "op": "contains",
-                "value": "kirin"
-              },
-              {
-                "field": "gl.renderer",
-                "op": "contains",
-                "value": "Mali-G51"
-              }
-            ]
-          },
-          {
-            "field": "gl.renderer",
-            "op": "contains",
-            "value": "Mali"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "WARN",
-          "key": "mali_no_turnip",
-          "value": "检测到麒麟/HiSilicon 的 Mali GPU：Turnip 只支持 Adreno，请在容器设置里把图形驱动改成 VirGL（最兼容），否则可能黑屏或闪退"
-        }
-      ]
-    },
-    {
-      "id": "gpu.mali.force_virgl",
-      "priority": 91,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "source": "Turnip/Vortek 均不对 Mali 出图；VirGL 是仓库里唯一能在 Mali 上跑通的 OpenGL 路径（GraphicsDrivers.VIRGL）",
-      "reason": "Mali（麒麟/Exynos/联发科）自动把 OpenGL 驱动切到 VirGL：value 是 GraphicsDrivers 的两段式 \"vulkan,opengl\"。只命中 gl.renderer 含 Mali，不碰 Adreno；执行侧只换 OpenGL 段、保留 Vulkan 段，并且只在 OpenGL 槽仍是默认 Gladio 且没有用户自定义配置时才覆盖。注意：MatePad SE 那两轮崩溃（dx8 档与自定义档）共同项是 D8VK，已由 XServerDisplayActivity.isD8VKEnabled 对 Mali 关闭；virgl 是否可用待新包验证，若不兼容再用 blacklist 里的 mali.graphicsDriver.opengl.virgl 拦截。",
-      "condition": {
-        "all": [
-          {
-            "field": "gl.renderer",
-            "op": "contains",
-            "value": "Mali"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "CONTAINER_DEFAULT",
-          "key": "graphicsDriver",
-          "value": "vortek,virgl"
-        }
-      ]
-    },
-    {
-      "id": "tier1.kirin.highend",
-      "priority": 86,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "Kirin 9000/990/980/970 为 A76/A77 大核；硬件编号 hi3660~hi3690",
-      "reason": "麒麟高端不再被 tier3.explicit 的 contains Kirin 误伤，按第一梯队给 BIGBLOCK=3；priority 86 高于 tier1.ram 79，内存 6GB 的麒麟 980 也能拿对档位",
-      "condition": {
-        "any": [
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin9"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 9"
-          },
-          {
-            "field": "soc.model",
-            "op": "in",
-            "value": [
-              "hi3660",
-              "hi3670",
-              "hi3680",
-              "hi3690"
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "3",
-          "fallback_value": "2"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "1024",
-          "fallback_value": "512"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "0",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier2.kirin.mid",
-      "priority": 87,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "Kirin 810/820/985 为 A76 大核 + A55；Kirin 930/950 为老 4+4 A53/A72 档，硬件编号 hi3630/hi3650、hi6280/hi6290",
-      "reason": "麒麟中端补一档 BIGBLOCK=2：810/820/985 与老款 930/950。priority 87 高于 tier1.kirin.highend 86 —— 因为 \"Kirin 950\" 营销名本身包含 kirin9，没有更高优先级会被高端规则抢走；同时低于 tier3.kirin.lowend 95、高于 tier1.ram 79，避免 8GB 的麒麟 820 被内存评级拉到第一梯队",
-      "condition": {
-        "any": [
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin8"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 8"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin985"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 985"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin930"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 930"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin950"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "kirin 950"
-          },
-          {
-            "field": "soc.model",
-            "op": "in",
-            "value": [
-              "hi3630",
-              "hi3650",
-              "hi6280",
-              "hi6290"
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "2",
-          "fallback_value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "512",
-          "fallback_value": "256"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "1",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier1.explicit",
+      "id": "cpu.tier.t1",
       "priority": 82,
       "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第一梯队（骁龙8系 / 天玑9系 / 展锐T9 / Exynos 9810~990 与 2200/2400，含 s5e98xx、s5e99xx 硬件编号）：BIGBLOCK=3 为主，FORWARD=1024 辅助",
+      "confidence_required": "LOW",
+      "exclusive_group": "cpu.tier",
+      "source": "SocMatrix.cpuTier -> t1",
+      "reason": "骁龙8系/天玑9系/麒麟9系高端/Exynos高端/Tensor G3-G4/展锐T9系；全未命中时RAM>=7000兜底。这里只按唯一事实 cpu.tier 命中一次。",
       "condition": {
-        "any": [
+        "all": [
           {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "SM8"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "MT69"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "T9"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos9"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos2"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e98"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e99"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e8890"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e8895"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e7420"
+            "field": "cpu.tier",
+            "op": "eq",
+            "value": "t1"
           }
         ]
       },
@@ -552,268 +34,107 @@
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "3",
-          "fallback_value": "2"
+          "value": "3"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_FORWARD",
-          "value": "1024",
-          "fallback_value": "512"
+          "value": "1024"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "0",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier2.explicit",
-      "priority": 81,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "第二梯队（骁龙7系 / 天玑8系 / 展锐T820 / Exynos 7~9系中端，含 s5e96xx、s5e88xx 硬件编号）：BIGBLOCK=2、FORWARD=512",
-      "condition": {
-        "any": [
-          {
-            "field": "board",
-            "op": "contains",
-            "value": "sm7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "SM7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "MT68"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "T82"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos7"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "exynos8"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e96"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e8825"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e8835"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e79"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e78"
-          },
-          {
-            "field": "soc.model",
-            "op": "contains",
-            "value": "s5e5433"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "2",
-          "fallback_value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "512",
-          "fallback_value": "256"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "1",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier1.ram",
-      "priority": 79,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "SoC 型号缺失时按内存兜底到第一梯队（8GB 机身 totalMem 实测约 7396MB）",
-      "condition": {
-        "any": [
-          {
-            "field": "ram.mb",
-            "op": "gte",
-            "value": 7000
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "3",
-          "fallback_value": "2"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "1024",
-          "fallback_value": "512"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "0",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier2.ram",
-      "priority": 78,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "SoC 型号缺失时按内存兜底到第二梯队",
-      "condition": {
-        "any": [
-          {
-            "field": "ram.mb",
-            "op": "gte",
-            "value": 5600
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "2",
-          "fallback_value": "1"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_FORWARD",
-          "value": "512",
-          "fallback_value": "256"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_CALLRET",
-          "value": "1",
-          "fallback_value": "0"
-        },
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "1",
-          "fallback_value": "2"
-        }
-      ]
-    },
-    {
-      "id": "tier3.ram",
-      "priority": 70,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "exclusive_group": "tier",
-      "source": "box64 docs: BIGBLOCK 决定单个 DynaRec 块能吞多少指令，是 32 位游戏的主轴；FORWARD 只是分支窗口",
-      "reason": "内存过小的老设备兜底到第三梯队",
-      "condition": {
-        "any": [
-          {
-            "field": "ram.mb",
-            "op": "lte",
-            "value": 4500
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BLOCK",
-          "key": "low_perf_notice",
           "value": "1"
         },
         {
           "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_STRONGMEM",
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "cpu.tier.t2",
+      "priority": 81,
+      "enabled": true,
+      "confidence_required": "LOW",
+      "exclusive_group": "cpu.tier",
+      "source": "SocMatrix.cpuTier -> t2",
+      "reason": "骁龙7系/天玑8系/麒麟中端/Exynos中端/Tensor G1-G2/展锐T820/T810；其余RAM默认。只按唯一事实 cpu.tier 命中一次。",
+      "condition": {
+        "all": [
+          {
+            "field": "cpu.tier",
+            "op": "eq",
+            "value": "t2"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_BIGBLOCK",
-          "value": "1",
-          "fallback_value": "1"
+          "value": "2"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_FORWARD",
-          "value": "128",
-          "fallback_value": "128"
+          "value": "512"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_CALLRET",
-          "value": "0",
-          "fallback_value": "0"
+          "value": "1"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "2",
-          "fallback_value": "2"
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "cpu.tier.t3",
+      "priority": 80,
+      "enabled": true,
+      "confidence_required": "LOW",
+      "exclusive_group": "cpu.tier",
+      "source": "SocMatrix.cpuTier -> t3",
+      "reason": "骁龙6系及以下/天玑低端/麒麟7系及以下/Exynos低端/展锐T7系及以下/全未命中且RAM<=4500。只按唯一事实 cpu.tier 命中一次。",
+      "condition": {
+        "all": [
+          {
+            "field": "cpu.tier",
+            "op": "eq",
+            "value": "t3"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_BIGBLOCK",
+          "value": "1"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_FORWARD",
+          "value": "128"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_CALLRET",
+          "value": "0"
+        },
+        {
+          "kind": "BOX64_OVERRIDE",
+          "key": "BOX64_DYNAREC_STRONGMEM",
+          "value": "2"
         },
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_X87DOUBLE",
-          "value": "1",
-          "fallback_value": "1"
+          "value": "1"
         }
       ]
     },
@@ -823,7 +144,7 @@
       "enabled": true,
       "confidence_required": "MEDIUM",
       "source": "DXVKConfigDialog.setEnvVars: DXVK_ASYNC=1 只在版本号含 async 时才有意义",
-      "reason": "DXVK 2.x 官方版没有 async 管线，无条件写 DXVK_ASYNC 是假动作；条件绑定到实际选择的分支版本",
+      "reason": "DXVK 2.x 官方版没有 async 管线；条件绑定到实际选择的分支版本。不属于年代预设 env 矩阵。",
       "condition": {
         "all": [
           {
@@ -842,254 +163,7 @@
         {
           "kind": "ENV_SET",
           "key": "DXVK_ASYNC",
-          "value": "1",
-          "fallback_value": "0"
-        }
-      ]
-    },
-    {
-      "id": "turnip.adreno.sysmem",
-      "priority": 100,
-      "enabled": true,
-      "confidence_required": "HIGH",
-      "source": "TurnipConfigDialog.isForceSYSMEM (L49-52)",
-      "reason": "Adreno 700+ except 710/720/732 is forced to sysmem by the existing hardcoded rule",
-      "condition": {
-        "all": [
-          {
-            "field": "graphics.primaryDriver",
-            "op": "eq",
-            "value": "turnip"
-          },
-          {
-            "field": "gpu.adrenoModel",
-            "op": "gte",
-            "value": 700
-          },
-          {
-            "field": "gpu.adrenoModel",
-            "op": "none_of",
-            "value": [
-              710,
-              720,
-              732
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "ENV_APPEND",
-          "key": "TU_DEBUG",
-          "value": "sysmem"
-        }
-      ],
-      "conflicts_with": [
-        "turnip.adreno.gmem"
-      ],
-      "exclusive_group": "turnip.tudebug.memmode"
-    },
-    {
-      "id": "turnip.adreno.gmem",
-      "priority": 100,
-      "enabled": true,
-      "confidence_required": "HIGH",
-      "source": "TurnipConfigDialog.isForceGMEM (L54-57)",
-      "reason": "Adreno 710/720/732 are forced to gmem by the existing hardcoded rule",
-      "condition": {
-        "all": [
-          {
-            "field": "graphics.primaryDriver",
-            "op": "eq",
-            "value": "turnip"
-          },
-          {
-            "field": "gpu.adrenoModel",
-            "op": "in",
-            "value": [
-              710,
-              720,
-              732
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "ENV_APPEND",
-          "key": "TU_DEBUG",
-          "value": "gmem"
-        }
-      ],
-      "conflicts_with": [
-        "turnip.adreno.sysmem"
-      ],
-      "exclusive_group": "turnip.tudebug.memmode"
-    },
-    {
-      "id": "turnip.deck_emu",
-      "priority": 50,
-      "enabled": false,
-      "confidence_required": "LOW",
-      "source": "upstream fork v11.2 appended TU_DEBUG=deck_emu unconditionally; that code has been replaced by TurnipConfigDialog.applyDeviceRules, so the citation is historical only",
-      "reason": "deck_emu 无法确认为合法的 Mesa/Turnip 调试 flag（新版 Mesa 遇到未知 TU_DEBUG 值可能直接报错退出）；先禁用，等真机 A/B 确认后再开",
-      "condition": {
-        "all": [
-          {
-            "field": "graphics.primaryDriver",
-            "op": "eq",
-            "value": "turnip"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "ENV_APPEND",
-          "key": "TU_DEBUG",
-          "value": "deck_emu"
-        }
-      ]
-    },
-    {
-      "id": "box64.tso.strongmem",
-      "priority": 55,
-      "enabled": false,
-      "confidence_required": "HIGH",
-      "source": "box64 docs/USAGE.md: BOX64_DYNAREC_STRONGMEM=4 emulates x86 TSO",
-      "reason": "TSO emulation is marked evaluation-only upstream and costs performance; disabled until measured on device",
-      "condition": {
-        "all": [
-          {
-            "field": "cpu.cores",
-            "op": "gte",
-            "value": 6
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "BOX64_OVERRIDE",
-          "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "4"
-        }
-      ]
-    },
-    {
-      "id": "container.preset.performance",
-      "priority": 40,
-      "enabled": true,
-      "confidence_required": "MEDIUM",
-      "source": "Box64PresetManager PERFORMANCE preset",
-      "reason": "8GB+ RAM：新容器默认 Performance 预设；阈值取 7000 而不是 8192，因为 8GB 机器 totalMem 实测只有 7396MB，写 8192 这条规则永远不会命中",
-      "condition": {
-        "all": [
-          {
-            "field": "ram.mb",
-            "op": "gte",
-            "value": 7000
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "CONTAINER_DEFAULT",
-          "key": "box64Preset",
-          "value": "performance"
-        }
-      ]
-    },
-    {
-      "id": "cpu.affinity.bigcores",
-      "priority": 30,
-      "enabled": false,
-      "confidence_required": "HIGH",
-      "source": "example rule, requires manual topology confirmation",
-      "reason": "已由代码接管：DeviceProfileService.buildAffinityAction 按实测主频挑大核，用户开关控制；这条静态规则保持禁用，避免和动态结果打架",
-      "condition": {
-        "all": [
-          {
-            "field": "cpu.cores",
-            "op": "gte",
-            "value": 8
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "CPU_LIST",
-          "key": "both",
-          "value": "4,5,6,7"
-        }
-      ]
-    },
-    {
-      "id": "component.dxvk.pin",
-      "priority": 20,
-      "enabled": false,
-      "confidence_required": "HIGH",
-      "source": "DefaultVersion.MAJOR_DXVK (built-in component)",
-      "reason": "pinning is disabled by default; only repo built-in or already installed versions are allowed, never downloaded",
-      "condition": {
-        "all": [
-          {
-            "field": "graphics.primaryDriver",
-            "op": "eq",
-            "value": "turnip"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "COMPONENT_PIN",
-          "key": "DXVK",
-          "value": "2.4.1"
-        }
-      ]
-    },
-    {
-      "id": "turnip.adreno620.noconform",
-      "priority": 90,
-      "enabled": true,
-      "confidence_required": "HIGH",
-      "source": "user request: Snapdragon 768G / Adreno 620",
-      "reason": "Adreno620（骁龙768G）适配：规避 turnip 老版本异常，追加 TU_DEBUG=noconform",
-      "condition": {
-        "all": [
-          {
-            "field": "gpu.adrenoModel",
-            "op": "eq",
-            "value": 620
-          },
-          {
-            "field": "graphics.primaryDriver",
-            "op": "eq",
-            "value": "turnip"
-          }
-        ]
-      },
-      "actions": [
-        {
-          "kind": "ENV_APPEND",
-          "key": "TU_DEBUG",
-          "value": "noconform"
-        }
-      ]
-    },
-    {
-      "id": "baseline.general.safe_perf",
-      "priority": 20,
-      "enabled": true,
-      "confidence_required": "LOW",
-      "source": "repo defaults (Container.DEFAULT_ENV_VARS) + Turnip/Mesa TU_DEBUG list",
-      "reason": "全设备通用安全基线：只追加 TU_DEBUG=noconform（Turnip 关闭一致性测试，小幅性能提升、风险低）。不用 ENV_SET 以免覆盖用户手改；不使用 TSO/STRONGMEM=4/BIGBLOCK=3 等激进参数；BOX64_DYNAREC_* 为单值枚举，append 会产生非法值，故基线不碰它们",
-      "condition": {
-        "all": []
-      },
-      "actions": [
-        {
-          "kind": "ENV_APPEND",
-          "key": "TU_DEBUG",
-          "value": "noconform"
+          "value": "1"
         }
       ]
     }
