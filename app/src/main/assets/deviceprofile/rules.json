@@ -49,7 +49,7 @@
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "0"
+          "value": "1"
         }
       ]
     },
@@ -129,7 +129,7 @@
         {
           "kind": "BOX64_OVERRIDE",
           "key": "BOX64_DYNAREC_STRONGMEM",
-          "value": "2"
+          "value": "1"
         },
         {
           "kind": "BOX64_OVERRIDE",

@@ -74,7 +74,8 @@ public final class DeviceProfileSelfTest {
         expected.put("BOX64_DYNAREC_BIGBLOCK", "t1".equals(tier) ? "3" : "t2".equals(tier) ? "2" : "1");
         expected.put("BOX64_DYNAREC_FORWARD", "t1".equals(tier) ? "1024" : "t2".equals(tier) ? "512" : "128");
         expected.put("BOX64_DYNAREC_CALLRET", "t3".equals(tier) ? "0" : "1");
-        expected.put("BOX64_DYNAREC_STRONGMEM", "t1".equals(tier) ? "0" : "t2".equals(tier) ? "1" : "2");
+        // 所有档位统一加 STRONGMEM=1：T1 原来是 0，x86 游戏会因过激的内存访问直接 c0000005。
+        expected.put("BOX64_DYNAREC_STRONGMEM", "1");
         if ("t3".equals(tier)) expected.put("BOX64_DYNAREC_X87DOUBLE", "1");
 
         int box64Actions = 0;
