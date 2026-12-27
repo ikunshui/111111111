@@ -10,15 +10,15 @@ on:
       tag:
         description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.3-beta'
+        default: 'v1.3.1-beta'
       asset_name:
         description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.3Beta.apk'
+        default: 'Winlatorikun1.3.1Beta.apk'
       release_title:
         description: 'Release 标题'
         required: true
-        default: 'Winlator 深度优化版 1.3 Beta'
+        default: 'Winlator 深度优化版 1.3.1 Beta'
 
 permissions:
   actions: read
@@ -48,14 +48,9 @@ jobs:
           test -n "$APK"
           cp "$APK" "$ASSET_NAME"
           NOTES=$(cat <<'EOF'
-          1.3 更新：
-          - 年代预设重做为三档：经典老游戏 DX7-DX9、2D/视觉小说/Galgame、3D 中高/次世代 DX10+。
-          - GPU 改为 Adreno / 非 Adreno 安全路线唯一判定；非 Adreno 使用 VirGL + WineD3D。
-          - CPU 改为骁龙/天玑/麒麟/Exynos/Tensor/展锐固定优先级 T1/T2/T3，Box64 按档位唯一下发。
-          - CPU 亲和性最多 4 核：≤4 核、同构全核；6/8 核按最高频簇；纯小核取前 4 核并提示；native 与 WoW64 同列表。
-          - 三档预设 D8VK 关、Win7/Win10、驱动与 env 按唯一矩阵写入；显存/分辨率不再继承旧档。
-          - 删除黑名单拦截弹窗和自动修正，只保留日志；启动不再覆盖用户手改参数。
-          - 修复旧预设 ID 兼容映射、旧容器启动不重写配置。
+          1.3.1 修复：
+          - 所有游戏预设的 Box64 内存模型统一改为 STRONGMEM=1，修复 x86 游戏读取内存过激导致的 c0000005 闪退。
+          - 仍保留 1.3 的三档年代预设、Adreno/非 Adreno 唯一路线、厂商 CPU 档位和手动设置优先。
           EOF
           )
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
