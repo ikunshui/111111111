@@ -33,13 +33,6 @@ public class DXWrapperPicker {
                     taggedSelectionBox.setSelectedItem(DXWrappers.getName(selectedDXWrapper));
                 }
                 else taggedSelectionBox.setSelectedItem(DXWrappers.getName(Container.DEFAULT_DXWRAPPER));
-
-                final String[] oldDXWrapper = {selectedDXWrapper};
-                taggedSelectionBox.setOnItemSelectedListener((item) -> {
-                    String dxwrapper = StringUtils.parseIdentifier(item);
-                    if (!oldDXWrapper[0].equals(dxwrapper)) taggedSelectionBox.setTag("");
-                    oldDXWrapper[0] = dxwrapper;
-                });
             }
             else {
                 taggedSelectionBox.setItems(DXWrappers.getName(DXWrappers.VKD3D));

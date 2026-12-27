@@ -161,6 +161,10 @@ public final class EraConfigText {
         return joinEnv(env);
     }
 
+    public static String resetEnv(String rawEnv, String era, String route) {
+        return resetEnv(rawEnv, era, route, 0);
+    }
+
     public static String resetEnv(String rawEnv, String era) {
         return resetEnv(rawEnv, era, GameEraPreset.SOC_NON_ADRENO, 0);
     }

@@ -67,6 +67,7 @@ import com.winlator.deviceprofile.Action;
 import com.winlator.deviceprofile.DeviceFingerprint;
 import com.winlator.deviceprofile.DeviceProfileFileLogger;
 import com.winlator.deviceprofile.DeviceProfileService;
+import com.winlator.deviceprofile.GameEraPreset;
 import com.winlator.deviceprofile.OptimizationPlan;
 import com.winlator.deviceprofile.PlanApplier;
 import com.winlator.deviceprofile.RuleSet;
