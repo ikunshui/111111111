@@ -17,7 +17,7 @@ public final class AiAnalysisCoordinator {
         String sanitized = AiLogSanitizer.sanitize(rawLog, 3000);
         if (engine == null) {
             return fallback(snapshot, facts, symptom, sanitized, logFresh, maxCores,
-                "本地模型不可用，已回退本地规则");
+                "AI 模型不可用，已回退本地规则");
         }
         String raw;
         try {
@@ -28,8 +28,8 @@ public final class AiAnalysisCoordinator {
         catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);
             String reason = message.contains("timeout") || message.contains("超时")
-                ? "本地模型响应超时，已回退本地规则"
-                : "本地模型调用失败，已回退本地规则";
+                ? "AI 模型响应超时，已回退本地规则"
+                : "AI 模型调用失败，已回退本地规则";
             return fallback(snapshot, facts, symptom, sanitized, logFresh, maxCores, reason);
         }
         try {
@@ -41,7 +41,8 @@ public final class AiAnalysisCoordinator {
             parsed.symptom = symptom == null ? "" : symptom.trim();
             parsed.logSummary = sanitized;
             parsed.logFresh = logFresh;
-            parsed.engine = "local_llm";
+            parsed.engine = "AiRemoteEngine".equals(engine.getClass().getSimpleName())
+                ? "remote_api" : "local_llm";
             parsed.fallbackReason = "";
             return parsed;
         }

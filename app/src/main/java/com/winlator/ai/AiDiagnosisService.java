@@ -28,10 +28,7 @@ public final class AiDiagnosisService {
         }
         String rawLog = session == null ? "" : session.rawSummary();
         boolean fresh = session != null && session.hasNewLogs;
-        LocalLlmEngine engine = null;
-        if (AiModelManager.status(context).exists) {
-            engine = new LocalLlmEngine(context);
-        }
+        AiRawEngine engine = AiEngineFactory.createDiagnosisEngine(context);
         AiDiagnosis result = AiAnalysisCoordinator.analyze(snapshot, facts, symptom, rawLog, fresh, engine,
             Math.max(1, Runtime.getRuntime().availableProcessors()));
         result.containerId = containerId;

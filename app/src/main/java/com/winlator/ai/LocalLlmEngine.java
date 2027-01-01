@@ -5,7 +5,7 @@ import android.content.Context;
 import java.io.File;
 
 /** Real local GGUF engine backed by llama.cpp. No native library is simulated or faked. */
-public final class LocalLlmEngine implements AiRawEngine {
+public final class LocalLlmEngine implements AiStreamingEngine {
     private static final Object LOCK = new Object();
     private static long handle;
     private static String loadedPath;
@@ -25,6 +25,7 @@ public final class LocalLlmEngine implements AiRawEngine {
         return generate(systemPrompt, userPrompt, timeoutMs, null);
     }
 
+    @Override
     public String generate(String systemPrompt, String userPrompt, long timeoutMs,
                            LlamaBridge.TokenSink sink) throws Exception {
         if (modelFile == null || !modelFile.isFile()) throw new IllegalStateException("模型文件不存在");

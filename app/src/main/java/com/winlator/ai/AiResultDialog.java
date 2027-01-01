@@ -45,6 +45,8 @@ public final class AiResultDialog {
         diagnosisView.setText(diagnosis.diagnosis);
         String engineLabel = "local_llm".equals(diagnosis.engine)
             ? context.getString(R.string.ai_engine_local_llm)
+            : "remote_api".equals(diagnosis.engine)
+            ? context.getString(R.string.ai_engine_remote_api)
             : context.getString(R.string.ai_engine_local_rule);
         engineView.setText(context.getString(R.string.ai_engine_label, engineLabel));
         confidenceView.setText(context.getString(R.string.ai_confidence_label,

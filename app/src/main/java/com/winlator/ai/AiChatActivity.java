@@ -89,10 +89,10 @@ public final class AiChatActivity extends AppCompatActivity {
         stopButton = findViewById(R.id.BTAiChatStop);
         shareLogButton = findViewById(R.id.BTAiChatShareLog);
 
-        AiModelManager.Status status = AiModelManager.status(this);
         statusView.setText(currentModelStatus());
-        AiRunLog.log(this, "chat", "chat page opened: " + status.describe()
-            + " model=" + AiModelManager.activeSpec(this).fileName
+        AiModelManager.ModelSpec openedSpec = AiModelManager.activeSpec(this);
+        AiRunLog.log(this, "chat", "chat page opened: " + currentModelStatus()
+            + " model=" + (openedSpec.fileName == null ? "api" : openedSpec.fileName)
             + " libraryLoaded=" + LlamaBridge.isLoaded());
         attachButton.setOnClickListener((v) -> pickImage());
         sendButton.setOnClickListener((v) -> send());
@@ -198,7 +198,9 @@ public final class AiChatActivity extends AppCompatActivity {
 
         new Thread(() -> {
             try {
-                String reply = new LocalLlmEngine(getApplicationContext()).generate(system, prompt, 120000L, sink);
+                AiStreamingEngine engine = AiEngineFactory.createChatEngine(getApplicationContext());
+                if (engine == null) throw new IllegalStateException("当前模型不可用");
+                String reply = engine.generate(system, prompt, 120000L, sink);
                 if (reply == null || reply.trim().isEmpty()) throw new IllegalStateException("empty reply");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -250,8 +252,9 @@ public final class AiChatActivity extends AppCompatActivity {
     private void stopGeneration() {
         if (!thinking) return;
         cancelled = true;
-        LlamaBridge.cancel();
+        AiEngineFactory.cancel(this);
         stopButton.setEnabled(false);
+        handler.removeCallbacks(thinkingTicker);
         statusView.setText(R.string.ai_chat_stopping);
         AiRunLog.log(this, "chat", "user requested stop");
     }
@@ -306,6 +309,12 @@ public final class AiChatActivity extends AppCompatActivity {
 
     private String currentModelStatus() {
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        if (spec == AiModelManager.MODEL_API) {
+            String state = AiApiConfig.isReady(this) ? getString(R.string.ai_model_state_api_ready)
+                : AiApiConfig.hasKey(this) ? getString(R.string.ai_model_state_api_unverified)
+                : getString(R.string.ai_model_state_not_configured);
+            return getString(R.string.ai_chat_model_status, spec.displayName, state);
+        }
         AiModelManager.Status status = AiModelManager.status(this, spec);
         return getString(R.string.ai_chat_model_status, spec.displayName,
             status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));

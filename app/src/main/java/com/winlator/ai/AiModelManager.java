@@ -58,7 +58,11 @@ public final class AiModelManager {
         "Qwen2.5-3B-Instruct-Q4_K_M.gguf", 1_929_903_008L,
         "https://www.modelscope.cn/models/second-state/Qwen2.5-3B-Instruct-GGUF/resolve/master/Qwen2.5-3B-Instruct-Q4_K_M.gguf",
         "https://github.com/ikunshui/111111111/releases/download/v1.0-beta/Qwen2.5-3B-Instruct-Q4_K_M.gguf");
-    public static final ModelSpec[] MODELS = new ModelSpec[]{MODEL_1_5B, MODEL_3B};
+    public static final ModelSpec MODEL_API = new ModelSpec(
+        "api", "API 密钥", null, 0L, null, null);
+    public static final ModelSpec MODEL_CUSTOM = new ModelSpec(
+        "custom", "自选模型", "custom-model.gguf", 0L, null, null);
+    public static final ModelSpec[] MODELS = new ModelSpec[]{MODEL_API, MODEL_3B, MODEL_1_5B, MODEL_CUSTOM};
 
     /** Legacy names kept for older call sites. */
     public static final String DEFAULT_MODEL_NAME = MODEL_3B.fileName;
@@ -101,6 +105,10 @@ public final class AiModelManager {
         }
 
         public String describe() {
+            if (expectedBytes <= 0) {
+                if (exists) return "本地模型已就绪（" + (size / 1024 / 1024) + " MB）";
+                return "未安装本地模型";
+            }
             if (exists && !validGguf) return "本地模型文件头无效，请重新下载或导入";
             if (exists) return "本地模型已就绪（" + (size / 1024 / 1024) + " MB）";
             if (partial) {
@@ -125,9 +133,10 @@ public final class AiModelManager {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         ModelSpec spec = specById(prefs.getString(PREF_ACTIVE_MODEL, null));
         if (spec != null) return spec;
+        if (AiApiConfig.isReady(context)) return MODEL_API;
         if (status(context, MODEL_1_5B).exists) return MODEL_1_5B;
         if (status(context, MODEL_3B).exists) return MODEL_3B;
-        return MODEL_1_5B;
+        return MODEL_API;
     }
 
     public static void setActiveSpec(Context context, ModelSpec spec) {
@@ -141,6 +150,7 @@ public final class AiModelManager {
     }
 
     public static File modelFile(Context context, ModelSpec spec) {
+        if (spec == null || spec.fileName == null) return null;
         return new File(modelDir(context), spec.fileName);
     }
 
@@ -149,6 +159,7 @@ public final class AiModelManager {
     }
 
     public static File partFile(Context context, ModelSpec spec) {
+        if (spec == null || spec.fileName == null) return null;
         return new File(modelDir(context), spec.fileName + ".part");
     }
 
@@ -157,10 +168,14 @@ public final class AiModelManager {
     }
 
     public static File importPartFile(Context context, ModelSpec spec) {
+        if (spec == null || spec.fileName == null) return null;
         return new File(modelDir(context), spec.fileName + ".import.part");
     }
 
     public static Status status(Context context, ModelSpec spec) {
+        if (spec == null || spec.fileName == null) {
+            return new Status(false, false, 0L, 0L, false, 0L);
+        }
         File model = modelFile(context, spec);
         File part = partFile(context, spec);
         boolean exists = model.isFile() && model.length() > 0;
@@ -193,7 +208,7 @@ public final class AiModelManager {
     }
 
     public static void cancelDownload(Context context, ModelSpec spec) {
-        if (spec == null) return;
+        if (spec == null || spec.fileName == null) return;
         if (isDownloading() && CURRENT_SPEC != null && CURRENT_SPEC.id.equals(spec.id)) {
             CANCELLED = true;
             PAUSED = false;
@@ -211,6 +226,7 @@ public final class AiModelManager {
     }
 
     public static void deleteModel(Context context, ModelSpec spec) {
+        if (spec == null || spec.fileName == null) return;
         File model = modelFile(context, spec);
         File part = partFile(context, spec);
         if (model.exists()) model.delete();
@@ -233,6 +249,10 @@ public final class AiModelManager {
 
     public static void downloadAsync(Context context, ModelSpec spec, int source, Listener listener) {
         final Context app = context.getApplicationContext();
+        if (spec == null || spec.modelscopeUrl == null || spec.fileName == null) {
+            new Handler(Looper.getMainLooper()).post(() -> listener.onError("该模型不支持在线下载"));
+            return;
+        }
         if (!BUSY.compareAndSet(false, true)) {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
             return;
@@ -360,6 +380,10 @@ public final class AiModelManager {
 
     public static void importAsync(Context context, Uri uri, ModelSpec spec, Listener listener) {
         final Context app = context.getApplicationContext();
+        if (spec == null || spec.fileName == null) {
+            new Handler(Looper.getMainLooper()).post(() -> listener.onError("该模型不支持本地导入"));
+            return;
+        }
         if (!BUSY.compareAndSet(false, true)) {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
             return;

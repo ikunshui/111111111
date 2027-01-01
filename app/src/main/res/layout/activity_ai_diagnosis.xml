@@ -15,42 +15,11 @@
             android:layout_height="wrap_content">
 
             <LinearLayout style="@style/FieldSet">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_target_container" />
-
-                <Spinner
-                    style="@style/ComboBox"
-                    android:id="@+id/SAiContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/ai_symptom_label" />
-
-                <EditText
-                    android:id="@+id/ETAiSymptom"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/edit_text"
-                    android:gravity="top|left"
-                    android:hint="@string/ai_symptom_hint"
-                    android:inputType="textMultiLine"
-                    android:minLines="3"
-                    android:padding="8dp"
-                    android:textColor="?attr/colorPrimaryText"
-                    android:textColorHint="?attr/colorSecondaryText" />
 
                 <TextView
                     android:id="@+id/TVAiModelStatus"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
                     android:text="@string/ai_model_status_unknown" />
 
                 <RadioGroup
@@ -58,94 +27,132 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <RadioButton
-                        android:id="@+id/RBAiModel15"
-                        android:layout_width="0dp"
+                        android:id="@+id/RBAiModelApi"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/ai_model_option_1_5b" />
+                        android:text="@string/ai_model_option_api" />
 
                     <RadioButton
                         android:id="@+id/RBAiModel3"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:text="@string/ai_model_option_3b" />
+
+                    <RadioButton
+                        android:id="@+id/RBAiModel15"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_model_option_1_5b" />
+
+                    <RadioButton
+                        android:id="@+id/RBAiModelCustom"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_model_option_custom" />
                 </RadioGroup>
 
                 <LinearLayout
+                    android:id="@+id/LLAiApiActions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/TVAiApiInfo"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/ai_model_source_label" />
+                        android:layout_marginTop="6dp"
+                        android:textColor="?attr/colorSecondaryText"
+                        android:textSize="13sp" />
 
-                    <Spinner
-                        style="@style/ComboBox"
-                        android:id="@+id/SAiModelSource"
-                        android:layout_width="0dp"
+                    <Button
+                        style="@style/ButtonPositive"
+                        android:id="@+id/BTAiApiKey"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="8dp"
-                        android:layout_weight="1" />
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_api_key_button" />
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/LLAiDownloadActions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ai_model_source_label" />
+
+                        <Spinner
+                            style="@style/ComboBox"
+                            android:id="@+id/SAiModelSource"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="8dp"
+                            android:layout_weight="1" />
+                    </LinearLayout>
 
                     <Button
                         style="@style/ButtonPositive"
                         android:id="@+id/BTAiModelDownload"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginRight="4dp"
-                        android:layout_weight="1"
+                        android:layout_marginTop="6dp"
                         android:text="@string/ai_model_download_button" />
 
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTAiModelImport"
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="4dp"
-                        android:layout_weight="1"
-                        android:text="@string/ai_model_import_button" />
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            style="@style/ButtonNeutral"
+                            android:id="@+id/BTAiModelPause"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginRight="4dp"
+                            android:layout_weight="1"
+                            android:text="@string/ai_model_pause_button"
+                            android:visibility="gone" />
+
+                        <Button
+                            style="@style/ButtonNeutral"
+                            android:id="@+id/BTAiModelCancel"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="4dp"
+                            android:layout_weight="1"
+                            android:text="@string/ai_model_cancel_button"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/LLAiImportActions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTAiModelPause"
-                        android:layout_width="0dp"
+                        style="@style/ButtonPositive"
+                        android:id="@+id/BTAiModelImport"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginRight="4dp"
-                        android:layout_weight="1"
-                        android:text="@string/ai_model_pause_button"
-                        android:visibility="gone" />
-
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTAiModelCancel"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginLeft="4dp"
-                        android:layout_weight="1"
-                        android:text="@string/ai_model_cancel_button"
-                        android:visibility="gone" />
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_model_import_button" />
                 </LinearLayout>
 
                 <ProgressBar
@@ -165,75 +172,125 @@
                     android:textColor="?attr/colorSecondaryText"
                     android:textSize="13sp"
                     android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/TVAiListenStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/ai_listen_idle"
-                    android:textColor="?attr/colorPrimaryVariant" />
-
-                <Button
-                    style="@style/ButtonPositive"
-                    android:id="@+id/BTAiStart"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/ai_start_diagnosis" />
-
-                <Button
-                    style="@style/ButtonNeutral"
-                    android:id="@+id/BTAiAnalyzeNow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/ai_stop_and_analyze"
-                    android:visibility="gone" />
-
-                <Button
-                    style="@style/ButtonNeutral"
-                    android:id="@+id/BTAiModelTest"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/ai_model_test" />
             </LinearLayout>
 
             <TextView
                 style="@style/FieldSetLabel"
-                android:text="@string/ai_diagnosis_title" />
+                android:text="@string/ai_model_section_label" />
         </FrameLayout>
 
-        <FrameLayout
+        <LinearLayout
+            android:id="@+id/LLAiRest"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp">
+            android:orientation="vertical">
 
-            <LinearLayout style="@style/FieldSet">
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout style="@style/FieldSet">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_target_container" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/ai_symptom_label" />
+
+                    <EditText
+                        android:id="@+id/ETAiSymptom"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/edit_text"
+                        android:gravity="top|left"
+                        android:hint="@string/ai_symptom_hint"
+                        android:inputType="textMultiLine"
+                        android:minLines="3"
+                        android:padding="8dp"
+                        android:textColor="?attr/colorPrimaryText"
+                        android:textColorHint="?attr/colorSecondaryText" />
+
+                    <TextView
+                        android:id="@+id/TVAiListenStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_listen_idle"
+                        android:textColor="?attr/colorPrimaryVariant" />
+
+                    <Button
+                        style="@style/ButtonPositive"
+                        android:id="@+id/BTAiStart"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/ai_start_diagnosis" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiAnalyzeNow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_stop_and_analyze"
+                        android:visibility="gone" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiModelTest"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_model_test" />
+                </LinearLayout>
+
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/ai_history_title" />
+                    style="@style/FieldSetLabel"
+                    android:text="@string/ai_diagnosis_title" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout style="@style/FieldSet">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_history_title" />
+
+                    <TextView
+                        android:id="@+id/TVAiHistoryEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_history_empty" />
+
+                    <LinearLayout
+                        android:id="@+id/LLAiHistory"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
 
                 <TextView
-                    android:id="@+id/TVAiHistoryEmpty"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="@string/ai_history_empty" />
-
-                <LinearLayout
-                    android:id="@+id/LLAiHistory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:orientation="vertical" />
-            </LinearLayout>
-
-            <TextView
-                style="@style/FieldSetLabel"
-                android:text="@string/ai_history_label" />
-        </FrameLayout>
+                    style="@style/FieldSetLabel"
+                    android:text="@string/ai_history_label" />
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

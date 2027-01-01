@@ -43,6 +43,7 @@ import com.winlator.box64.Box64PresetManager;
 import com.winlator.ai.AiChatActivity;
 import com.winlator.ai.AiDiagnosisActivity;
 import com.winlator.ai.AiModelManager;
+import com.winlator.ai.AiApiConfig;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 import com.winlator.contentdialog.ContentDialog;
@@ -350,8 +351,24 @@ public class SettingsFragment extends Fragment {
 
     private void refreshAiModelStatus() {
         if (aiStatusView == null) return;
-        AiModelManager.Status status = AiModelManager.status(getContext());
-        aiStatusView.setText(getString(R.string.ai_model_status_label, status.describe()));
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(getContext());
+        if (spec == AiModelManager.MODEL_API) {
+            String state = AiApiConfig.isReady(getContext()) ? getString(R.string.ai_model_state_api_ready)
+                : AiApiConfig.hasKey(getContext()) ? getString(R.string.ai_model_state_api_unverified)
+                : getString(R.string.ai_model_state_not_configured);
+            aiStatusView.setText(getString(R.string.ai_model_status_label, state));
+        }
+        else {
+            AiModelManager.Status status = AiModelManager.status(getContext(), spec);
+            aiStatusView.setText(getString(R.string.ai_model_status_label, status.describe()));
+        }
+        View root = getView();
+        if (root != null) {
+            int visibility = spec == AiModelManager.MODEL_API ? View.GONE : View.VISIBLE;
+            root.findViewById(R.id.BTAiSettingsDownload).setVisibility(visibility);
+            root.findViewById(R.id.BTAiSettingsImport).setVisibility(visibility);
+            root.findViewById(R.id.BTAiSettingsDelete).setVisibility(visibility);
+        }
     }
 
     private AiModelManager.Listener aiModelListener() {

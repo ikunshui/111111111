@@ -10,15 +10,15 @@ on:
       tag:
         description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.3.6-beta'
+        default: 'v1.4.0-beta'
       asset_name:
         description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.3.6Beta.apk'
+        default: 'Winlatorikun1.4.0Beta.apk'
       release_title:
         description: 'Release 标题'
         required: true
-        default: 'Winlator 深度优化版 1.3.6 Beta'
+        default: 'Winlator 深度优化版 1.4.0 Beta'
 
 permissions:
   actions: read
@@ -51,12 +51,12 @@ jobs:
           NOTES=$(cat <<EOF
           [直链下载](${DOWNLOAD_URL})
 
-          1.3.6 更新（双模型与流式生成）：
-          - AI 模型下载可勾选 Qwen2.5 1.5B 或 3B；1.5B 仅从 ModelScope（魔塔）下载，3B 可选 ModelScope 或 GitHub。
-          - 1.5B 模型不放在本 Release 页面，只在应用内从 ModelScope 下载。
-          - 模型对话改为边生成边显示，不再等整段回答完成；仍保留停止生成、等待计时和日志。
-          - 1.5B 模型权重会完整载入内存，避免低内存平板从闪存反复懒加载导致“正在思考”卡住；同时减小批处理缓冲。
-          - 继续包含 1.3.5 的日志中心、日志开关和 1.3.3 的界面修复。
+          1.4.0 更新（API 模式与模型选择重构）：
+          - AI 页面顶部按 API 密钥、Qwen2.5 3B、Qwen2.5 1.5B、自选模型排序，模型确认可用前下方区域全部锁定。
+          - 新增 API 密钥模式，使用 OpenAI 兼容接口（默认 DeepSeek，可改接口地址和模型名）；密钥用 Android Keystore 加密保存，不写入日志。
+          - 自选模型使用本地导入 GGUF；3B/1.5B 继续支持 ModelScope 下载，3B 可切换 GitHub。
+          - 模型对话继续支持流式输出、停止生成和日志；点停止后计时器立即停下。
+          - AI 日志统一写入 Documents/winlatorikunshui。
           EOF
           )
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

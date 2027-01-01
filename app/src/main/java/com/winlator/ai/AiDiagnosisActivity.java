@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -15,6 +16,7 @@ import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.InputType;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -49,8 +51,16 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private Button modelCancelButton;
     private Spinner modelSourceSpinner;
     private RadioGroup modelGroup;
+    private RadioButton modelApiButton;
     private RadioButton model15Button;
     private RadioButton model3Button;
+    private RadioButton modelCustomButton;
+    private LinearLayout restContainer;
+    private LinearLayout apiActions;
+    private LinearLayout downloadActions;
+    private LinearLayout importActions;
+    private Button apiKeyButton;
+    private TextView apiInfo;
     private ProgressBar modelProgressBar;
     private TextView modelProgressView;
     private ArrayList<Container> containers = new ArrayList<>();
@@ -61,6 +71,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private boolean analyzing;
     private boolean modelReady;
     private boolean updatingModelSelection;
+    private boolean apiTesting;
     private static final int REQUEST_AI_MODEL = 6002;
 
     @Override
@@ -84,21 +95,37 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelCancelButton = findViewById(R.id.BTAiModelCancel);
         modelSourceSpinner = findViewById(R.id.SAiModelSource);
         modelGroup = findViewById(R.id.RGAiModel);
+        modelApiButton = findViewById(R.id.RBAiModelApi);
         model15Button = findViewById(R.id.RBAiModel15);
         model3Button = findViewById(R.id.RBAiModel3);
+        modelCustomButton = findViewById(R.id.RBAiModelCustom);
+        restContainer = findViewById(R.id.LLAiRest);
+        apiActions = findViewById(R.id.LLAiApiActions);
+        downloadActions = findViewById(R.id.LLAiDownloadActions);
+        importActions = findViewById(R.id.LLAiImportActions);
+        apiKeyButton = findViewById(R.id.BTAiApiKey);
+        apiInfo = findViewById(R.id.TVAiApiInfo);
         modelProgressBar = findViewById(R.id.PBAiModel);
         modelProgressView = findViewById(R.id.TVAiModelProgress);
 
         modelGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (updatingModelSelection || AiModelManager.isBusy()) return;
-            AiModelManager.ModelSpec spec = checkedId == R.id.RBAiModel3
-                ? AiModelManager.MODEL_3B : AiModelManager.MODEL_1_5B;
+            AiModelManager.ModelSpec spec;
+            if (checkedId == R.id.RBAiModelApi) spec = AiModelManager.MODEL_API;
+            else if (checkedId == R.id.RBAiModel3) spec = AiModelManager.MODEL_3B;
+            else if (checkedId == R.id.RBAiModel15) spec = AiModelManager.MODEL_1_5B;
+            else spec = AiModelManager.MODEL_CUSTOM;
             AiModelManager.setActiveSpec(this, spec);
-            updateSourceOptions(spec);
+            if (spec != AiModelManager.MODEL_API && spec != AiModelManager.MODEL_CUSTOM) {
+                updateSourceOptions(spec);
+            }
             refreshModelStatus();
         });
         updateModelSelectionUi();
-        updateSourceOptions(AiModelManager.activeSpec(this));
+        AiModelManager.ModelSpec initialSpec = AiModelManager.activeSpec(this);
+        if (initialSpec != AiModelManager.MODEL_API && initialSpec != AiModelManager.MODEL_CUSTOM) {
+            updateSourceOptions(initialSpec);
+        }
 
         loadContainers();
         startButton.setOnClickListener((v) -> startListening());
@@ -108,6 +135,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelImportButton.setOnClickListener((v) -> confirmImport());
         modelPauseButton.setOnClickListener((v) -> pauseDownload());
         modelCancelButton.setOnClickListener((v) -> confirmCancelDownload());
+        apiKeyButton.setOnClickListener((v) -> showApiKeyDialog());
         refreshModelStatus();
         refreshHistory();
 
@@ -170,11 +198,31 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
 
     private void refreshModelStatus() {
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
-        AiModelManager.Status status = AiModelManager.status(this, spec);
-        modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
-        modelReady = status.exists && status.validGguf;
+        boolean apiMode = spec == AiModelManager.MODEL_API;
+        boolean downloadMode = spec == AiModelManager.MODEL_3B || spec == AiModelManager.MODEL_1_5B;
+        boolean customMode = spec == AiModelManager.MODEL_CUSTOM;
+        if (apiMode) {
+            String state = AiApiConfig.isReady(this) ? getString(R.string.ai_model_state_api_ready)
+                : AiApiConfig.hasKey(this) ? getString(R.string.ai_model_state_api_unverified)
+                : getString(R.string.ai_model_state_not_configured);
+            modelStatus.setText(getString(R.string.ai_model_status_label, state));
+            modelReady = AiApiConfig.isReady(this);
+            apiInfo.setText(AiApiConfig.hasKey(this)
+                ? getString(R.string.ai_api_info, AiApiConfig.endpoint(this), AiApiConfig.model(this))
+                : getString(R.string.ai_api_info_empty, AiApiConfig.DEFAULT_ENDPOINT, AiApiConfig.DEFAULT_MODEL));
+            apiKeyButton.setText(AiApiConfig.hasKey(this)
+                ? R.string.ai_api_key_edit_button : R.string.ai_api_key_button);
+        }
+        else {
+            AiModelManager.Status status = AiModelManager.status(this, spec);
+            modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
+            modelReady = status.exists && status.validGguf;
+        }
+        apiActions.setVisibility(apiMode ? View.VISIBLE : View.GONE);
+        downloadActions.setVisibility(downloadMode ? View.VISIBLE : View.GONE);
+        importActions.setVisibility(customMode ? View.VISIBLE : View.GONE);
         updateModelSelectionUi();
-        if (AiModelManager.isDownloading() || AiModelManager.isImporting()) {
+        if (AiModelManager.isDownloading() || AiModelManager.isImporting() || apiTesting) {
             modelProgressBar.setVisibility(View.VISIBLE);
             modelProgressView.setVisibility(View.VISIBLE);
             if (AiModelManager.isDownloading() && modelProgressView.getText().length() == 0) {
@@ -193,17 +241,25 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         AiModelManager.Status status = AiModelManager.status(this, spec);
         boolean modelBusy = AiModelManager.isBusy();
         boolean downloading = AiModelManager.isDownloading();
+        boolean apiMode = spec == AiModelManager.MODEL_API;
+        boolean downloadMode = spec == AiModelManager.MODEL_3B || spec == AiModelManager.MODEL_1_5B;
+        boolean customMode = spec == AiModelManager.MODEL_CUSTOM;
         modelDownloadButton.setEnabled(!modelBusy);
         modelImportButton.setEnabled(!modelBusy);
         modelDownloadButton.setText(status.partial && !status.exists
             ? R.string.ai_model_resume_button : R.string.ai_model_download_button);
-        modelPauseButton.setVisibility(downloading ? View.VISIBLE : View.GONE);
-        modelCancelButton.setVisibility((downloading || (status.partial && !modelBusy))
+        modelPauseButton.setVisibility(downloadMode && downloading ? View.VISIBLE : View.GONE);
+        modelCancelButton.setVisibility(downloadMode && (downloading || (status.partial && !modelBusy))
             ? View.VISIBLE : View.GONE);
-        modelSourceSpinner.setEnabled(!modelBusy);
-        modelGroup.setEnabled(!modelBusy);
-        model15Button.setEnabled(!modelBusy);
-        model3Button.setEnabled(!modelBusy);
+        modelSourceSpinner.setEnabled(!modelBusy && downloadMode);
+        apiKeyButton.setEnabled(!modelBusy && !apiTesting);
+        boolean optionsEnabled = !modelBusy && !apiTesting;
+        modelGroup.setEnabled(optionsEnabled);
+        modelApiButton.setEnabled(optionsEnabled);
+        model15Button.setEnabled(optionsEnabled);
+        model3Button.setEnabled(optionsEnabled);
+        modelCustomButton.setEnabled(optionsEnabled);
+        setRestAvailable(modelReady);
         startButton.setEnabled(modelReady && !containers.isEmpty() && !listening && !analyzing);
         analyzeNowButton.setEnabled(listening && !analyzing);
         modelTestButton.setEnabled(modelReady && !analyzing);
@@ -211,22 +267,47 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         applyEnabledAlpha(modelImportButton);
         applyEnabledAlpha(modelPauseButton);
         applyEnabledAlpha(modelCancelButton);
+        applyEnabledAlpha(apiKeyButton);
         applyEnabledAlpha(startButton);
         applyEnabledAlpha(analyzeNowButton);
         applyEnabledAlpha(modelTestButton);
     }
 
+    private void setRestAvailable(boolean available) {
+        restContainer.setAlpha(available ? 1f : 0.45f);
+        setEnabledRecursive(restContainer, available);
+    }
+
+    private static void setEnabledRecursive(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setEnabledRecursive(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
     private void updateModelSelectionUi() {
         AiModelManager.ModelSpec active = AiModelManager.activeSpec(this);
         updatingModelSelection = true;
-        if (active == AiModelManager.MODEL_3B) model3Button.setChecked(true);
-        else model15Button.setChecked(true);
+        if (active == AiModelManager.MODEL_API) modelApiButton.setChecked(true);
+        else if (active == AiModelManager.MODEL_3B) model3Button.setChecked(true);
+        else if (active == AiModelManager.MODEL_1_5B) model15Button.setChecked(true);
+        else modelCustomButton.setChecked(true);
         updatingModelSelection = false;
+        String apiState = AiApiConfig.isReady(this) ? getString(R.string.ai_model_state_api_ready)
+            : AiApiConfig.hasKey(this) ? getString(R.string.ai_model_state_api_unverified)
+            : getString(R.string.ai_model_state_not_configured);
+        modelApiButton.setText(getString(R.string.ai_model_option_api) + "（" + apiState + "）");
         model15Button.setText(getString(R.string.ai_model_option_1_5b)
             + "（" + getString(AiModelManager.status(this, AiModelManager.MODEL_1_5B).exists
             ? R.string.ai_model_state_installed : R.string.ai_model_state_missing) + "）");
         model3Button.setText(getString(R.string.ai_model_option_3b)
             + "（" + getString(AiModelManager.status(this, AiModelManager.MODEL_3B).exists
+            ? R.string.ai_model_state_installed : R.string.ai_model_state_missing) + "）");
+        modelCustomButton.setText(getString(R.string.ai_model_option_custom)
+            + "（" + getString(AiModelManager.status(this, AiModelManager.MODEL_CUSTOM).exists
             ? R.string.ai_model_state_installed : R.string.ai_model_state_missing) + "）");
     }
 
@@ -305,6 +386,88 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             })
             .setNegativeButton(android.R.string.cancel, null)
             .show();
+    }
+
+    private void showApiKeyDialog() {
+        if (apiTesting || AiModelManager.isBusy()) return;
+        boolean hasKey = AiApiConfig.hasKey(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 16, 40, 0);
+
+        TextView hint = new TextView(this);
+        hint.setText(R.string.ai_api_key_hint);
+        hint.setTextSize(12f);
+        box.addView(hint);
+
+        EditText keyEdit = new EditText(this);
+        keyEdit.setHint(hasKey ? R.string.ai_api_key_keep_hint : R.string.ai_api_key_label);
+        keyEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        keyEdit.setSingleLine(true);
+        box.addView(keyEdit);
+
+        EditText endpointEdit = new EditText(this);
+        endpointEdit.setHint(R.string.ai_api_endpoint_label);
+        endpointEdit.setSingleLine(true);
+        endpointEdit.setText(AiApiConfig.endpoint(this));
+        box.addView(endpointEdit);
+
+        EditText modelEdit = new EditText(this);
+        modelEdit.setHint(R.string.ai_api_model_label);
+        modelEdit.setSingleLine(true);
+        modelEdit.setText(AiApiConfig.model(this));
+        box.addView(modelEdit);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.ai_api_key_title)
+            .setView(box)
+            .setPositiveButton(R.string.ai_api_save_test, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            .setOnClickListener(v -> {
+                String key = keyEdit.getText().toString().trim();
+                if (key.isEmpty() && !hasKey) {
+                    Toast.makeText(this, R.string.ai_api_key_required, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                AiApiConfig.save(this, key, endpointEdit.getText().toString(), modelEdit.getText().toString());
+                dialog.dismiss();
+                testApiConfig();
+            }));
+        dialog.show();
+    }
+
+    private void testApiConfig() {
+        apiTesting = true;
+        modelProgressBar.setVisibility(View.VISIBLE);
+        modelProgressBar.setIndeterminate(true);
+        modelProgressView.setVisibility(View.VISIBLE);
+        modelProgressView.setText(R.string.ai_api_testing);
+        updateActionButtons();
+        new Thread(() -> {
+            String error = null;
+            try {
+                new AiRemoteEngine(getApplicationContext()).testConnection(20_000L);
+                AiApiConfig.setVerified(getApplicationContext(), true);
+            }
+            catch (Throwable e) {
+                AiApiConfig.setVerified(getApplicationContext(), false);
+                error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            }
+            final String message = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                apiTesting = false;
+                modelProgressBar.setVisibility(View.GONE);
+                modelProgressView.setVisibility(View.GONE);
+                refreshModelStatus();
+                Toast.makeText(AiDiagnosisActivity.this,
+                    message == null ? getString(R.string.ai_api_verified)
+                        : getString(R.string.ai_api_verify_failed, message),
+                    Toast.LENGTH_LONG).show();
+            });
+        }, "ai-api-test").start();
     }
 
     @Override
@@ -510,6 +673,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 format.format(new Date(diagnosis.createdAt)), diagnosis.containerName);
             row.setText(title + "\n" + diagnosis.diagnosis + "\n"
                 + getString(diagnosis.applied ? R.string.ai_history_applied : R.string.ai_history_not_applied));
+            row.setEnabled(modelReady);
             row.setOnClickListener((v) -> AiResultDialog.show(this, diagnosis, this::refreshHistory));
             historyContainer.addView(row);
         }
