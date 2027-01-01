@@ -60,6 +60,16 @@
             android:exported="false"
             android:screenOrientation="sensor" />
 
+        <activity android:name="com.winlator.ai.AiDiagnosisActivity"
+            android:theme="@style/AppThemeDark"
+            android:exported="false"
+            android:screenOrientation="sensor" />
+
+        <activity android:name="com.winlator.ai.AiChatActivity"
+            android:theme="@style/AppThemeDark"
+            android:exported="false"
+            android:screenOrientation="sensor" />
+
         <!-- Needed for keep the container alive when in background or the device is locked. -->
         <service
             android:name="com.winlator.services.ForegroundService"

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bordered_panel"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/TVAiBubble"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="220dp"
+        android:text="@string/ai_bubble_text"
+        android:textColor="?attr/colorPrimaryText"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/BTAiBubbleClose"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginLeft="4dp"
+        android:gravity="center"
+        android:text="×"
+        android:textColor="?attr/colorPrimaryVariant"
+        android:textSize="22sp" />
+</LinearLayout>

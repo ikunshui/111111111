@@ -21,6 +21,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Run pure Java and XML self-tests
+        run: bash tools/run-ai-selftest.sh
+
       - name: Configure Android SDK Env
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV

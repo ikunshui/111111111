@@ -13,6 +13,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
+import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
@@ -21,15 +23,20 @@ import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.Spinner;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
+import com.winlator.ai.AiBubbleStore;
+import com.winlator.ai.AiDiagnosisActivity;
+import com.winlator.ai.AiLogMonitor;
 import com.winlator.alsaserver.ALSAClient;
 import com.winlator.container.AudioDrivers;
 import com.winlator.container.Container;
@@ -426,6 +433,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         // X 热路径日志平时只在内存里攒着（回调线程碰文件会拖死进程），
         // 正常收尾时主动刷一次，别把最后那几行现场丢掉。
         DeviceProfileFileLogger.flushHotPath();
+        if (container != null && AiLogMonitor.isActive(container.id)) {
+            AiLogMonitor.stop(container.id);
+        }
         ForegroundService.stopSession(this);
         super.onDestroy();
     }
@@ -496,6 +506,22 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 debugDialog.show();
                 drawerLayout.closeDrawers();
                 break;
+            case R.id.menu_item_ai_analysis:
+                if (container != null) {
+                    if (!AiLogMonitor.isActive(container.id)) {
+                        AiLogMonitor.start(container.id);
+                        AppUtils.showToast(this, R.string.ai_listen_started_game);
+                    }
+                    else {
+                        AiLogMonitor.stop(container.id);
+                        Intent aiIntent = new Intent(this, AiDiagnosisActivity.class);
+                        aiIntent.putExtra("container_id", container.id);
+                        aiIntent.putExtra("auto_analyze", true);
+                        startActivity(aiIntent);
+                    }
+                }
+                drawerLayout.closeDrawers();
+                break;
             case R.id.menu_item_touchpad_help:
                 showTouchpadHelpDialog();
                 break;
@@ -508,6 +534,38 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
     public SharedPreferences getPreferences() {
         return preferences;
+    }
+
+    /** First-entry AI bubble. "This time" is memory-only; "permanently" is persisted globally. */
+    private void showAiBubbleIfNeeded() {
+        if (container == null || !AiBubbleStore.isVisible(this, container.id)) return;
+        final FrameLayout host = findViewById(R.id.FLXServerDisplay);
+        if (host == null) return;
+        final View bubble = LayoutInflater.from(this).inflate(R.layout.view_ai_bubble, host, false);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM | Gravity.END);
+        int margin = (int)(getResources().getDisplayMetrics().density * 12 + 0.5f);
+        params.setMargins(margin, margin, margin, margin);
+        bubble.setLayoutParams(params);
+        final int containerId = container.id;
+        bubble.setOnClickListener((v) -> {
+            Intent intent = new Intent(this, AiDiagnosisActivity.class);
+            intent.putExtra("container_id", containerId);
+            startActivity(intent);
+        });
+        TextView close = bubble.findViewById(R.id.BTAiBubbleClose);
+        close.setOnClickListener((v) -> new AlertDialog.Builder(this)
+            .setTitle(R.string.ai_bubble_dismiss_title)
+            .setItems(new String[]{getString(R.string.ai_bubble_dismiss_this), getString(R.string.ai_bubble_dismiss_forever)},
+                (dialog, which) -> {
+                    if (which == 0) AiBubbleStore.dismissThisTime(containerId);
+                    else AiBubbleStore.dismissPermanently(this, containerId);
+                    bubble.setVisibility(View.GONE);
+                })
+            .setNegativeButton(R.string.ai_bubble_close, null)
+            .show());
+        host.addView(bubble);
     }
 
     /**
@@ -887,6 +945,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         }
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
+        showAiBubbleIfNeeded();
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
     }
 

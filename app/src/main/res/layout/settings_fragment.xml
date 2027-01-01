@@ -523,6 +523,88 @@
                     style="@style/FieldSetLabel"
                     android:text="@string/advanced" />
             </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout style="@style/FieldSet">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_section_desc" />
+
+                    <TextView
+                        android:id="@+id/TVAiSettingsStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/ai_model_status_unknown"
+                        android:textColor="?attr/colorPrimaryVariant" />
+
+                    <ProgressBar
+                        android:id="@+id/PBAiSettings"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:max="100"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/TVAiSettingsProgress"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:textColor="?attr/colorSecondaryText"
+                        android:textSize="12sp" />
+
+                    <Button
+                        style="@style/ButtonPositive"
+                        android:id="@+id/BTAiSettingsDownload"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/ai_download_github" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiSettingsImport"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_import_gguf" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiSettingsDelete"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_delete_model" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiSettingsOpen"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_open_diagnosis" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/ai_model_download_hint"
+                        android:textColor="?attr/colorSecondaryText"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/FieldSetLabel"
+                    android:text="@string/ai_section_title" />
+            </FrameLayout>
         </LinearLayout>
     </ScrollView>
 

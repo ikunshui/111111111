@@ -204,6 +204,7 @@ public final class DeviceProfileFileLogger {
         String text = line.trim();
         if (text.isEmpty()) return;
         if (text.length() > 512) text = text.substring(0, 512) + "…";
+        com.winlator.ai.AiLogMonitor.onContainerLine(text);
 
         boolean toSession;
         synchronized (LOCK) {

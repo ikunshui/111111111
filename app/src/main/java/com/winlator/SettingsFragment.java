@@ -17,6 +17,7 @@ import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -30,6 +31,7 @@ import android.app.NotificationManager;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceManager;
@@ -38,6 +40,9 @@ import com.google.android.material.navigation.NavigationView;
 import com.winlator.box64.Box64EditPresetDialog;
 import com.winlator.box64.Box64Preset;
 import com.winlator.box64.Box64PresetManager;
+import com.winlator.ai.AiChatActivity;
+import com.winlator.ai.AiDiagnosisActivity;
+import com.winlator.ai.AiModelManager;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 import com.winlator.contentdialog.ContentDialog;
@@ -79,6 +84,10 @@ public class SettingsFragment extends Fragment {
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;
     private boolean midiDeviceCallbackRegistered = false;
+    private TextView aiStatusView;
+    private ProgressBar aiProgressBar;
+    private TextView aiProgressView;
+    private static final int REQUEST_AI_MODEL = 6001;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -103,6 +112,9 @@ public class SettingsFragment extends Fragment {
                 AppUtils.showToast(getContext(), R.string.unable_to_import_profile);
             }
             selectWineFileCallback = null;
+        }
+        else if (requestCode == REQUEST_AI_MODEL && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+            startAiModelImport(data.getData());
         }
     }
 
@@ -289,7 +301,139 @@ public class SettingsFragment extends Fragment {
             }
         });
 
+        setupAiSection(view);
         return view;
+    }
+
+    private void setupAiSection(View view) {
+        aiStatusView = view.findViewById(R.id.TVAiSettingsStatus);
+        aiProgressBar = view.findViewById(R.id.PBAiSettings);
+        aiProgressView = view.findViewById(R.id.TVAiSettingsProgress);
+        refreshAiModelStatus();
+        view.findViewById(R.id.BTAiSettingsDownload).setOnClickListener((v) -> {
+            if (AiModelManager.isBusy()) {
+                AppUtils.showToast(getContext(), R.string.ai_model_busy);
+                return;
+            }
+            AiModelManager.downloadAsync(getContext(), aiModelListener());
+        });
+        view.findViewById(R.id.BTAiSettingsImport).setOnClickListener((v) -> {
+            if (AiModelManager.isBusy()) {
+                AppUtils.showToast(getContext(), R.string.ai_model_busy);
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            getActivity().startActivityFromFragment(this, intent, REQUEST_AI_MODEL);
+        });
+        view.findViewById(R.id.BTAiSettingsDelete).setOnClickListener((v) -> {
+            if (AiModelManager.isBusy()) {
+                AppUtils.showToast(getContext(), R.string.ai_model_busy);
+                return;
+            }
+            new AlertDialog.Builder(getContext())
+                .setTitle(R.string.ai_delete_model_title)
+                .setMessage(R.string.ai_delete_model_message)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    AiModelManager.deleteModel(getContext());
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), R.string.ai_model_deleted);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        });
+        view.findViewById(R.id.BTAiSettingsOpen).setOnClickListener((v) -> {
+            startActivity(new Intent(getContext(), AiDiagnosisActivity.class));
+        });
+    }
+
+    private void refreshAiModelStatus() {
+        if (aiStatusView == null) return;
+        AiModelManager.Status status = AiModelManager.status(getContext());
+        aiStatusView.setText(getString(R.string.ai_model_status_label, status.describe()));
+    }
+
+    private AiModelManager.Listener aiModelListener() {
+        return new AiModelManager.Listener() {
+            @Override
+            public void onProgress(long done, long total, int source) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    if (aiStatusView == null) return;
+                    aiProgressBar.setVisibility(View.VISIBLE);
+                    aiProgressView.setVisibility(View.VISIBLE);
+                    String sourceName = source == 1 ? getString(R.string.ai_model_source_modelscope)
+                        : source == 2 ? getString(R.string.ai_model_source_local)
+                        : getString(R.string.ai_model_source_github);
+                    if (source == 2) {
+                        aiProgressBar.setIndeterminate(total <= 0);
+                        if (total > 0) aiProgressBar.setProgress((int)Math.min(100, done * 100 / total));
+                        aiProgressView.setText(getString(R.string.ai_model_importing, done / 1024 / 1024));
+                    }
+                    else {
+                        long shownTotal = total > 0 ? total : AiModelManager.EXPECTED_BYTES;
+                        aiProgressBar.setIndeterminate(false);
+                        aiProgressBar.setProgress((int)Math.min(100, done * 100 / Math.max(1, shownTotal)));
+                        aiProgressView.setText(getString(R.string.ai_model_downloading,
+                            done / 1024 / 1024, shownTotal / 1024 / 1024, sourceName));
+                    }
+                });
+            }
+
+            @Override
+            public void onSuccess(File file) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), getString(R.string.ai_model_download_done, file.getAbsolutePath()));
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), getString(R.string.ai_model_download_failed, message));
+                });
+            }
+        };
+    }
+
+    private void startAiModelImport(Uri uri) {
+        AiModelManager.importAsync(getContext(), uri, new AiModelManager.Listener() {
+            @Override
+            public void onProgress(long done, long total, int source) {
+                aiModelListener().onProgress(done, total, 2);
+            }
+
+            @Override
+            public void onSuccess(File file) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), getString(R.string.ai_model_import_done, file.getAbsolutePath()));
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), getString(R.string.ai_model_import_failed, message));
+                });
+            }
+        });
     }
 
     private void loadGamepadModelSpinner(Spinner sGamepadModel) {
