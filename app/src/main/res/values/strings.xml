@@ -492,7 +492,7 @@
     <string name="ai_import_gguf">Import local GGUF</string>
     <string name="ai_delete_model">Delete model</string>
     <string name="ai_open_diagnosis">Open AI diagnosis / tuning</string>
-    <string name="ai_model_download_hint">Downloads to app-private filesDir/models/ with .part and resume support. GitHub is the primary source; ModelScope is the fallback.</string>
+    <string name="ai_model_download_hint">Downloads to app-private filesDir/models/. Choose ModelScope or GitHub; supports pause, resume, cancel and .part continuation.</string>
     <string name="ai_model_downloading">Downloading model: %1$d / %2$d MB (%3$s)</string>
     <string name="ai_model_download_done">Model download complete: %1$s</string>
     <string name="ai_model_download_failed">Model download failed: %1$s</string>
@@ -504,7 +504,16 @@
     <string name="ai_model_import_failed">Import failed: %1$s</string>
     <string name="ai_model_pick_file">Choose a GGUF file</string>
     <string name="ai_model_download_button">Direct download</string>
+    <string name="ai_model_resume_button">Resume download</string>
     <string name="ai_model_import_button">Import local GGUF</string>
+    <string name="ai_model_source_label">Source</string>
+    <string name="ai_model_pause_button">Pause download</string>
+    <string name="ai_model_cancel_button">Cancel download</string>
+    <string name="ai_model_cancel_title">Cancel download?</string>
+    <string name="ai_model_cancel_message">This stops the active download and deletes the downloaded partial file. Continue?</string>
+    <string name="ai_model_paused">Download paused. Tap Resume to continue from the current progress, or switch the source and resume.</string>
+    <string name="ai_model_cancelled">Download cancelled and partial file deleted.</string>
+    <string name="ai_model_connecting">Connecting to download source...</string>
     <string name="ai_model_import_warning_title">Import GGUF model</string>
     <string name="ai_model_import_warning_message">For reliable diagnosis quality, import a model with at least 1.5B parameters. Continue to choose a file?</string>
     <string name="ai_model_deleted">Local model and .part file deleted.</string>

@@ -402,6 +402,28 @@ public class SettingsFragment extends Fragment {
                     AppUtils.showToast(getContext(), getString(R.string.ai_model_download_failed, message));
                 });
             }
+
+            @Override
+            public void onPaused() {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), R.string.ai_model_paused);
+                });
+            }
+
+            @Override
+            public void onCancelled() {
+                if (!isAdded()) return;
+                requireActivity().runOnUiThread(() -> {
+                    aiProgressBar.setVisibility(View.GONE);
+                    aiProgressView.setText("");
+                    refreshAiModelStatus();
+                    AppUtils.showToast(getContext(), R.string.ai_model_cancelled);
+                });
+            }
         };
     }
 
@@ -433,6 +455,12 @@ public class SettingsFragment extends Fragment {
                     AppUtils.showToast(getContext(), getString(R.string.ai_model_import_failed, message));
                 });
             }
+
+            @Override
+            public void onPaused() {}
+
+            @Override
+            public void onCancelled() {}
         });
     }
 

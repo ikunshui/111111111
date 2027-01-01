@@ -57,6 +57,27 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_model_source_label" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiModelSource"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
                     android:orientation="horizontal">
 
                     <Button
@@ -76,6 +97,33 @@
                         android:layout_marginLeft="4dp"
                         android:layout_weight="1"
                         android:text="@string/ai_model_import_button" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiModelPause"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginRight="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/ai_model_pause_button"
+                        android:visibility="gone" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTAiModelCancel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="4dp"
+                        android:layout_weight="1"
+                        android:text="@string/ai_model_cancel_button"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <ProgressBar

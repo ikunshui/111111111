@@ -24,12 +24,21 @@ public final class AiModelManager {
     public static final String GITHUB_URL = "https://github.com/ikunshui/111111111/releases/download/v1.0-beta/" + DEFAULT_MODEL_NAME;
     public static final String MODELSCOPE_URL = "https://www.modelscope.cn/models/second-state/Qwen2.5-3B-Instruct-GGUF/resolve/master/" + DEFAULT_MODEL_NAME;
     private static final long FREE_SPACE_MARGIN = 128L * 1024L * 1024L;
+    public static final int SOURCE_GITHUB = 0;
+    public static final int SOURCE_MODELSCOPE = 1;
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    private static volatile boolean PAUSED;
+    private static volatile boolean CANCELLED;
+    private static volatile boolean DOWNLOAD_TASK;
+    private static volatile boolean IMPORT_TASK;
+    private static volatile HttpURLConnection ACTIVE_CONNECTION;
 
     public interface Listener {
         void onProgress(long done, long total, int source);
         void onSuccess(File file);
         void onError(String message);
+        void onPaused();
+        void onCancelled();
     }
 
     public static final class Status {
@@ -82,6 +91,34 @@ public final class AiModelManager {
         return BUSY.get();
     }
 
+    public static boolean isDownloading() {
+        return BUSY.get() && DOWNLOAD_TASK;
+    }
+
+    public static boolean isImporting() {
+        return BUSY.get() && IMPORT_TASK;
+    }
+
+    public static void pauseDownload() {
+        if (!isDownloading()) return;
+        PAUSED = true;
+        HttpURLConnection connection = ACTIVE_CONNECTION;
+        if (connection != null) connection.disconnect();
+    }
+
+    public static void cancelDownload(Context context) {
+        if (isDownloading()) {
+            CANCELLED = true;
+            PAUSED = false;
+            HttpURLConnection connection = ACTIVE_CONNECTION;
+            if (connection != null) connection.disconnect();
+        }
+        else {
+            File part = partFile(context);
+            if (part.exists()) part.delete();
+        }
+    }
+
     public static void deleteModel(Context context) {
         File model = modelFile(context);
         File part = partFile(context);
@@ -92,11 +129,22 @@ public final class AiModelManager {
     }
 
     public static void downloadAsync(Context context, Listener listener) {
+        downloadAsync(context, SOURCE_MODELSCOPE, listener);
+    }
+
+    public static void downloadAsync(Context context, int source, Listener listener) {
         final Context app = context.getApplicationContext();
         if (!BUSY.compareAndSet(false, true)) {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
             return;
         }
+        final boolean useGitHub = source == SOURCE_GITHUB;
+        final int sourceCode = useGitHub ? SOURCE_GITHUB : SOURCE_MODELSCOPE;
+        final String url = useGitHub ? GITHUB_URL : MODELSCOPE_URL;
+        PAUSED = false;
+        CANCELLED = false;
+        DOWNLOAD_TASK = true;
+        IMPORT_TASK = false;
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             try {
@@ -114,29 +162,26 @@ public final class AiModelManager {
                 if (available < needed + FREE_SPACE_MARGIN) {
                     throw new java.io.IOException("剩余空间不足，至少还需要 " + ((needed + FREE_SPACE_MARGIN) / 1024 / 1024) + " MB");
                 }
-                Exception firstError = null;
-                try {
-                    fetch(app, GITHUB_URL, EXPECTED_BYTES, 0, listener, main);
-                    main.post(() -> listener.onSuccess(modelFile(app)));
-                    return;
-                }
-                catch (Exception e) {
-                    firstError = e;
-                }
-                try {
-                    fetch(app, MODELSCOPE_URL, EXPECTED_BYTES, 1, listener, main);
-                    main.post(() -> listener.onSuccess(modelFile(app)));
-                }
-                catch (Exception e) {
-                    String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                    throw new java.io.IOException("主源失败：" + firstError.getMessage() + "；备用源失败：" + reason);
-                }
+                fetch(app, url, EXPECTED_BYTES, sourceCode, listener, main);
+                main.post(() -> listener.onSuccess(modelFile(app)));
             }
             catch (Exception e) {
-                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                main.post(() -> listener.onError(message));
+                if (CANCELLED) {
+                    File part = partFile(app);
+                    if (part.exists()) part.delete();
+                    main.post(listener::onCancelled);
+                }
+                else if (PAUSED) {
+                    main.post(listener::onPaused);
+                }
+                else {
+                    String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                    main.post(() -> listener.onError(message));
+                }
             }
             finally {
+                ACTIVE_CONNECTION = null;
+                DOWNLOAD_TASK = false;
                 BUSY.set(false);
             }
         }, "ai-model-download").start();
@@ -151,7 +196,9 @@ public final class AiModelManager {
             if (!part.renameTo(model)) throw new java.io.IOException("无法完成模型文件重命名");
             return;
         }
+        if (CANCELLED) throw new java.io.IOException("cancelled");
         HttpURLConnection connection = (HttpURLConnection)new URL(urlText).openConnection();
+        ACTIVE_CONNECTION = connection;
         connection.setInstanceFollowRedirects(true);
         connection.setConnectTimeout(30_000);
         connection.setReadTimeout(60_000);
@@ -177,6 +224,7 @@ public final class AiModelManager {
                 byte[] buffer = new byte[1024 * 1024];
                 int read;
                 while ((read = in.read(buffer)) != -1) {
+                    if (CANCELLED || PAUSED) throw new java.io.IOException("interrupted");
                     out.write(buffer, 0, read);
                     pos += read;
                     long now = System.currentTimeMillis();
@@ -195,6 +243,7 @@ public final class AiModelManager {
             if (!part.renameTo(model)) throw new java.io.IOException("无法完成模型文件重命名");
         }
         finally {
+            ACTIVE_CONNECTION = null;
             connection.disconnect();
         }
     }
@@ -205,6 +254,10 @@ public final class AiModelManager {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
             return;
         }
+        PAUSED = false;
+        CANCELLED = false;
+        DOWNLOAD_TASK = false;
+        IMPORT_TASK = true;
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             File dir = modelDir(app);
@@ -246,6 +299,8 @@ public final class AiModelManager {
                 }
                 if (!isGguf(part)) throw new java.io.IOException("所选文件不是有效的 GGUF 文件");
                 if (model.exists()) model.delete();
+                File downloadPart = partFile(app);
+                if (downloadPart.exists()) downloadPart.delete();
                 if (!part.renameTo(model)) throw new java.io.IOException("无法保存导入的模型");
                 main.post(() -> listener.onSuccess(model));
             }
@@ -255,6 +310,7 @@ public final class AiModelManager {
                 main.post(() -> listener.onError(message));
             }
             finally {
+                IMPORT_TASK = false;
                 BUSY.set(false);
             }
         }, "ai-model-import").start();
