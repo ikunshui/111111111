@@ -10,15 +10,15 @@ on:
       tag:
         description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.3.1-beta'
+        default: 'v1.3.2-beta'
       asset_name:
         description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.3.1Beta.apk'
+        default: 'Winlatorikun1.3.2Beta.apk'
       release_title:
         description: 'Release 标题'
         required: true
-        default: 'Winlator 深度优化版 1.3.1 Beta'
+        default: 'Winlator 深度优化版 1.3.2 Beta'
 
 permissions:
   actions: read
@@ -47,10 +47,15 @@ jobs:
           APK=$(find dist -type f -name '*.apk' | head -n 1)
           test -n "$APK"
           cp "$APK" "$ASSET_NAME"
-          NOTES=$(cat <<'EOF'
-          1.3.1 修复：
-          - 所有游戏预设的 Box64 内存模型统一改为 STRONGMEM=1，修复 x86 游戏读取内存过激导致的 c0000005 闪退。
-          - 仍保留 1.3 的三档年代预设、Adreno/非 Adreno 唯一路线、厂商 CPU 档位和手动设置优先。
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET_NAME}"
+          NOTES=$(cat <<EOF
+          [直链下载](${DOWNLOAD_URL})
+
+          1.3.2 更新（AI 诊断实验版）：
+          - 新增 AI 诊断 / 一键调参：本地 GGUF 模型 + 严格 JSON/白名单校验，无模型、超时、解析失败或低置信度时回退本地规则。
+          - 设置页新增 AI 智能纠错：模型状态、GitHub 主源下载、ModelScope 备用源、断点续传、本地 GGUF 导入和删除。
+          - 新增模型测试对话、容器日志监听、首次进入气泡、运行中侧栏一键分析、配置备份/撤销、审计与最近 10 条历史。
+          - 模型不内置在 APK 中，只有用户显式点击或导入时才下载。
           EOF
           )
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
