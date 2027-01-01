@@ -32,7 +32,7 @@ void throwRuntime(JNIEnv * env, const char * message) {
 } // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_winlator_ai_LlamaBridge_nativeLoadModel(JNIEnv * env, jclass, jstring path, jint contextSize, jint threads) {
+Java_com_winlator_ai_LlamaBridge_nativeLoadModel(JNIEnv * env, jclass, jstring path, jint contextSize, jint threads, jboolean useMmap) {
     const char * pathChars = env->GetStringUTFChars(path, nullptr);
     if (pathChars == nullptr) {
         throwRuntime(env, "model path is null");
@@ -41,6 +41,8 @@ Java_com_winlator_ai_LlamaBridge_nativeLoadModel(JNIEnv * env, jclass, jstring p
     llama_backend_init();
     llama_model_params modelParams = llama_model_default_params();
     modelParams.n_gpu_layers = 0;
+    modelParams.use_mmap = useMmap == JNI_TRUE;
+    LOGI("model load path=%s use_mmap=%d", pathChars, useMmap == JNI_TRUE ? 1 : 0);
     llama_model * model = llama_model_load_from_file(pathChars, modelParams);
     env->ReleaseStringUTFChars(path, pathChars);
     if (model == nullptr) {
@@ -51,8 +53,8 @@ Java_com_winlator_ai_LlamaBridge_nativeLoadModel(JNIEnv * env, jclass, jstring p
 
     llama_context_params contextParams = llama_context_default_params();
     contextParams.n_ctx = contextSize > 0 ? (uint32_t)contextSize : 4096;
-    contextParams.n_batch = 512;
-    contextParams.n_ubatch = 512;
+    contextParams.n_batch = 256;
+    contextParams.n_ubatch = 256;
     contextParams.n_threads = threads > 0 ? threads : 4;
     contextParams.n_threads_batch = contextParams.n_threads;
     llama_context * ctx = llama_init_from_model(model, contextParams);
@@ -137,7 +139,7 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
     }
     llama_sampler * sampler = nullptr;
     int32_t nPast = tokenCount;
-    const int32_t batchCapacity = std::min<int32_t>(512, tokenCount);
+    const int32_t batchCapacity = std::min<int32_t>(256, tokenCount);
     llama_batch batch = llama_batch_init(batchCapacity, 0, 1);
     const auto started = std::chrono::steady_clock::now();
     const long long timeout = timeoutMs > 0 ? timeoutMs : 120000LL;

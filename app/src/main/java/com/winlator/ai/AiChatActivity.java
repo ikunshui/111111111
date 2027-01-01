@@ -174,6 +174,7 @@ public final class AiChatActivity extends AppCompatActivity {
             + " hasImage=" + (user.image != null) + " history=" + messages.size());
 
         final ByteArrayOutputStream pendingBytes = new ByteArrayOutputStream();
+        final boolean[] firstToken = { true };
         LlamaBridge.TokenSink sink = bytes -> {
             pendingBytes.write(bytes, 0, bytes.length);
             byte[] all = pendingBytes.toByteArray();
@@ -182,6 +183,11 @@ public final class AiChatActivity extends AppCompatActivity {
             pendingBytes.reset();
             if (usable < all.length) pendingBytes.write(all, usable, all.length - usable);
             streamingText.append(new String(all, 0, usable, StandardCharsets.UTF_8));
+            if (firstToken[0]) {
+                firstToken[0] = false;
+                AiRunLog.log(getApplicationContext(), "chat", "first token afterMs="
+                    + (SystemClock.elapsedRealtime() - thinkingStarted) + " bytes=" + all.length);
+            }
             String snapshot = displayStreamingText();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || streamingView == null) return;

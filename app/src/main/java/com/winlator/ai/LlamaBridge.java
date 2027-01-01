@@ -24,8 +24,12 @@ public final class LlamaBridge {
     }
 
     public static long loadModel(String path, int contextSize, int threads) {
+        return loadModel(path, contextSize, threads, true);
+    }
+
+    public static long loadModel(String path, int contextSize, int threads, boolean useMmap) {
         if (!loaded) throw new IllegalStateException("libllama_jni.so 未加载");
-        return nativeLoadModel(path, contextSize, threads);
+        return nativeLoadModel(path, contextSize, threads, useMmap);
     }
 
     public static void freeModel(long handle) {
@@ -46,7 +50,7 @@ public final class LlamaBridge {
         if (loaded) nativeCancel();
     }
 
-    private static native long nativeLoadModel(String path, int contextSize, int threads);
+    private static native long nativeLoadModel(String path, int contextSize, int threads, boolean useMmap);
     private static native void nativeFreeModel(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens, float temperature,
                                                 int timeoutMs, TokenSink sink);

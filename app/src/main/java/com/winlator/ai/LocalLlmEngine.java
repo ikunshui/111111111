@@ -64,10 +64,12 @@ public final class LocalLlmEngine implements AiRawEngine {
             handle = 0L;
         }
         int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
+        // 小模型直接把权重读进内存，避免低内存平板上每次推理都从闪存懒加载权重。
+        boolean useMmap = modelFile.length() > 1_600_000_000L;
         AiRunLog.log(context, "engine", "model load start path=" + modelFile.getAbsolutePath()
-            + " threads=" + threads + " libraryLoaded=" + LlamaBridge.isLoaded());
+            + " threads=" + threads + " useMmap=" + useMmap + " libraryLoaded=" + LlamaBridge.isLoaded());
         long started = System.currentTimeMillis();
-        handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), 4096, threads);
+        handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), 4096, threads, useMmap);
         AiRunLog.log(context, "engine", "model load done elapsedMs="
             + (System.currentTimeMillis() - started) + " handle=" + handle);
         loadedPath = modelFile.getAbsolutePath();
