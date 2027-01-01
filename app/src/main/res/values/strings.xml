@@ -503,6 +503,10 @@
     <string name="ai_model_import_done">GGUF imported: %1$s</string>
     <string name="ai_model_import_failed">Import failed: %1$s</string>
     <string name="ai_model_pick_file">Choose a GGUF file</string>
+    <string name="ai_model_download_button">Direct download</string>
+    <string name="ai_model_import_button">Import local GGUF</string>
+    <string name="ai_model_import_warning_title">Import GGUF model</string>
+    <string name="ai_model_import_warning_message">For reliable diagnosis quality, import a model with at least 1.5B parameters. Continue to choose a file?</string>
     <string name="ai_model_deleted">Local model and .part file deleted.</string>
     <string name="ai_delete_model_title">Delete local model?</string>
     <string name="ai_delete_model_message">This deletes the downloaded/imported GGUF and any partial download. It does not affect containers.</string>

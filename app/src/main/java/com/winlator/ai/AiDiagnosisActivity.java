@@ -1,12 +1,15 @@
 package com.winlator.ai;
 
+import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,6 +23,7 @@ import com.winlator.XServerDisplayActivity;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -37,10 +41,18 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private Button startButton;
     private Button analyzeNowButton;
     private Button modelTestButton;
+    private Button modelDownloadButton;
+    private Button modelImportButton;
+    private ProgressBar modelProgressBar;
+    private TextView modelProgressView;
     private ArrayList<Container> containers = new ArrayList<>();
     private int selectedContainerId = -1;
     private boolean waitingForReturn;
     private boolean leftPage;
+    private boolean listening;
+    private boolean analyzing;
+    private boolean modelReady;
+    private static final int REQUEST_AI_MODEL = 6002;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -57,11 +69,17 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         startButton = findViewById(R.id.BTAiStart);
         analyzeNowButton = findViewById(R.id.BTAiAnalyzeNow);
         modelTestButton = findViewById(R.id.BTAiModelTest);
+        modelDownloadButton = findViewById(R.id.BTAiModelDownload);
+        modelImportButton = findViewById(R.id.BTAiModelImport);
+        modelProgressBar = findViewById(R.id.PBAiModel);
+        modelProgressView = findViewById(R.id.TVAiModelProgress);
 
         loadContainers();
         startButton.setOnClickListener((v) -> startListening());
         analyzeNowButton.setOnClickListener((v) -> stopAndAnalyze());
         modelTestButton.setOnClickListener((v) -> openModelTest());
+        modelDownloadButton.setOnClickListener((v) -> startDownload());
+        modelImportButton.setOnClickListener((v) -> confirmImport());
         refreshModelStatus();
         refreshHistory();
 
@@ -119,13 +137,135 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         });
         if (containers.isEmpty()) {
             listenStatus.setText(R.string.ai_no_container);
-            startButton.setEnabled(false);
         }
     }
 
     private void refreshModelStatus() {
         AiModelManager.Status status = AiModelManager.status(this);
         modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
+        modelReady = status.exists && status.validGguf;
+        updateActionButtons();
+    }
+
+    private void updateActionButtons() {
+        boolean modelBusy = AiModelManager.isBusy();
+        modelDownloadButton.setEnabled(!modelBusy);
+        modelImportButton.setEnabled(!modelBusy);
+        startButton.setEnabled(modelReady && !containers.isEmpty() && !listening && !analyzing);
+        analyzeNowButton.setEnabled(listening && !analyzing);
+        modelTestButton.setEnabled(modelReady && !analyzing);
+        applyEnabledAlpha(modelDownloadButton);
+        applyEnabledAlpha(modelImportButton);
+        applyEnabledAlpha(startButton);
+        applyEnabledAlpha(analyzeNowButton);
+        applyEnabledAlpha(modelTestButton);
+    }
+
+    private static void applyEnabledAlpha(View view) {
+        view.setAlpha(view.isEnabled() ? 1f : 0.45f);
+    }
+
+    private void startDownload() {
+        if (AiModelManager.isBusy()) {
+            Toast.makeText(this, R.string.ai_model_busy, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        modelProgressBar.setVisibility(View.VISIBLE);
+        modelProgressBar.setIndeterminate(true);
+        modelProgressView.setVisibility(View.VISIBLE);
+        modelProgressView.setText("");
+        updateActionButtons();
+        AiModelManager.downloadAsync(getApplicationContext(), modelListener(false));
+    }
+
+    private void confirmImport() {
+        if (AiModelManager.isBusy()) {
+            Toast.makeText(this, R.string.ai_model_busy, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.ai_model_import_warning_title)
+            .setMessage(R.string.ai_model_import_warning_message)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, REQUEST_AI_MODEL);
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_AI_MODEL && resultCode == Activity.RESULT_OK
+            && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            modelProgressBar.setVisibility(View.VISIBLE);
+            modelProgressBar.setIndeterminate(true);
+            modelProgressView.setVisibility(View.VISIBLE);
+            modelProgressView.setText("");
+            updateActionButtons();
+            AiModelManager.importAsync(getApplicationContext(), uri, modelListener(true));
+        }
+    }
+
+    private AiModelManager.Listener modelListener(boolean importing) {
+        return new AiModelManager.Listener() {
+            @Override
+            public void onProgress(long done, long total, int source) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    modelProgressBar.setVisibility(View.VISIBLE);
+                    modelProgressView.setVisibility(View.VISIBLE);
+                    updateActionButtons();
+                    String sourceName = source == 1 ? getString(R.string.ai_model_source_modelscope)
+                        : source == 2 ? getString(R.string.ai_model_source_local)
+                        : getString(R.string.ai_model_source_github);
+                    if (source == 2) {
+                        modelProgressBar.setIndeterminate(total <= 0);
+                        if (total > 0) modelProgressBar.setProgress((int)Math.min(100, done * 100 / total));
+                        modelProgressView.setText(getString(R.string.ai_model_importing, done / 1024 / 1024));
+                    }
+                    else {
+                        long shownTotal = total > 0 ? total : AiModelManager.EXPECTED_BYTES;
+                        modelProgressBar.setIndeterminate(false);
+                        modelProgressBar.setProgress((int)Math.min(100, done * 100 / Math.max(1, shownTotal)));
+                        modelProgressView.setText(getString(R.string.ai_model_downloading,
+                            done / 1024 / 1024, shownTotal / 1024 / 1024, sourceName));
+                    }
+                });
+            }
+
+            @Override
+            public void onSuccess(File file) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    modelProgressBar.setVisibility(View.GONE);
+                    modelProgressView.setVisibility(View.GONE);
+                    refreshModelStatus();
+                    Toast.makeText(AiDiagnosisActivity.this,
+                        getString(importing ? R.string.ai_model_import_done : R.string.ai_model_download_done,
+                            file.getAbsolutePath()),
+                        Toast.LENGTH_LONG).show();
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    modelProgressBar.setVisibility(View.GONE);
+                    modelProgressView.setVisibility(View.GONE);
+                    refreshModelStatus();
+                    Toast.makeText(AiDiagnosisActivity.this,
+                        getString(importing ? R.string.ai_model_import_failed : R.string.ai_model_download_failed,
+                            message),
+                        Toast.LENGTH_LONG).show();
+                });
+            }
+        };
     }
 
     private void startListening() {
@@ -141,10 +281,11 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         AiLogMonitor.start(selectedContainerId);
         waitingForReturn = true;
         leftPage = false;
+        listening = true;
         listenStatus.setText(R.string.ai_listen_waiting);
         analyzeNowButton.setVisibility(View.VISIBLE);
-        startButton.setEnabled(false);
         startButton.setText(R.string.ai_listen_active);
+        updateActionButtons();
 
         new AlertDialog.Builder(this)
             .setTitle(R.string.ai_reproduce_title)
@@ -163,6 +304,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         String symptom = symptomEdit.getText().toString().trim();
         waitingForReturn = false;
         leftPage = false;
+        listening = false;
         analyzeNowButton.setVisibility(View.GONE);
         startButton.setText(R.string.ai_start_diagnosis);
         AiLogMonitor.Session session = AiLogMonitor.stopAndConsume(selectedContainerId);
@@ -174,9 +316,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.ai_select_container, Toast.LENGTH_SHORT).show();
             return;
         }
-        startButton.setEnabled(false);
-        analyzeNowButton.setEnabled(false);
-        modelTestButton.setEnabled(false);
+        analyzing = true;
+        updateActionButtons();
         listenStatus.setText(R.string.ai_analyzing);
         new Thread(() -> {
             try {
@@ -204,16 +345,16 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private void finishAnalysisUi() {
         waitingForReturn = false;
         leftPage = false;
-        startButton.setEnabled(true);
+        listening = false;
+        analyzing = false;
         startButton.setText(R.string.ai_start_diagnosis);
         analyzeNowButton.setVisibility(View.GONE);
-        analyzeNowButton.setEnabled(true);
-        modelTestButton.setEnabled(true);
         listenStatus.setText(R.string.ai_listen_idle);
+        refreshModelStatus();
     }
 
     private void openModelTest() {
-        if (!AiModelManager.status(this).exists) {
+        if (!modelReady) {
             Toast.makeText(this, R.string.ai_model_missing, Toast.LENGTH_SHORT).show();
             return;
         }

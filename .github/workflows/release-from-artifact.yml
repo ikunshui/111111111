@@ -10,15 +10,15 @@ on:
       tag:
         description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.3.2-beta'
+        default: 'v1.3.3-beta'
       asset_name:
         description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.3.2Beta.apk'
+        default: 'Winlatorikun1.3.3Beta.apk'
       release_title:
         description: 'Release 标题'
         required: true
-        default: 'Winlator 深度优化版 1.3.2 Beta'
+        default: 'Winlator 深度优化版 1.3.3 Beta'
 
 permissions:
   actions: read
@@ -51,11 +51,11 @@ jobs:
           NOTES=$(cat <<EOF
           [直链下载](${DOWNLOAD_URL})
 
-          1.3.2 更新（AI 诊断实验版）：
-          - 新增 AI 诊断 / 一键调参：本地 GGUF 模型 + 严格 JSON/白名单校验，无模型、超时、解析失败或低置信度时回退本地规则。
-          - 设置页新增 AI 智能纠错：模型状态、GitHub 主源下载、ModelScope 备用源、断点续传、本地 GGUF 导入和删除。
-          - 新增模型测试对话、容器日志监听、首次进入气泡、运行中侧栏一键分析、配置备份/撤销、审计与最近 10 条历史。
-          - 模型不内置在 APK 中，只有用户显式点击或导入时才下载。
+          1.3.3 更新（界面修复）：
+          - 修复深色模式下 AI 诊断和模型对话输入框仍为白底、文字难以辨认的问题。
+          - AI 诊断页顶部新增「直链下载」和「本地导入 GGUF」按钮，并显示下载/导入进度。
+          - 本地导入 GGUF 前弹窗提醒：建议模型参数量不低于 1.5B。
+          - 没有可用本地模型时，开始监听、结束并分析、模型测试等按钮自动置灰锁定；模型可用后自动启用。
           EOF
           )
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

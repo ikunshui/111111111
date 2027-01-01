@@ -354,6 +354,10 @@
     <string name="ai_model_import_done">GGUF 已导入：%1$s</string>
     <string name="ai_model_import_failed">导入失败：%1$s</string>
     <string name="ai_model_pick_file">选择 GGUF 文件</string>
+    <string name="ai_model_download_button">直链下载</string>
+    <string name="ai_model_import_button">本地导入 GGUF</string>
+    <string name="ai_model_import_warning_title">导入 GGUF 模型</string>
+    <string name="ai_model_import_warning_message">建议导入的模型参数量不要低于 1.5B，参数量过小的模型可能影响诊断质量。确定继续选择文件吗？</string>
     <string name="ai_model_deleted">本地模型和 .part 已删除。</string>
     <string name="ai_delete_model_title">删除本地模型？</string>
     <string name="ai_delete_model_message">会删除已下载/导入的 GGUF 和未完成的 .part，不会影响任何容器。</string>

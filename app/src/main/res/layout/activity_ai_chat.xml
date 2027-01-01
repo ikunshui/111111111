@@ -55,7 +55,7 @@
             android:layout_marginLeft="6dp"
             android:layout_marginRight="6dp"
             android:layout_weight="1"
-            android:background="@android:drawable/editbox_background"
+            android:background="@drawable/edit_text"
             android:hint="@string/ai_chat_hint"
             android:inputType="textMultiLine"
             android:maxLines="4"
