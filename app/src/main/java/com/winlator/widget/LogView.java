@@ -226,9 +226,10 @@ public class LogView extends View {
     }
 
     public static File getLogFile() {
-        File parent = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Winlator");
+        // 与设备适配 / AI 日志统一放到 Documents/winlatorikunshui，方便用户一次找齐。
+        File parent = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "winlatorikunshui");
         if (!parent.isDirectory()) parent.mkdirs();
-        return new File(parent, "logs.txt");
+        return new File(parent, "winlator_logs.txt");
     }
 
     public void exportToFile() {

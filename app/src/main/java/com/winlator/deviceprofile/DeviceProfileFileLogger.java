@@ -69,6 +69,8 @@ public final class DeviceProfileFileLogger {
     private static volatile long lastResolveFailAt;
     /** 用户开关：关掉之后一行都不写。 */
     private static volatile boolean enabled = true;
+    /** 本地 AI 运行日志的独立开关。 */
+    private static volatile boolean aiLogEnabled = true;
     private static volatile boolean crashHandlerInstalled;
     /** 本次进程的启动日志文件名；startSession() 之前写入会退化成按天文件。 */
     private static volatile String sessionFileName;
@@ -95,9 +97,10 @@ public final class DeviceProfileFileLogger {
             // 尊重用户在设备适配页关掉的开关：不读这一下的话，
             // 关掉日志后下次启动又会因为静态默认值 true 偷偷写。
             try {
-                enabled = (app != null ? app : context)
-                    .getSharedPreferences("device_profile", android.content.Context.MODE_PRIVATE)
-                    .getBoolean("diagnostic_log", true);
+                android.content.SharedPreferences prefs = (app != null ? app : context)
+                    .getSharedPreferences("device_profile", android.content.Context.MODE_PRIVATE);
+                enabled = prefs.getBoolean("diagnostic_log", true);
+                aiLogEnabled = prefs.getBoolean("ai_log_enabled", true);
             }
             catch (Throwable ignored) {
             }
@@ -512,6 +515,20 @@ public final class DeviceProfileFileLogger {
         return enabled;
     }
 
+    public static void setAiLogEnabled(boolean on) {
+        aiLogEnabled = on;
+    }
+
+    public static boolean isAiLogEnabled() {
+        return aiLogEnabled;
+    }
+
+    /** 本地 AI 模型加载 / 生成日志，独立开关，写入同一 Documents/winlatorikunshui 目录。 */
+    public static void aiLog(String content) {
+        if (!aiLogEnabled) return;
+        writeCore("AI_CHAT", "INFO", content);
+    }
+
     /** 当前实际使用的目录；排查"日志去哪了"时用。 */
     public static File currentDir() {
         return directory();
@@ -633,6 +650,10 @@ public final class DeviceProfileFileLogger {
 
     private static void write(String tag, String level, String content) {
         if (!enabled) return;
+        writeCore(tag, level, content);
+    }
+
+    private static void writeCore(String tag, String level, String content) {
         try {
             String module = moduleOf(tag).toUpperCase(Locale.ENGLISH);
             String text = content == null ? "" : content;

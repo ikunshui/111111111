@@ -33,7 +33,12 @@ public final class LlamaBridge {
         return nativeGenerate(handle, prompt, maxTokens, temperature, timeoutMs);
     }
 
+    public static void cancel() {
+        if (loaded) nativeCancel();
+    }
+
     private static native long nativeLoadModel(String path, int contextSize, int threads);
     private static native void nativeFreeModel(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens, float temperature, int timeoutMs);
+    private static native void nativeCancel();
 }

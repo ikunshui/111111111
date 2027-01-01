@@ -80,6 +80,11 @@ Java_com_winlator_ai_LlamaBridge_nativeFreeModel(JNIEnv *, jclass, jlong handle)
     delete session;
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_winlator_ai_LlamaBridge_nativeCancel(JNIEnv *, jclass) {
+    g_cancel.store(true);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong handle, jstring prompt,
                                                  jint maxTokens, jfloat temperature, jint timeoutMs) {
@@ -116,29 +121,45 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
     g_cancel.store(false);
     llama_memory_clear(llama_get_memory(session->ctx), true);
 
-    llama_batch batch = llama_batch_init(tokenCount, 0, 1);
-    batch.n_tokens = tokenCount;
-    for (int32_t i = 0; i < tokenCount; i++) {
-        batch.token[i] = tokens[(size_t)i];
-        batch.pos[i] = i;
-        batch.n_seq_id[i] = 1;
-        batch.seq_id[i][0] = 0;
-        batch.logits[i] = (i == tokenCount - 1) ? 1 : 0;
-    }
-
     bool failed = false;
     std::string error;
     std::string output;
     llama_sampler * sampler = nullptr;
     int32_t nPast = tokenCount;
+    const int32_t batchCapacity = std::min<int32_t>(512, tokenCount);
+    llama_batch batch = llama_batch_init(batchCapacity, 0, 1);
     const auto started = std::chrono::steady_clock::now();
     const long long timeout = timeoutMs > 0 ? timeoutMs : 120000LL;
 
-    if (llama_decode(session->ctx, batch) != 0) {
-        failed = true;
-        error = "prompt decode failed";
+    LOGI("generate start promptTokens=%d maxTokens=%d timeoutMs=%lld", tokenCount, maxTokens, timeout);
+    for (int32_t offset = 0; offset < tokenCount && !failed; offset += batchCapacity) {
+        long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        if (elapsed > timeout || g_cancel.load()) {
+            failed = true;
+            error = g_cancel.load() ? "cancelled" : "timeout";
+            break;
+        }
+        const int32_t chunk = std::min<int32_t>(batchCapacity, tokenCount - offset);
+        batch.n_tokens = chunk;
+        for (int32_t i = 0; i < chunk; i++) {
+            const int32_t tokenIndex = offset + i;
+            batch.token[i] = tokens[(size_t)tokenIndex];
+            batch.pos[i] = tokenIndex;
+            batch.n_seq_id[i] = 1;
+            batch.seq_id[i][0] = 0;
+            batch.logits[i] = (tokenIndex == tokenCount - 1) ? 1 : 0;
+        }
+        if (llama_decode(session->ctx, batch) != 0) {
+            failed = true;
+            error = "prompt decode failed";
+        }
     }
-    else {
+    long long promptMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    LOGI("prompt decode finished elapsedMs=%lld failed=%d cancel=%d", promptMs, failed ? 1 : 0, g_cancel.load() ? 1 : 0);
+
+    if (!failed) {
         llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
         sampler = llama_sampler_chain_init(samplerParams);
         if (temperature <= 0.01f) {
@@ -157,7 +178,7 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
             auto now = std::chrono::steady_clock::now();
             if (std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count() > timeout || g_cancel.load()) {
                 failed = true;
-                error = "timeout";
+                error = g_cancel.load() ? "cancelled" : "timeout";
                 break;
             }
             const llama_token id = llama_sampler_sample(sampler, session->ctx, -1);
@@ -194,6 +215,10 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
 
     if (sampler != nullptr) llama_sampler_free(sampler);
     llama_batch_free(batch);
+    long long totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    LOGI("generate finished elapsedMs=%lld outputChars=%zu failed=%d error=%s",
+         totalMs, output.size(), failed ? 1 : 0, error.c_str());
     if (failed) {
         LOGE("generate failed: %s", error.c_str());
         throwRuntime(env, error.c_str());

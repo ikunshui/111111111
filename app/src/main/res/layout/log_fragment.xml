@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout style="@style/FieldSet">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/log_center_desc"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/TVLogDirStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="12sp" />
+
+                <Button
+                    style="@style/ButtonNeutral"
+                    android:id="@+id/BTLogDirRetry"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/device_profile_log_retry" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/FieldSetLabel"
+                android:text="@string/logs" />
+        </FrameLayout>
+
+        <CheckBox
+            android:id="@+id/CBWinlatorLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/log_center_winlator_title" />
+
+        <TextView
+            android:id="@+id/TVWinlatorLogPath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/CBDeviceProfileLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/log_center_device_title" />
+
+        <TextView
+            android:id="@+id/TVDeviceProfileLogPath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/CBAiLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/log_center_ai_title" />
+
+        <TextView
+            android:id="@+id/TVAiLogPath"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>

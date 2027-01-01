@@ -12,6 +12,32 @@
         android:text="@string/ai_chat_status"
         android:textColor="?attr/colorPrimaryVariant" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            style="@style/ButtonNeutral"
+            android:id="@+id/BTAiChatStop"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="4dp"
+            android:layout_weight="1"
+            android:text="@string/ai_chat_stop"
+            android:visibility="gone" />
+
+        <Button
+            style="@style/ButtonNeutral"
+            android:id="@+id/BTAiChatShareLog"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="4dp"
+            android:layout_weight="1"
+            android:text="@string/ai_chat_share_log" />
+    </LinearLayout>
+
     <ScrollView
         android:id="@+id/SVAiChat"
         android:layout_width="match_parent"

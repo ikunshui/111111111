@@ -4,6 +4,9 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.view.View;
 import android.widget.Button;
@@ -16,9 +19,11 @@ import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.FileProvider;
 
 import com.winlator.R;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,10 +36,25 @@ public final class AiChatActivity extends AppCompatActivity {
     private EditText input;
     private Button attachButton;
     private Button sendButton;
+    private Button stopButton;
+    private Button shareLogButton;
     private final List<Message> messages = new ArrayList<>();
     private Uri pendingImage;
     private String pendingImageName = "";
     private boolean thinking;
+    private boolean cancelled;
+    private long thinkingStarted;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Runnable thinkingTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (!thinking) return;
+            long seconds = (SystemClock.elapsedRealtime() - thinkingStarted) / 1000L;
+            statusView.setText(getString(R.string.ai_chat_waiting_seconds, seconds));
+            handler.postDelayed(this, 1000L);
+        }
+    };
 
     private static final class Message {
         final String role;
@@ -59,11 +79,17 @@ public final class AiChatActivity extends AppCompatActivity {
         input = findViewById(R.id.ETAiChatInput);
         attachButton = findViewById(R.id.BTAiAttachImage);
         sendButton = findViewById(R.id.BTAiSend);
+        stopButton = findViewById(R.id.BTAiChatStop);
+        shareLogButton = findViewById(R.id.BTAiChatShareLog);
 
         AiModelManager.Status status = AiModelManager.status(this);
         statusView.setText(status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
+        AiRunLog.log(this, "chat", "chat page opened: " + status.describe()
+            + " libraryLoaded=" + LlamaBridge.isLoaded());
         attachButton.setOnClickListener((v) -> pickImage());
         sendButton.setOnClickListener((v) -> send());
+        stopButton.setOnClickListener((v) -> stopGeneration());
+        shareLogButton.setOnClickListener((v) -> shareLog());
     }
 
     private void pickImage() {
@@ -125,9 +151,17 @@ public final class AiChatActivity extends AppCompatActivity {
         String prompt = buildPrompt();
         String system = "你是一个用于测试本地 GGUF 模型的对话助手。回答要简洁、直接。不要假装能看到未提供的图片内容。";
         thinking = true;
+        cancelled = false;
+        thinkingStarted = SystemClock.elapsedRealtime();
         sendButton.setEnabled(false);
         attachButton.setEnabled(false);
-        statusView.setText(R.string.ai_chat_waiting);
+        stopButton.setVisibility(View.VISIBLE);
+        stopButton.setEnabled(true);
+        statusView.setText(getString(R.string.ai_chat_waiting_seconds, 0L));
+        handler.removeCallbacks(thinkingTicker);
+        handler.postDelayed(thinkingTicker, 1000L);
+        AiRunLog.log(this, "chat", "send userChars=" + text.length()
+            + " hasImage=" + (user.image != null) + " history=" + messages.size());
 
         new Thread(() -> {
             try {
@@ -143,22 +177,71 @@ public final class AiChatActivity extends AppCompatActivity {
             }
             catch (Throwable e) {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                final boolean wasCancelled = cancelled;
+                AiRunLog.log(getApplicationContext(), "chat", "send failed cancelled=" + wasCancelled
+                    + " error=" + message);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     finishThinking();
-                    statusView.setText(getString(R.string.ai_chat_error, message));
-                    Toast.makeText(this, getString(R.string.ai_chat_error, message), Toast.LENGTH_LONG).show();
+                    if (wasCancelled) {
+                        statusView.setText(R.string.ai_chat_stopped);
+                    }
+                    else {
+                        String shown = "timeout".equalsIgnoreCase(message)
+                            ? getString(R.string.ai_chat_timeout)
+                            : getString(R.string.ai_chat_error, message);
+                        statusView.setText(shown);
+                        Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                    }
                 });
             }
         }, "ai-chat").start();
     }
 
+    private void stopGeneration() {
+        if (!thinking) return;
+        cancelled = true;
+        LlamaBridge.cancel();
+        stopButton.setEnabled(false);
+        statusView.setText(R.string.ai_chat_stopping);
+        AiRunLog.log(this, "chat", "user requested stop");
+    }
+
+    private void shareLog() {
+        File log = AiRunLog.file(this);
+        if (!log.isFile() || log.length() == 0) {
+            Toast.makeText(this, R.string.ai_chat_log_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(this, "com.winlator.FileProvider", log);
+            Intent intent = new Intent(Intent.ACTION_SEND);
+            intent.setType("text/plain");
+            intent.putExtra(Intent.EXTRA_STREAM, uri);
+            intent.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.ai_chat_share_log));
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(intent, getString(R.string.ai_chat_share_log)));
+        }
+        catch (Exception e) {
+            Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void finishThinking() {
         thinking = false;
+        handler.removeCallbacks(thinkingTicker);
         sendButton.setEnabled(true);
         attachButton.setEnabled(true);
+        stopButton.setVisibility(View.GONE);
+        stopButton.setEnabled(true);
         AiModelManager.Status status = AiModelManager.status(this);
         statusView.setText(status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(thinkingTicker);
+        super.onDestroy();
     }
 
     private String buildPrompt() {

@@ -12,9 +12,11 @@ public final class LocalLlmEngine implements AiRawEngine {
     private static long loadedMtime;
     private static long loadedSize;
 
+    private final Context context;
     private final File modelFile;
 
     public LocalLlmEngine(Context context) {
+        this.context = context.getApplicationContext();
         this.modelFile = AiModelManager.modelFile(context);
     }
 
@@ -22,12 +24,27 @@ public final class LocalLlmEngine implements AiRawEngine {
     public String generate(String systemPrompt, String userPrompt, long timeoutMs) throws Exception {
         if (modelFile == null || !modelFile.isFile()) throw new IllegalStateException("模型文件不存在");
         if (modelFile.length() < 1024L * 1024L) throw new IllegalStateException("模型文件不完整");
+        AiRunLog.log(context, "engine", "generate start file=" + modelFile.getName()
+            + " sizeMB=" + (modelFile.length() / 1024 / 1024)
+            + " promptChars=" + (systemPrompt.length() + userPrompt.length())
+            + " timeoutMs=" + timeoutMs);
+        long started = System.currentTimeMillis();
         synchronized (LOCK) {
-            ensureLoaded();
-            String prompt = "<|im_start|>system\n" + systemPrompt
-                + "<|im_end|>\n<|im_start|>user\n" + userPrompt
-                + "<|im_end|>\n<|im_start|>assistant\n";
-            return LlamaBridge.generate(handle, prompt, 512, 0.2f, (int)Math.max(1000L, timeoutMs));
+            try {
+                ensureLoaded();
+                String prompt = "<|im_start|>system\n" + systemPrompt
+                    + "<|im_end|>\n<|im_start|>user\n" + userPrompt
+                    + "<|im_end|>\n<|im_start|>assistant\n";
+                String reply = LlamaBridge.generate(handle, prompt, 512, 0.2f, (int)Math.max(1000L, timeoutMs));
+                AiRunLog.log(context, "engine", "generate done elapsedMs="
+                    + (System.currentTimeMillis() - started) + " replyChars=" + (reply == null ? 0 : reply.length()));
+                return reply;
+            }
+            catch (Throwable e) {
+                AiRunLog.log(context, "engine", "generate failed elapsedMs="
+                    + (System.currentTimeMillis() - started) + " error=" + e);
+                throw e;
+            }
         }
     }
 
@@ -41,7 +58,12 @@ public final class LocalLlmEngine implements AiRawEngine {
             handle = 0L;
         }
         int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
+        AiRunLog.log(context, "engine", "model load start path=" + modelFile.getAbsolutePath()
+            + " threads=" + threads + " libraryLoaded=" + LlamaBridge.isLoaded());
+        long started = System.currentTimeMillis();
         handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), 4096, threads);
+        AiRunLog.log(context, "engine", "model load done elapsedMs="
+            + (System.currentTimeMillis() - started) + " handle=" + handle);
         loadedPath = modelFile.getAbsolutePath();
         loadedMtime = modelFile.lastModified();
         loadedSize = modelFile.length();
