@@ -92,7 +92,7 @@ public class LogFragment extends Fragment {
         devicePath.setText(getString(R.string.log_center_device_path,
             logDir + "/device_profile_*.log"));
         aiPath.setText(getString(R.string.log_center_ai_path,
-            logDir + "/device_profile_ai_chat_*.log"));
+            logDir + "/device_profile_aichat_*.log"));
 
         TextView status = getView() == null ? null : getView().findViewById(R.id.TVLogDirStatus);
         if (status == null) return;

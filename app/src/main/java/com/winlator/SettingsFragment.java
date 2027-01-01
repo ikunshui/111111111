@@ -372,7 +372,8 @@ public class SettingsFragment extends Fragment {
                         aiProgressView.setText(getString(R.string.ai_model_importing, done / 1024 / 1024));
                     }
                     else {
-                        long shownTotal = total > 0 ? total : AiModelManager.EXPECTED_BYTES;
+                        long shownTotal = total > 0 ? total
+                            : AiModelManager.activeSpec(getContext()).expectedBytes;
                         aiProgressBar.setIndeterminate(false);
                         aiProgressBar.setProgress((int)Math.min(100, done * 100 / Math.max(1, shownTotal)));
                         aiProgressView.setText(getString(R.string.ai_model_downloading,

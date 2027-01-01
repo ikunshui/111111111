@@ -4,6 +4,10 @@ package com.winlator.ai;
 public final class LlamaBridge {
     private static boolean loaded;
 
+    public interface TokenSink {
+        void onTokenBytes(byte[] bytes);
+    }
+
     static {
         try {
             System.loadLibrary("llama_jni");
@@ -29,8 +33,13 @@ public final class LlamaBridge {
     }
 
     public static String generate(long handle, String prompt, int maxTokens, float temperature, int timeoutMs) {
+        return generate(handle, prompt, maxTokens, temperature, timeoutMs, null);
+    }
+
+    public static String generate(long handle, String prompt, int maxTokens, float temperature, int timeoutMs,
+                                  TokenSink sink) {
         if (!loaded) throw new IllegalStateException("libllama_jni.so 未加载");
-        return nativeGenerate(handle, prompt, maxTokens, temperature, timeoutMs);
+        return nativeGenerate(handle, prompt, maxTokens, temperature, timeoutMs, sink);
     }
 
     public static void cancel() {
@@ -39,6 +48,7 @@ public final class LlamaBridge {
 
     private static native long nativeLoadModel(String path, int contextSize, int threads);
     private static native void nativeFreeModel(long handle);
-    private static native String nativeGenerate(long handle, String prompt, int maxTokens, float temperature, int timeoutMs);
+    private static native String nativeGenerate(long handle, String prompt, int maxTokens, float temperature,
+                                                int timeoutMs, TokenSink sink);
     private static native void nativeCancel();
 }

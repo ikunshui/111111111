@@ -87,7 +87,8 @@ Java_com_winlator_ai_LlamaBridge_nativeCancel(JNIEnv *, jclass) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong handle, jstring prompt,
-                                                 jint maxTokens, jfloat temperature, jint timeoutMs) {
+                                                 jint maxTokens, jfloat temperature, jint timeoutMs,
+                                                 jobject sink) {
     Session * session = reinterpret_cast<Session *>(handle);
     if (session == nullptr || session->ctx == nullptr || session->vocab == nullptr) {
         throwRuntime(env, "模型尚未加载");
@@ -124,6 +125,16 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
     bool failed = false;
     std::string error;
     std::string output;
+    jmethodID sinkMethod = nullptr;
+    if (sink != nullptr) {
+        jclass sinkClass = env->GetObjectClass(sink);
+        sinkMethod = env->GetMethodID(sinkClass, "onTokenBytes", "([B)V");
+        env->DeleteLocalRef(sinkClass);
+        if (sinkMethod == nullptr) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            sink = nullptr;
+        }
+    }
     llama_sampler * sampler = nullptr;
     int32_t nPast = tokenCount;
     const int32_t batchCapacity = std::min<int32_t>(512, tokenCount);
@@ -191,6 +202,15 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
             const int32_t pieceLen = llama_token_to_piece(session->vocab, id, piece, sizeof(piece), 0, true);
             if (pieceLen > 0) {
                 output.append(piece, (size_t)pieceLen);
+                if (sink != nullptr) {
+                    jbyteArray bytes = env->NewByteArray(pieceLen);
+                    if (bytes != nullptr) {
+                        env->SetByteArrayRegion(bytes, 0, pieceLen, reinterpret_cast<const jbyte *>(piece));
+                        env->CallVoidMethod(sink, sinkMethod, bytes);
+                        env->DeleteLocalRef(bytes);
+                        if (env->ExceptionCheck()) env->ExceptionClear();
+                    }
+                }
                 size_t endMarker = output.find("<|im_end|>");
                 if (endMarker != std::string::npos) {
                     output.erase(endMarker);

@@ -22,6 +22,11 @@ public final class LocalLlmEngine implements AiRawEngine {
 
     @Override
     public String generate(String systemPrompt, String userPrompt, long timeoutMs) throws Exception {
+        return generate(systemPrompt, userPrompt, timeoutMs, null);
+    }
+
+    public String generate(String systemPrompt, String userPrompt, long timeoutMs,
+                           LlamaBridge.TokenSink sink) throws Exception {
         if (modelFile == null || !modelFile.isFile()) throw new IllegalStateException("模型文件不存在");
         if (modelFile.length() < 1024L * 1024L) throw new IllegalStateException("模型文件不完整");
         AiRunLog.log(context, "engine", "generate start file=" + modelFile.getName()
@@ -35,7 +40,8 @@ public final class LocalLlmEngine implements AiRawEngine {
                 String prompt = "<|im_start|>system\n" + systemPrompt
                     + "<|im_end|>\n<|im_start|>user\n" + userPrompt
                     + "<|im_end|>\n<|im_start|>assistant\n";
-                String reply = LlamaBridge.generate(handle, prompt, 512, 0.2f, (int)Math.max(1000L, timeoutMs));
+                String reply = LlamaBridge.generate(handle, prompt, 512, 0.2f,
+                    (int)Math.max(1000L, timeoutMs), sink);
                 AiRunLog.log(context, "engine", "generate done elapsedMs="
                     + (System.currentTimeMillis() - started) + " replyChars=" + (reply == null ? 0 : reply.length()));
                 return reply;

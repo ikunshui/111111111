@@ -23,7 +23,9 @@ import androidx.core.content.FileProvider;
 
 import com.winlator.R;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,6 +46,9 @@ public final class AiChatActivity extends AppCompatActivity {
     private boolean thinking;
     private boolean cancelled;
     private long thinkingStarted;
+    private LinearLayout streamingBlock;
+    private TextView streamingView;
+    private final StringBuilder streamingText = new StringBuilder();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Runnable thinkingTicker = new Runnable() {
@@ -51,7 +56,9 @@ public final class AiChatActivity extends AppCompatActivity {
         public void run() {
             if (!thinking) return;
             long seconds = (SystemClock.elapsedRealtime() - thinkingStarted) / 1000L;
-            statusView.setText(getString(R.string.ai_chat_waiting_seconds, seconds));
+            boolean hasText = streamingView != null && streamingView.length() > 0;
+            statusView.setText(getString(hasText ? R.string.ai_chat_streaming_seconds
+                : R.string.ai_chat_waiting_seconds, seconds));
             handler.postDelayed(this, 1000L);
         }
     };
@@ -83,8 +90,9 @@ public final class AiChatActivity extends AppCompatActivity {
         shareLogButton = findViewById(R.id.BTAiChatShareLog);
 
         AiModelManager.Status status = AiModelManager.status(this);
-        statusView.setText(status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
+        statusView.setText(currentModelStatus());
         AiRunLog.log(this, "chat", "chat page opened: " + status.describe()
+            + " model=" + AiModelManager.activeSpec(this).fileName
             + " libraryLoaded=" + LlamaBridge.isLoaded());
         attachButton.setOnClickListener((v) -> pickImage());
         sendButton.setOnClickListener((v) -> send());
@@ -153,6 +161,8 @@ public final class AiChatActivity extends AppCompatActivity {
         thinking = true;
         cancelled = false;
         thinkingStarted = SystemClock.elapsedRealtime();
+        streamingText.setLength(0);
+        streamingView = appendStreamingPlaceholder();
         sendButton.setEnabled(false);
         attachButton.setEnabled(false);
         stopButton.setVisibility(View.VISIBLE);
@@ -163,15 +173,36 @@ public final class AiChatActivity extends AppCompatActivity {
         AiRunLog.log(this, "chat", "send userChars=" + text.length()
             + " hasImage=" + (user.image != null) + " history=" + messages.size());
 
+        final ByteArrayOutputStream pendingBytes = new ByteArrayOutputStream();
+        LlamaBridge.TokenSink sink = bytes -> {
+            pendingBytes.write(bytes, 0, bytes.length);
+            byte[] all = pendingBytes.toByteArray();
+            int usable = completeUtf8Prefix(all);
+            if (usable <= 0) return;
+            pendingBytes.reset();
+            if (usable < all.length) pendingBytes.write(all, usable, all.length - usable);
+            streamingText.append(new String(all, 0, usable, StandardCharsets.UTF_8));
+            String snapshot = displayStreamingText();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || streamingView == null) return;
+                streamingView.setText(snapshot);
+                scrollView.post(() -> scrollView.fullScroll(View.FOCUS_DOWN));
+            });
+        };
+
         new Thread(() -> {
             try {
-                String reply = new LocalLlmEngine(getApplicationContext()).generate(system, prompt, 120000L);
+                String reply = new LocalLlmEngine(getApplicationContext()).generate(system, prompt, 120000L, sink);
                 if (reply == null || reply.trim().isEmpty()) throw new IllegalStateException("empty reply");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    Message model = new Message("model", reply.trim(), null);
+                    String finalText = reply.trim();
+                    if (streamingView != null) streamingView.setText(finalText);
+                    Message model = new Message("model", finalText, null);
                     messages.add(model);
-                    appendMessage(model);
+                    streamingView = null;
+                    streamingBlock = null;
+                    streamingText.setLength(0);
                     finishThinking();
                 });
             }
@@ -182,6 +213,18 @@ public final class AiChatActivity extends AppCompatActivity {
                     + " error=" + message);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    if (wasCancelled && streamingView != null && streamingView.length() > 0) {
+                        String partial = streamingView.getText().toString().trim();
+                        if (!partial.isEmpty()) messages.add(new Message("model", partial, null));
+                        streamingView = null;
+                        streamingBlock = null;
+                    }
+                    else if (streamingBlock != null) {
+                        messagesContainer.removeView(streamingBlock);
+                        streamingView = null;
+                        streamingBlock = null;
+                    }
+                    streamingText.setLength(0);
                     finishThinking();
                     if (wasCancelled) {
                         statusView.setText(R.string.ai_chat_stopped);
@@ -234,8 +277,7 @@ public final class AiChatActivity extends AppCompatActivity {
         attachButton.setEnabled(true);
         stopButton.setVisibility(View.GONE);
         stopButton.setEnabled(true);
-        AiModelManager.Status status = AiModelManager.status(this);
-        statusView.setText(status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
+        statusView.setText(currentModelStatus());
     }
 
     @Override
@@ -254,6 +296,74 @@ public final class AiChatActivity extends AppCompatActivity {
         }
         prompt.append("请回答最后一条用户消息。");
         return prompt.toString();
+    }
+
+    private String currentModelStatus() {
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        AiModelManager.Status status = AiModelManager.status(this, spec);
+        return getString(R.string.ai_chat_model_status, spec.displayName,
+            status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
+    }
+
+    private String displayStreamingText() {
+        String display = streamingText.toString();
+        int marker = display.indexOf("<|im_end|>");
+        return marker >= 0 ? display.substring(0, marker) : display;
+    }
+
+    private TextView appendStreamingPlaceholder() {
+        streamingBlock = new LinearLayout(this);
+        streamingBlock.setOrientation(LinearLayout.VERTICAL);
+        streamingBlock.setPadding(0, 8, 0, 8);
+
+        TextView label = new TextView(this);
+        label.setText(R.string.ai_chat_model);
+        label.setTextColor(getResources().getColor(android.R.color.holo_blue_light));
+        label.setTextSize(12f);
+        streamingBlock.addView(label);
+
+        TextView text = new TextView(this);
+        text.setText("");
+        text.setTextSize(15f);
+        text.setPadding(0, 2, 0, 0);
+        streamingBlock.addView(text);
+        messagesContainer.addView(streamingBlock);
+        scrollView.post(() -> scrollView.fullScroll(View.FOCUS_DOWN));
+        return text;
+    }
+
+    /** Length of the longest prefix that contains only complete UTF-8 sequences. */
+    private static int completeUtf8Prefix(byte[] bytes) {
+        int i = 0;
+        while (i < bytes.length) {
+            int b = bytes[i] & 0xFF;
+            if (b < 0x80) {
+                i++;
+                continue;
+            }
+            int need;
+            if (b >= 0xC2 && b <= 0xDF) need = 1;
+            else if (b >= 0xE0 && b <= 0xEF) need = 2;
+            else if (b >= 0xF0 && b <= 0xF4) need = 3;
+            else {
+                i++;
+                continue;
+            }
+            if (i + need >= bytes.length) break;
+            boolean valid = true;
+            for (int j = 1; j <= need; j++) {
+                if ((bytes[i + j] & 0xC0) != 0x80) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid) {
+                i++;
+                continue;
+            }
+            i += need + 1;
+        }
+        return i;
     }
 
     private void appendMessage(Message message) {

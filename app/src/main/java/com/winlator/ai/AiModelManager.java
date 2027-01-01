@@ -1,10 +1,13 @@
 package com.winlator.ai;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+
+import androidx.preference.PreferenceManager;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -16,22 +19,61 @@ import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Model files are never bundled in the APK. Download only starts from an explicit Settings click.
+ * Model files are never bundled in the APK. Download only starts from an explicit UI click.
  */
 public final class AiModelManager {
-    public static final String DEFAULT_MODEL_NAME = "Qwen2.5-3B-Instruct-Q4_K_M.gguf";
-    public static final long EXPECTED_BYTES = 1_929_903_008L;
-    public static final String GITHUB_URL = "https://github.com/ikunshui/111111111/releases/download/v1.0-beta/" + DEFAULT_MODEL_NAME;
-    public static final String MODELSCOPE_URL = "https://www.modelscope.cn/models/second-state/Qwen2.5-3B-Instruct-GGUF/resolve/master/" + DEFAULT_MODEL_NAME;
-    private static final long FREE_SPACE_MARGIN = 128L * 1024L * 1024L;
     public static final int SOURCE_GITHUB = 0;
     public static final int SOURCE_MODELSCOPE = 1;
+
+    public static final class ModelSpec {
+        public final String id;
+        public final String displayName;
+        public final String fileName;
+        public final long expectedBytes;
+        public final String modelscopeUrl;
+        public final String githubUrl;
+
+        ModelSpec(String id, String displayName, String fileName, long expectedBytes,
+                  String modelscopeUrl, String githubUrl) {
+            this.id = id;
+            this.displayName = displayName;
+            this.fileName = fileName;
+            this.expectedBytes = expectedBytes;
+            this.modelscopeUrl = modelscopeUrl;
+            this.githubUrl = githubUrl;
+        }
+
+        public boolean hasGithub() {
+            return githubUrl != null && !githubUrl.isEmpty();
+        }
+    }
+
+    public static final ModelSpec MODEL_1_5B = new ModelSpec(
+        "qwen2.5-1.5b", "Qwen2.5 1.5B",
+        "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", 986_048_512L,
+        "https://www.modelscope.cn/models/second-state/Qwen2.5-1.5B-Instruct-GGUF/resolve/master/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
+        null);
+    public static final ModelSpec MODEL_3B = new ModelSpec(
+        "qwen2.5-3b", "Qwen2.5 3B",
+        "Qwen2.5-3B-Instruct-Q4_K_M.gguf", 1_929_903_008L,
+        "https://www.modelscope.cn/models/second-state/Qwen2.5-3B-Instruct-GGUF/resolve/master/Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+        "https://github.com/ikunshui/111111111/releases/download/v1.0-beta/Qwen2.5-3B-Instruct-Q4_K_M.gguf");
+    public static final ModelSpec[] MODELS = new ModelSpec[]{MODEL_1_5B, MODEL_3B};
+
+    /** Legacy names kept for older call sites. */
+    public static final String DEFAULT_MODEL_NAME = MODEL_3B.fileName;
+    public static final long EXPECTED_BYTES = MODEL_3B.expectedBytes;
+    public static final String GITHUB_URL = MODEL_3B.githubUrl;
+    public static final String MODELSCOPE_URL = MODEL_3B.modelscopeUrl;
+    private static final String PREF_ACTIVE_MODEL = "ai_active_model_id";
+    private static final long FREE_SPACE_MARGIN = 128L * 1024L * 1024L;
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
     private static volatile boolean PAUSED;
     private static volatile boolean CANCELLED;
     private static volatile boolean DOWNLOAD_TASK;
     private static volatile boolean IMPORT_TASK;
     private static volatile HttpURLConnection ACTIVE_CONNECTION;
+    private static volatile ModelSpec CURRENT_SPEC;
 
     public interface Listener {
         void onProgress(long done, long total, int source);
@@ -47,44 +89,88 @@ public final class AiModelManager {
         public final long size;
         public final long partialSize;
         public final boolean validGguf;
+        public final long expectedBytes;
 
-        Status(boolean exists, boolean partial, long size, long partialSize, boolean validGguf) {
+        Status(boolean exists, boolean partial, long size, long partialSize, boolean validGguf, long expectedBytes) {
             this.exists = exists;
             this.partial = partial;
             this.size = size;
             this.partialSize = partialSize;
             this.validGguf = validGguf;
+            this.expectedBytes = expectedBytes;
         }
 
         public String describe() {
             if (exists && !validGguf) return "本地模型文件头无效，请重新下载或导入";
             if (exists) return "本地模型已就绪（" + (size / 1024 / 1024) + " MB）";
-            if (partial) return "已下载 " + (partialSize / 1024 / 1024) + " MB / 约 1840 MB，可继续下载";
+            if (partial) {
+                return "已下载 " + (partialSize / 1024 / 1024) + " MB / 约 "
+                    + (expectedBytes / 1024 / 1024) + " MB，可继续下载";
+            }
             return "未安装本地模型";
         }
     }
 
     private AiModelManager() {}
 
+    public static ModelSpec specById(String id) {
+        if (id == null) return null;
+        for (ModelSpec spec : MODELS) {
+            if (spec.id.equals(id)) return spec;
+        }
+        return null;
+    }
+
+    public static ModelSpec activeSpec(Context context) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        ModelSpec spec = specById(prefs.getString(PREF_ACTIVE_MODEL, null));
+        if (spec != null) return spec;
+        if (status(context, MODEL_1_5B).exists) return MODEL_1_5B;
+        if (status(context, MODEL_3B).exists) return MODEL_3B;
+        return MODEL_1_5B;
+    }
+
+    public static void setActiveSpec(Context context, ModelSpec spec) {
+        if (spec == null) return;
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .edit().putString(PREF_ACTIVE_MODEL, spec.id).apply();
+    }
+
     public static File modelDir(Context context) {
         return new File(context.getFilesDir(), "models");
     }
 
+    public static File modelFile(Context context, ModelSpec spec) {
+        return new File(modelDir(context), spec.fileName);
+    }
+
     public static File modelFile(Context context) {
-        return new File(modelDir(context), DEFAULT_MODEL_NAME);
+        return modelFile(context, activeSpec(context));
+    }
+
+    public static File partFile(Context context, ModelSpec spec) {
+        return new File(modelDir(context), spec.fileName + ".part");
     }
 
     public static File partFile(Context context) {
-        return new File(modelDir(context), DEFAULT_MODEL_NAME + ".part");
+        return partFile(context, activeSpec(context));
     }
 
-    public static Status status(Context context) {
-        File model = modelFile(context);
-        File part = partFile(context);
+    public static File importPartFile(Context context, ModelSpec spec) {
+        return new File(modelDir(context), spec.fileName + ".import.part");
+    }
+
+    public static Status status(Context context, ModelSpec spec) {
+        File model = modelFile(context, spec);
+        File part = partFile(context, spec);
         boolean exists = model.isFile() && model.length() > 0;
         return new Status(exists, part.isFile() && part.length() > 0,
             exists ? model.length() : 0, part.isFile() ? part.length() : 0,
-            exists && isGguf(model));
+            exists && isGguf(model), spec.expectedBytes);
+    }
+
+    public static Status status(Context context) {
+        return status(context, activeSpec(context));
     }
 
     public static boolean isBusy() {
@@ -106,68 +192,87 @@ public final class AiModelManager {
         if (connection != null) connection.disconnect();
     }
 
-    public static void cancelDownload(Context context) {
-        if (isDownloading()) {
+    public static void cancelDownload(Context context, ModelSpec spec) {
+        if (spec == null) return;
+        if (isDownloading() && CURRENT_SPEC != null && CURRENT_SPEC.id.equals(spec.id)) {
             CANCELLED = true;
             PAUSED = false;
             HttpURLConnection connection = ACTIVE_CONNECTION;
             if (connection != null) connection.disconnect();
         }
         else {
-            File part = partFile(context);
+            File part = partFile(context, spec);
             if (part.exists()) part.delete();
         }
     }
 
-    public static void deleteModel(Context context) {
-        File model = modelFile(context);
-        File part = partFile(context);
+    public static void cancelDownload(Context context) {
+        cancelDownload(context, activeSpec(context));
+    }
+
+    public static void deleteModel(Context context, ModelSpec spec) {
+        File model = modelFile(context, spec);
+        File part = partFile(context, spec);
         if (model.exists()) model.delete();
         if (part.exists()) part.delete();
-        File importPart = new File(modelDir(context), DEFAULT_MODEL_NAME + ".import.part");
+        File importPart = importPartFile(context, spec);
         if (importPart.exists()) importPart.delete();
     }
 
+    public static void deleteModel(Context context) {
+        deleteModel(context, activeSpec(context));
+    }
+
     public static void downloadAsync(Context context, Listener listener) {
-        downloadAsync(context, SOURCE_MODELSCOPE, listener);
+        downloadAsync(context, activeSpec(context), SOURCE_MODELSCOPE, listener);
     }
 
     public static void downloadAsync(Context context, int source, Listener listener) {
+        downloadAsync(context, activeSpec(context), source, listener);
+    }
+
+    public static void downloadAsync(Context context, ModelSpec spec, int source, Listener listener) {
         final Context app = context.getApplicationContext();
         if (!BUSY.compareAndSet(false, true)) {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
             return;
         }
+        if (source == SOURCE_GITHUB && !spec.hasGithub()) {
+            BUSY.set(false);
+            new Handler(Looper.getMainLooper()).post(() -> listener.onError("该模型没有 GitHub 下载源，请使用 ModelScope"));
+            return;
+        }
         final boolean useGitHub = source == SOURCE_GITHUB;
         final int sourceCode = useGitHub ? SOURCE_GITHUB : SOURCE_MODELSCOPE;
-        final String url = useGitHub ? GITHUB_URL : MODELSCOPE_URL;
+        final String url = useGitHub ? spec.githubUrl : spec.modelscopeUrl;
         PAUSED = false;
         CANCELLED = false;
         DOWNLOAD_TASK = true;
         IMPORT_TASK = false;
+        CURRENT_SPEC = spec;
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             try {
                 File dir = modelDir(app);
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("无法创建模型目录");
-                File existing = modelFile(app);
-                if (existing.isFile() && existing.length() == EXPECTED_BYTES && isGguf(existing)) {
+                File existing = modelFile(app, spec);
+                if (existing.isFile() && existing.length() == spec.expectedBytes && isGguf(existing)) {
                     main.post(() -> listener.onSuccess(existing));
                     return;
                 }
-                File part = partFile(app);
+                File part = partFile(app, spec);
                 long pos = part.isFile() ? part.length() : 0;
-                long needed = Math.max(0, EXPECTED_BYTES - pos);
+                long needed = Math.max(0, spec.expectedBytes - pos);
                 long available = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
                 if (available < needed + FREE_SPACE_MARGIN) {
                     throw new java.io.IOException("剩余空间不足，至少还需要 " + ((needed + FREE_SPACE_MARGIN) / 1024 / 1024) + " MB");
                 }
-                fetch(app, url, EXPECTED_BYTES, sourceCode, listener, main);
-                main.post(() -> listener.onSuccess(modelFile(app)));
+                fetch(app, spec, url, spec.expectedBytes, sourceCode, listener, main);
+                main.post(() -> listener.onSuccess(modelFile(app, spec)));
             }
             catch (Exception e) {
                 if (CANCELLED) {
-                    File part = partFile(app);
+                    File part = partFile(app, spec);
                     if (part.exists()) part.delete();
                     main.post(listener::onCancelled);
                 }
@@ -183,14 +288,15 @@ public final class AiModelManager {
                 ACTIVE_CONNECTION = null;
                 DOWNLOAD_TASK = false;
                 BUSY.set(false);
+                CURRENT_SPEC = null;
             }
         }, "ai-model-download").start();
     }
 
-    private static void fetch(Context context, String urlText, long expected, int source,
+    private static void fetch(Context context, ModelSpec spec, String urlText, long expected, int source,
                               Listener listener, Handler main) throws Exception {
-        File part = partFile(context);
-        File model = modelFile(context);
+        File part = partFile(context, spec);
+        File model = modelFile(context, spec);
         long pos = part.isFile() ? part.length() : 0;
         if (pos == expected) {
             if (!part.renameTo(model)) throw new java.io.IOException("无法完成模型文件重命名");
@@ -249,6 +355,10 @@ public final class AiModelManager {
     }
 
     public static void importAsync(Context context, Uri uri, Listener listener) {
+        importAsync(context, uri, activeSpec(context), listener);
+    }
+
+    public static void importAsync(Context context, Uri uri, ModelSpec spec, Listener listener) {
         final Context app = context.getApplicationContext();
         if (!BUSY.compareAndSet(false, true)) {
             new Handler(Looper.getMainLooper()).post(() -> listener.onError("已有模型任务正在进行"));
@@ -258,11 +368,12 @@ public final class AiModelManager {
         CANCELLED = false;
         DOWNLOAD_TASK = false;
         IMPORT_TASK = true;
+        CURRENT_SPEC = spec;
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             File dir = modelDir(app);
-            File part = new File(dir, DEFAULT_MODEL_NAME + ".import.part");
-            File model = modelFile(app);
+            File part = importPartFile(app, spec);
+            File model = modelFile(app, spec);
             try {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("无法创建模型目录");
                 long total = -1;
@@ -299,7 +410,7 @@ public final class AiModelManager {
                 }
                 if (!isGguf(part)) throw new java.io.IOException("所选文件不是有效的 GGUF 文件");
                 if (model.exists()) model.delete();
-                File downloadPart = partFile(app);
+                File downloadPart = partFile(app, spec);
                 if (downloadPart.exists()) downloadPart.delete();
                 if (!part.renameTo(model)) throw new java.io.IOException("无法保存导入的模型");
                 main.post(() -> listener.onSuccess(model));
@@ -312,6 +423,7 @@ public final class AiModelManager {
             finally {
                 IMPORT_TASK = false;
                 BUSY.set(false);
+                CURRENT_SPEC = null;
             }
         }, "ai-model-import").start();
     }

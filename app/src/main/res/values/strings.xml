@@ -237,7 +237,7 @@
     <string name="log_center_device_title">Device profile / previous agent logs</string>
     <string name="log_center_device_path">Output: %1$s\nFiles are named device_profile_*.log (split by module and date).</string>
     <string name="log_center_ai_title">AI diagnosis / chat runtime logs (new)</string>
-    <string name="log_center_ai_path">Output: %1$s\nFiles are named device_profile_ai_chat_*.log; only model load, generation timings and errors are recorded.</string>
+    <string name="log_center_ai_path">Output: %1$s\nFiles are named device_profile_aichat_*.log; only model load, generation timings and errors are recorded.</string>
     <string name="log_center_dir_ready">Log folder is ready: %1$s</string>
     <string name="log_center_dir_pending">Cannot write to %1$s. %2$d log lines are buffered in memory. Tap Retry, or grant storage access in system settings.</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
@@ -497,11 +497,11 @@
     <string name="ai_section_title">AI smart correction</string>
     <string name="ai_section_desc">Local GGUF diagnosis. The APK does not bundle a model; download or import it explicitly here.</string>
     <string name="ai_model_status_label">Local model status: %1$s</string>
-    <string name="ai_download_github">Download model from GitHub</string>
+    <string name="ai_download_github">Download current model from ModelScope</string>
     <string name="ai_import_gguf">Import local GGUF</string>
     <string name="ai_delete_model">Delete model</string>
     <string name="ai_open_diagnosis">Open AI diagnosis / tuning</string>
-    <string name="ai_model_download_hint">Downloads to app-private filesDir/models/. Choose ModelScope or GitHub; supports pause, resume, cancel and .part continuation.</string>
+    <string name="ai_model_download_hint">Choose Qwen2.5 1.5B or 3B on the AI diagnosis page. 1.5B downloads only from ModelScope; 3B can also use GitHub. Supports pause, resume, cancel and .part continuation.</string>
     <string name="ai_model_downloading">Downloading model: %1$d / %2$d MB (%3$s)</string>
     <string name="ai_model_download_done">Model download complete: %1$s</string>
     <string name="ai_model_download_failed">Model download failed: %1$s</string>
@@ -516,6 +516,11 @@
     <string name="ai_model_resume_button">Resume download</string>
     <string name="ai_model_import_button">Import local GGUF</string>
     <string name="ai_model_source_label">Source</string>
+    <string name="ai_model_option_1_5b">Qwen2.5 1.5B (about 941MB, recommended)</string>
+    <string name="ai_model_option_3b">Qwen2.5 3B (about 1840MB)</string>
+    <string name="ai_model_installed_suffix"> %1$s | %2$s</string>
+    <string name="ai_model_state_installed">installed</string>
+    <string name="ai_model_state_missing">not installed</string>
     <string name="ai_model_pause_button">Pause download</string>
     <string name="ai_model_cancel_button">Cancel download</string>
     <string name="ai_model_cancel_title">Cancel download?</string>
@@ -538,6 +543,8 @@
     <string name="ai_chat_model_missing">Local model is not installed. Download or import it in Settings first.</string>
     <string name="ai_chat_waiting">Model is thinking...</string>
     <string name="ai_chat_waiting_seconds">Model is thinking... %1$d s elapsed (first run also loads the model, which can be slow)</string>
+    <string name="ai_chat_streaming_seconds">Model is generating... %1$d s elapsed</string>
+    <string name="ai_chat_model_status">%1$s: %2$s</string>
     <string name="ai_chat_stop">Stop generating</string>
     <string name="ai_chat_stopping">Stopping...</string>
     <string name="ai_chat_stopped">Generation stopped.</string>

@@ -10,6 +10,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -46,6 +48,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private Button modelPauseButton;
     private Button modelCancelButton;
     private Spinner modelSourceSpinner;
+    private RadioGroup modelGroup;
+    private RadioButton model15Button;
+    private RadioButton model3Button;
     private ProgressBar modelProgressBar;
     private TextView modelProgressView;
     private ArrayList<Container> containers = new ArrayList<>();
@@ -55,6 +60,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private boolean listening;
     private boolean analyzing;
     private boolean modelReady;
+    private boolean updatingModelSelection;
     private static final int REQUEST_AI_MODEL = 6002;
 
     @Override
@@ -77,16 +83,22 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelPauseButton = findViewById(R.id.BTAiModelPause);
         modelCancelButton = findViewById(R.id.BTAiModelCancel);
         modelSourceSpinner = findViewById(R.id.SAiModelSource);
+        modelGroup = findViewById(R.id.RGAiModel);
+        model15Button = findViewById(R.id.RBAiModel15);
+        model3Button = findViewById(R.id.RBAiModel3);
         modelProgressBar = findViewById(R.id.PBAiModel);
         modelProgressView = findViewById(R.id.TVAiModelProgress);
 
-        ArrayAdapter<String> sourceAdapter = new ArrayAdapter<>(this,
-            android.R.layout.simple_spinner_item,
-            new String[] { getString(R.string.ai_model_source_modelscope),
-                getString(R.string.ai_model_source_github) });
-        sourceAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        modelSourceSpinner.setAdapter(sourceAdapter);
-        modelSourceSpinner.setSelection(0);
+        modelGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (updatingModelSelection || AiModelManager.isBusy()) return;
+            AiModelManager.ModelSpec spec = checkedId == R.id.RBAiModel3
+                ? AiModelManager.MODEL_3B : AiModelManager.MODEL_1_5B;
+            AiModelManager.setActiveSpec(this, spec);
+            updateSourceOptions(spec);
+            refreshModelStatus();
+        });
+        updateModelSelectionUi();
+        updateSourceOptions(AiModelManager.activeSpec(this));
 
         loadContainers();
         startButton.setOnClickListener((v) -> startListening());
@@ -157,9 +169,11 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     }
 
     private void refreshModelStatus() {
-        AiModelManager.Status status = AiModelManager.status(this);
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        AiModelManager.Status status = AiModelManager.status(this, spec);
         modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
         modelReady = status.exists && status.validGguf;
+        updateModelSelectionUi();
         if (AiModelManager.isDownloading() || AiModelManager.isImporting()) {
             modelProgressBar.setVisibility(View.VISIBLE);
             modelProgressView.setVisibility(View.VISIBLE);
@@ -175,7 +189,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     }
 
     private void updateActionButtons() {
-        AiModelManager.Status status = AiModelManager.status(this);
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        AiModelManager.Status status = AiModelManager.status(this, spec);
         boolean modelBusy = AiModelManager.isBusy();
         boolean downloading = AiModelManager.isDownloading();
         modelDownloadButton.setEnabled(!modelBusy);
@@ -186,6 +201,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelCancelButton.setVisibility((downloading || (status.partial && !modelBusy))
             ? View.VISIBLE : View.GONE);
         modelSourceSpinner.setEnabled(!modelBusy);
+        modelGroup.setEnabled(!modelBusy);
+        model15Button.setEnabled(!modelBusy);
+        model3Button.setEnabled(!modelBusy);
         startButton.setEnabled(modelReady && !containers.isEmpty() && !listening && !analyzing);
         analyzeNowButton.setEnabled(listening && !analyzing);
         modelTestButton.setEnabled(modelReady && !analyzing);
@@ -196,6 +214,31 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         applyEnabledAlpha(startButton);
         applyEnabledAlpha(analyzeNowButton);
         applyEnabledAlpha(modelTestButton);
+    }
+
+    private void updateModelSelectionUi() {
+        AiModelManager.ModelSpec active = AiModelManager.activeSpec(this);
+        updatingModelSelection = true;
+        if (active == AiModelManager.MODEL_3B) model3Button.setChecked(true);
+        else model15Button.setChecked(true);
+        updatingModelSelection = false;
+        model15Button.setText(getString(R.string.ai_model_option_1_5b)
+            + "（" + getString(AiModelManager.status(this, AiModelManager.MODEL_1_5B).exists
+            ? R.string.ai_model_state_installed : R.string.ai_model_state_missing) + "）");
+        model3Button.setText(getString(R.string.ai_model_option_3b)
+            + "（" + getString(AiModelManager.status(this, AiModelManager.MODEL_3B).exists
+            ? R.string.ai_model_state_installed : R.string.ai_model_state_missing) + "）");
+    }
+
+    private void updateSourceOptions(AiModelManager.ModelSpec spec) {
+        ArrayList<String> sources = new ArrayList<>();
+        sources.add(getString(R.string.ai_model_source_modelscope));
+        if (spec.hasGithub()) sources.add(getString(R.string.ai_model_source_github));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+            android.R.layout.simple_spinner_item, sources);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        modelSourceSpinner.setAdapter(adapter);
+        modelSourceSpinner.setSelection(0);
     }
 
     private static void applyEnabledAlpha(View view) {
@@ -212,9 +255,10 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelProgressView.setVisibility(View.VISIBLE);
         modelProgressView.setText("");
         updateActionButtons();
-        int source = modelSourceSpinner.getSelectedItemPosition() == 1
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        int source = modelSourceSpinner.getSelectedItemPosition() == 1 && spec.hasGithub()
             ? AiModelManager.SOURCE_GITHUB : AiModelManager.SOURCE_MODELSCOPE;
-        AiModelManager.downloadAsync(getApplicationContext(), source, modelListener(false));
+        AiModelManager.downloadAsync(getApplicationContext(), spec, source, modelListener(spec, false));
     }
 
     private void pauseDownload() {
@@ -231,7 +275,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             .setTitle(R.string.ai_model_cancel_title)
             .setMessage(R.string.ai_model_cancel_message)
             .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                AiModelManager.cancelDownload(getApplicationContext());
+                AiModelManager.cancelDownload(getApplicationContext(), AiModelManager.activeSpec(getApplicationContext()));
                 modelProgressBar.setVisibility(View.GONE);
                 modelProgressView.setVisibility(View.GONE);
                 refreshModelStatus();
@@ -274,11 +318,12 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             modelProgressView.setVisibility(View.VISIBLE);
             modelProgressView.setText("");
             updateActionButtons();
-            AiModelManager.importAsync(getApplicationContext(), uri, modelListener(true));
+            AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+            AiModelManager.importAsync(getApplicationContext(), uri, spec, modelListener(spec, true));
         }
     }
 
-    private AiModelManager.Listener modelListener(boolean importing) {
+    private AiModelManager.Listener modelListener(AiModelManager.ModelSpec spec, boolean importing) {
         return new AiModelManager.Listener() {
             @Override
             public void onProgress(long done, long total, int source) {
@@ -296,7 +341,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                         modelProgressView.setText(getString(R.string.ai_model_importing, done / 1024 / 1024));
                     }
                     else {
-                        long shownTotal = total > 0 ? total : AiModelManager.EXPECTED_BYTES;
+                        long shownTotal = total > 0 ? total : spec.expectedBytes;
                         modelProgressBar.setIndeterminate(false);
                         modelProgressBar.setProgress((int)Math.min(100, done * 100 / Math.max(1, shownTotal)));
                         modelProgressView.setText(getString(R.string.ai_model_downloading,
