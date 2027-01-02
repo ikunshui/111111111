@@ -18,7 +18,7 @@ public class VKD3DConfigDialog extends ContentDialog {
     public VKD3DConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.vkd3d_config_dialog);
         Context context = anchor.getContext();
-        setIcon(R.drawable.icon_display_settings);
+        setIcon(R.drawable.ic_m3_display_settings);
         setTitle("VKD3D "+context.getString(R.string.configuration));
 
         final Spinner sVersion = findViewById(R.id.SVersion);

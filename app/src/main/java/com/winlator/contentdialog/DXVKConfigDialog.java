@@ -22,7 +22,7 @@ import java.io.File;
 public class DXVKConfigDialog extends ContentDialog {
     public DXVKConfigDialog(String graphicsDriver, final View anchor) {
         super(anchor.getContext(), R.layout.dxvk_config_dialog);
-        setIcon(R.drawable.icon_display_settings);
+        setIcon(R.drawable.ic_m3_display_settings);
         Context context = anchor.getContext();
         setTitle("DXVK "+context.getString(R.string.configuration));
 

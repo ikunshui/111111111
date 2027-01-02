@@ -35,7 +35,7 @@ public class TurnipConfigDialog extends ContentDialog {
 
     public TurnipConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.turnip_config_dialog);
-        setIcon(R.drawable.icon_display_settings);
+        setIcon(R.drawable.ic_m3_display_settings);
         Context context = anchor.getContext();
         setTitle("Turnip "+context.getString(R.string.configuration));
 

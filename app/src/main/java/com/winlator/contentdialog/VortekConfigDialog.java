@@ -19,7 +19,7 @@ public class VortekConfigDialog extends ContentDialog {
     public VortekConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.vortek_config_dialog);
         Context context = anchor.getContext();
-        setIcon(R.drawable.icon_display_settings);
+        setIcon(R.drawable.ic_m3_display_settings);
         setTitle("Vortek "+context.getString(R.string.configuration));
 
         final Spinner sAdrenotoolsDriver = findViewById(R.id.SAdrenotoolsDriver);

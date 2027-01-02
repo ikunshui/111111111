@@ -38,7 +38,7 @@ public class Box64EditPresetDialog extends ContentDialog {
         preset = presetId != null ? Box64PresetManager.getPreset(context, presetId) : null;
         readonly = preset != null && !preset.isCustom();
         setTitle(StringUtils.getString(context, "box64_preset"));
-        setIcon(R.drawable.icon_env_var);
+        setIcon(R.drawable.ic_m3_env_var);
 
         final EditText etName = findViewById(R.id.ETName);
         etName.getLayoutParams().width = AppUtils.getPreferredDialogWidth(context);

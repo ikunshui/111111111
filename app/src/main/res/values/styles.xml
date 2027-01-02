@@ -95,9 +95,10 @@
     <style name="ComboBox">
         <item name="android:layout_width">192dp</item>
         <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">6dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:gravity">left|center_vertical</item>
         <item name="android:paddingLeft">16dp</item>
@@ -114,9 +115,10 @@
     <style name="MultiSelectionComboBox">
         <item name="android:layout_width">192dp</item>
         <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">6dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
         <item name="android:gravity">left|center_vertical</item>
         <item name="android:paddingLeft">12dp</item>
@@ -144,13 +146,14 @@
     <style name="ContentDialog" parent="@android:style/Theme.Dialog">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">?attr/popupMenuBackground</item>
+        <item name="android:windowBackground">@drawable/m3_dialog_background</item>
     </style>
     <style name="EditText">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">52dp</item>
+        <item name="android:layout_marginTop">6dp</item>
         <item name="android:minHeight">48dp</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
         <item name="android:gravity">left|center_vertical</item>
@@ -163,7 +166,8 @@
         <item name="android:background">@drawable/m3_edit_text_background</item>
     </style>
     <style name="TextView" parent="@android:style/Widget.TextView">
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
         <item name="android:textColor">?attr/colorPrimaryText</item>
     </style>
     <style name="CheckBox" parent="@android:style/Widget.CompoundButton.CheckBox">
@@ -190,7 +194,8 @@
         <item name="android:layout_height">40dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:lines">1</item>
         <item name="android:gravity">center</item>
         <item name="android:paddingLeft">24dp</item>
@@ -283,7 +288,7 @@
         <item name="android:paddingLeft">16dp</item>
         <item name="android:paddingRight">16dp</item>
         <item name="android:paddingBottom">16dp</item>
-        <item name="android:paddingTop">20dp</item>
+        <item name="android:paddingTop">12dp</item>
         <item name="android:layout_marginTop">12dp</item>
     </style>
     <style name="FieldSetLabel">
@@ -291,11 +296,12 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:background">?attr/colorSurface</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:paddingLeft">6dp</item>
-        <item name="android:paddingRight">6dp</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
         <item name="android:layout_marginLeft">12dp</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.02</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
     <style name="TableHead">
@@ -360,7 +366,8 @@
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
     <style name="SectionTitle">
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.02</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
@@ -370,13 +377,30 @@
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
     <style name="EmptyStateText">
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
         <item name="android:gravity">center</item>
     </style>
+    <style name="FormLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+    <style name="SupportingText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
     <!-- ===== Material 3 themes used by the main launcher UI (MainActivity and its fragments) ===== -->
     <style name="M3TextView" parent="Widget.MaterialComponents.TextView">
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
     <style name="M3CheckBox" parent="Widget.Material3.CompoundButton.CheckBox">

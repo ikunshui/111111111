@@ -26,7 +26,7 @@ public class FileInfoDialog extends ContentDialog {
         super(context, R.layout.file_info_dialog);
         findViewById(R.id.BTCancel).setVisibility(View.GONE);
         setTitle(R.string.information);
-        setIcon(R.drawable.icon_info);
+        setIcon(R.drawable.ic_m3_info);
 
         String formattedType = "";
         switch (file.type) {

@@ -627,7 +627,7 @@ public class SettingsFragment extends Fragment {
         dialog.setCancelable(false);
         dialog.setCanceledOnTouchOutside(false);
         dialog.setTitle(R.string.install_wine);
-        dialog.setIcon(R.drawable.icon_wine);
+        dialog.setIcon(R.drawable.ic_m3_wine);
 
         EditText etVersion = dialog.findViewById(R.id.ETVersion);
         etVersion.setText("Wine "+wineInfo.version+(wineInfo.subversion != null ? " ("+wineInfo.subversion+")" : ""));

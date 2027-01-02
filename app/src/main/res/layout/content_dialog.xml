@@ -3,13 +3,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:minWidth="280dp"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="24dp">
 
     <LinearLayout
         android:id="@+id/LLTitleBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -36,7 +38,6 @@
                 android:textSize="20sp" />
         </LinearLayout>
 
-        <View style="@style/HorizontalLine" />
     </LinearLayout>
 
     <LinearLayout
@@ -44,12 +45,14 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="8dp">
+        android:layout_marginBottom="4dp">
 
         <ImageView
             android:id="@+id/IVMessageIcon"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/m3_icon_badge"
+            android:padding="12dp"
             app:tint="?attr/colorPrimaryVariant"
             android:layout_marginRight="16dp"
             android:visibility="gone" />
@@ -58,7 +61,10 @@
             android:id="@+id/TVMessage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="16sp"
+            android:layout_weight="1"
+            android:lineSpacingMultiplier="1.25"
+            android:textSize="15sp"
+            android:textColor="?attr/colorOnSurface"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -87,9 +93,8 @@
         android:id="@+id/LLBottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
         android:orientation="vertical">
-
-        <View style="@style/HorizontalLine" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -118,16 +123,19 @@
             <Button
                 style="@style/ButtonDanger"
                 android:id="@+id/BTReset"
+                android:layout_marginLeft="8dp"
                 android:text="@string/reset"
                 android:visibility="gone" />
 
             <Button
                 style="@style/ButtonNeutral"
+                android:layout_marginLeft="8dp"
                 android:text="@string/cancel"
                 android:id="@+id/BTCancel" />
 
             <Button
                 style="@style/ButtonPositive"
+                android:layout_marginLeft="8dp"
                 android:text="@string/ok"
                 android:id="@+id/BTConfirm" />
         </LinearLayout>

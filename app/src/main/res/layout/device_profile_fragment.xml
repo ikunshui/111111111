@@ -11,12 +11,10 @@
         android:padding="@dimen/page_padding">
 
         <TextView
+            style="@style/SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/device_profile_fingerprint"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
+            android:text="@string/device_profile_fingerprint" />
 
         <LinearLayout
             style="@style/FieldSet"
@@ -65,13 +63,11 @@
             android:textSize="13sp" />
 
         <TextView
+            style="@style/SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/device_profile_rules"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
+            android:text="@string/device_profile_rules" />
 
         <LinearLayout
             android:id="@+id/LLRules"
@@ -81,13 +77,11 @@
             android:orientation="vertical" />
 
         <TextView
+            style="@style/SectionTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/device_profile_overrides"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium" />
+            android:text="@string/device_profile_overrides" />
 
         <TextView
             android:layout_width="match_parent"

@@ -14,7 +14,7 @@ import com.winlator.winhandler.MIDIHandler;
 public class SoundFontTestDialog extends ContentDialog {
     public SoundFontTestDialog(Context context, String soundfont) {
         super(context, R.layout.soundfont_test_dialog);
-        setIcon(R.drawable.icon_piano);
+        setIcon(R.drawable.ic_m3_piano);
         setTitle(soundfont);
 
         String soundfontPath = GeneralComponents.getDefinitivePath(GeneralComponents.Type.SOUNDFONT, context, soundfont);

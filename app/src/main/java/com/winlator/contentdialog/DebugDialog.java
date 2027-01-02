@@ -21,7 +21,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
 
     public DebugDialog(@NonNull Context context) {
         super(context, R.layout.debug_dialog);
-        setIcon(R.drawable.icon_debug);
+        setIcon(R.drawable.ic_m3_debug);
         setTitle(context.getString(R.string.logs));
         logView = findViewById(R.id.LogView);
         logView.getLayoutParams().width = (int)UnitUtils.dpToPx(UnitUtils.pxToDp(AppUtils.getScreenWidth()) * 0.7f);
@@ -37,7 +37,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         ImageButton pauseButton = toolbarView.findViewById(R.id.BTPause);
         pauseButton.setOnClickListener((v) -> {
             paused = !paused;
-            ((ImageButton)v).setImageResource(paused ? R.drawable.icon_play : R.drawable.icon_pause);
+            ((ImageButton)v).setImageResource(paused ? R.drawable.ic_m3_play_arrow : R.drawable.ic_m3_pause);
         });
 
         if (MainActivity.DEBUG_MODE && logView.isSaveToFile()) pauseButton.callOnClick();

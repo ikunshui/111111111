@@ -29,7 +29,7 @@ public class ActiveWindowsDialog extends ContentDialog {
         this.activity = activity;
         setCancelable(false);
         setTitle(R.string.active_windows);
-        setIcon(R.drawable.icon_active_windows);
+        setIcon(R.drawable.ic_m3_active_windows);
 
         Button showDesktopButton = findViewById(R.id.BTCancel);
         showDesktopButton.setVisibility(View.VISIBLE);

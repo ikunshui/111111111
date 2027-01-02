@@ -37,7 +37,7 @@ public class ScreenEffectDialog extends ContentDialog {
         super(activity, R.layout.screen_effect_dialog);
         this.activity = activity;
         setTitle(R.string.screen_effect);
-        setIcon(R.drawable.icon_screen_effect);
+        setIcon(R.drawable.ic_m3_screen_effect);
 
         preferences = PreferenceManager.getDefaultSharedPreferences(activity);
 

@@ -44,7 +44,7 @@
                     android:id="@+id/TVProgress"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textSize="14dp"
+                    android:textSize="14sp"
                     android:layout_gravity="center" />
             </FrameLayout>
 
@@ -52,7 +52,7 @@
                 android:id="@+id/TextView"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="20dp"
+                android:textSize="20sp"
                 android:textColor="?attr/colorPrimaryText"
                 android:text="@string/downloading_file" />
         </LinearLayout>

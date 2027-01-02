@@ -22,7 +22,7 @@ public class GamepadPlayerConfigDialog extends ContentDialog {
 
     public GamepadPlayerConfigDialog(final View anchor, byte number) {
         super(anchor.getContext(), R.layout.gamepad_player_config_dialog);
-        setIcon(R.drawable.icon_gamepad);
+        setIcon(R.drawable.ic_m3_sports_esports);
         Context context = anchor.getContext();
         setTitle(context.getString(R.string.player)+" #"+(number+1));
 

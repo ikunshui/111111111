@@ -63,11 +63,11 @@
 
         <!-- 游戏年代预设：紧贴适配状态，选完就套参数 -->
         <TextView
+            style="@style/FormLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/game_era"
-            android:textColor="?attr/colorPrimaryText" />
+            android:text="@string/game_era" />
 
         <Spinner
             android:id="@+id/SGameEra"
@@ -142,24 +142,25 @@
         </LinearLayout>
 
         <TextView
+            style="@style/FormLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/name"
-            android:textColor="?attr/colorPrimaryText" />
+            android:text="@string/name" />
 
         <EditText
             android:id="@+id/ETName"
+            style="@style/EditText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/name" />
 
         <TextView
+            style="@style/FormLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/screen_size"
-            android:textColor="?attr/colorPrimaryText" />
+            android:text="@string/screen_size" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -183,6 +184,7 @@
 
                 <EditText
                     android:id="@+id/ETScreenWidth"
+                    style="@style/EditText"
                     android:layout_width="80dp"
                     android:layout_height="wrap_content"
                     android:inputType="number"
@@ -196,6 +198,7 @@
 
                 <EditText
                     android:id="@+id/ETScreenHeight"
+                    style="@style/EditText"
                     android:layout_width="80dp"
                     android:layout_height="wrap_content"
                     android:inputType="number"
@@ -204,11 +207,11 @@
         </LinearLayout>
 
         <TextView
+            style="@style/FormLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/windows_version"
-            android:textColor="?attr/colorPrimaryText" />
+            android:text="@string/windows_version" />
 
         <Spinner
             android:id="@+id/SWinVersion"
@@ -217,11 +220,11 @@
             android:layout_height="wrap_content" />
 
         <TextView
+            style="@style/FormLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/graphics_driver"
-            android:textColor="?attr/colorPrimaryText" />
+            android:text="@string/graphics_driver" />
 
         <LinearLayout
             android:id="@+id/LLGraphicsDriver"

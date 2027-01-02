@@ -26,7 +26,7 @@
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:ellipsize="start"
-            android:textSize="14dp"
+            android:textSize="14sp"
             android:paddingLeft="6dp" />
     </LinearLayout>
 
@@ -51,7 +51,7 @@
             android:id="@+id/IVHidden"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:src="@drawable/icon_hide"
+            android:src="@drawable/ic_m3_hide"
             android:layout_gravity="center"
             android:visibility="gone"
             app:tint="#bdbdbd" />

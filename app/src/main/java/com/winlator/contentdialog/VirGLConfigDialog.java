@@ -19,7 +19,7 @@ public class VirGLConfigDialog extends ContentDialog {
     public VirGLConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.virgl_config_dialog);
         Context context = anchor.getContext();
-        setIcon(R.drawable.icon_settings);
+        setIcon(R.drawable.ic_m3_settings);
         setTitle("VirGL "+context.getString(R.string.configuration));
 
         final Spinner sGLVersion = findViewById(R.id.SVersion);

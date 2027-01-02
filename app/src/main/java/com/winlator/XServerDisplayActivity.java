@@ -952,7 +952,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void showInputControlsDialog() {
         final ContentDialog dialog = new ContentDialog(this, R.layout.input_controls_dialog);
         dialog.setTitle(R.string.input_controls);
-        dialog.setIcon(R.drawable.icon_input_controls);
+        dialog.setIcon(R.drawable.ic_m3_input_controls);
 
         final Spinner sProfile = dialog.findViewById(R.id.SProfile);
         Runnable loadProfileSpinner = () -> {
@@ -1196,7 +1196,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private void showTouchpadHelpDialog() {
         ContentDialog dialog = new ContentDialog(this, R.layout.touchpad_help_dialog);
         dialog.setTitle(R.string.touchpad_help);
-        dialog.setIcon(R.drawable.icon_help);
+        dialog.setIcon(R.drawable.ic_m3_help);
         dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
         dialog.show();
     }

@@ -7,17 +7,17 @@
     <ImageButton
         style="@style/ListMenuButton"
         android:id="@+id/BTClear"
-        android:src="@drawable/icon_remove"
+        android:src="@drawable/ic_m3_remove"
         android:layout_marginRight="8dp" />
 
     <ImageButton
         style="@style/ListMenuButton"
         android:id="@+id/BTPause"
-        android:src="@drawable/icon_pause"
+        android:src="@drawable/ic_m3_pause"
         android:layout_marginRight="8dp" />
 
     <ImageButton
         style="@style/ListMenuButton"
         android:id="@+id/BTExport"
-        android:src="@drawable/icon_export" />
+        android:src="@drawable/ic_m3_export" />
 </LinearLayout>

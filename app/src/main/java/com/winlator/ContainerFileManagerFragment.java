@@ -230,7 +230,11 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                         if (icon instanceof Bitmap) {
                             imageView.setImageBitmap((Bitmap)icon);
                         }
-                        else imageView.setImageResource((Integer)icon);
+                        else {
+                            imageView.setImageTintList(ColorStateList.valueOf(AppUtils.getThemeColor(
+                                imageView.getContext(), com.google.android.material.R.attr.colorOnSurfaceVariant)));
+                            imageView.setImageResource((Integer)icon);
+                        }
                     });
                 }
             });
@@ -302,7 +306,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             }
 
             if (type == FileInfo.Type.FILE) {
-                holder.imageView.setImageResource(R.drawable.container_file);
+                holder.imageView.setImageResource(R.drawable.ic_m3_file);
                 LoadIconTask loadIconTask = (LoadIconTask)holder.imageView.getTag();
                 if (loadIconTask != null) loadIconTask.cancel();
 
@@ -407,7 +411,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             else return R.drawable.ic_m3_folder;
         }
         else if (file.type == FileInfo.Type.DRIVE) {
-            return R.drawable.container_drive;
+            return R.drawable.ic_m3_drive;
         }
         else {
             String extension = FileUtils.getExtension(file.path);
@@ -415,10 +419,10 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             switch (extension) {
                 case "exe": {
                     Bitmap bitmap = PEParser.extractIcon(file.toFile());
-                    return bitmap != null ? bitmap : R.drawable.container_file_window;
+                    return bitmap != null ? bitmap : R.drawable.ic_m3_application;
                 }
                 case "bat": {
-                    return R.drawable.container_file_window;
+                    return R.drawable.ic_m3_application;
                 }
                 case "ico": {
                     Bitmap bitmap = MSIcon.decodeFile(file.toFile());
@@ -426,7 +430,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                     break;
                 }
                 case "dll":
-                    return R.drawable.container_file_library;
+                    return R.drawable.ic_m3_library;
                 case "lnk": {
                     MSLink.LinkInfo linkInfo = file.getLinkinfo();
                     if (linkInfo != null) {
@@ -449,7 +453,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                 }
             }
 
-            return R.drawable.container_file;
+            return R.drawable.ic_m3_file;
         }
     }
 }

@@ -24,7 +24,7 @@ public class WineD3DConfigDialog extends ContentDialog {
     public WineD3DConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.wined3d_config_dialog);
         Context context = anchor.getContext();
-        setIcon(R.drawable.icon_display_settings);
+        setIcon(R.drawable.ic_m3_display_settings);
         setTitle("WineD3D "+context.getString(R.string.configuration));
 
         final Spinner sVersion = findViewById(R.id.SVersion);

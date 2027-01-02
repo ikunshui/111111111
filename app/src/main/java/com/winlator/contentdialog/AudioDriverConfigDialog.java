@@ -16,7 +16,7 @@ public class AudioDriverConfigDialog extends ContentDialog {
     public AudioDriverConfigDialog(final View anchor) {
         super(anchor.getContext(), R.layout.audio_driver_config_dialog);
         Context context = anchor.getContext();
-        setIcon(R.drawable.icon_audio_settings);
+        setIcon(R.drawable.ic_m3_audio_settings);
         setTitle(context.getString(R.string.audio)+" "+context.getString(R.string.configuration));
 
         final Spinner sPerformanceMode = findViewById(R.id.SPerformanceMode);

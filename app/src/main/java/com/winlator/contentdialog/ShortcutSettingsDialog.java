@@ -43,7 +43,7 @@ public class ShortcutSettingsDialog extends ContentDialog {
         this.fragment = fragment;
         this.shortcut = shortcut;
         setTitle(shortcut.name);
-        setIcon(R.drawable.icon_settings);
+        setIcon(R.drawable.ic_m3_settings);
 
         createContentView();
     }

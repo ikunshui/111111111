@@ -7,12 +7,12 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="72dp"
+    android:minHeight="76dp"
     android:orientation="horizontal"
     android:paddingLeft="4dp"
-    android:paddingTop="8dp"
-    android:paddingRight="4dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="10dp"
+        android:paddingRight="4dp"
+    android:paddingBottom="10dp">
 
     <FrameLayout
         android:layout_width="44dp"
@@ -50,7 +50,7 @@
             android:id="@+id/TVSubtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="?attr/colorOnSurfaceVariant"

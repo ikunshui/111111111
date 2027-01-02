@@ -23,7 +23,7 @@
             android:layout_height="28dp"
             android:layout_marginLeft="8dp"
             app:tint="?attr/colorPrimary"
-            android:src="@drawable/icon_settings" />
+            android:src="@drawable/ic_m3_settings" />
     </LinearLayout>
 
     <CheckBox

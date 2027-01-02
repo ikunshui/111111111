@@ -181,7 +181,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="4dp"
-            android:background="@drawable/tab_layout_background"
+                android:background="@android:color/transparent"
+                app:tabIndicatorColor="?attr/colorPrimary"
             app:tabTextColor="?attr/tabTextColor"
             app:tabGravity="center"
             app:tabMode="auto">

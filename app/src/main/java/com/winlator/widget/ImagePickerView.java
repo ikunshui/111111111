@@ -5,9 +5,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -16,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.content.res.AppCompatResources;
 
 import com.winlator.MainActivity;
 import com.winlator.R;
@@ -31,7 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 
 public class ImagePickerView extends View implements View.OnClickListener {
-    private final Bitmap icon;
+    private final Drawable icon;
     private final List<String> defaultSources = Arrays.asList("wallpaper-1", "wallpaper-2", "wallpaper-3");
     private String selectedSource = WineThemeManager.DEFAULT_WALLPAPER_ID;
 
@@ -46,9 +45,9 @@ public class ImagePickerView extends View implements View.OnClickListener {
     public ImagePickerView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
 
-        icon = BitmapFactory.decodeResource(context.getResources(), R.drawable.icon_image_picker);
+        icon = AppCompatResources.getDrawable(context, R.drawable.ic_m3_image_picker);
 
-        setBackgroundResource(R.drawable.combo_box);
+        setBackgroundResource(R.drawable.m3_combo_box_background);
         setClickable(true);
         setFocusable(true);
         setOnClickListener(this);
@@ -69,15 +68,14 @@ public class ImagePickerView extends View implements View.OnClickListener {
         int width = getWidth();
         int height = getHeight();
         if (width == 0 || height == 0) return;
+        if (icon == null) return;
 
         float rectSize = height - UnitUtils.dpToPx(12);
         float startX = (width - rectSize) * 0.5f - UnitUtils.dpToPx(16);
         float startY = (height - rectSize) * 0.5f;
 
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Rect srcRect = new Rect(0, 0, icon.getWidth(), icon.getHeight());
-        RectF dstRect = new RectF(startX, startY, startX + rectSize, startY + rectSize);
-        canvas.drawBitmap(icon, srcRect, dstRect, paint);
+        icon.setBounds((int)startX, (int)startY, (int)(startX + rectSize), (int)(startY + rectSize));
+        icon.draw(canvas);
     }
 
     @Override
