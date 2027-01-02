@@ -96,13 +96,14 @@
                     <ImageButton
                         style="@style/ListMenuButton"
                         android:id="@+id/BTAddProfile"
-                        android:src="@drawable/icon_add" />
+                        android:src="@drawable/ic_m3_add" />
 
                     <ImageButton
                         style="@style/ListMenuButton"
                         android:id="@+id/BTRemoveProfile"
                         android:layout_marginRight="0dp"
-                        android:src="@drawable/icon_remove" />
+                        android:src="@drawable/ic_m3_delete"
+            android:tint="?attr/colorDanger" />
                 </LinearLayout>
             </LinearLayout>
 

@@ -22,9 +22,12 @@
             android:id="@+id/TVTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center_vertical"
             android:ellipsize="end"
-            android:maxLines="1" />
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="16sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -48,5 +51,6 @@
     <ImageButton
         style="@style/ListMenuButton"
         android:id="@+id/BTRemove"
-        android:src="@drawable/icon_remove" />
+        android:src="@drawable/ic_m3_delete"
+        android:tint="?attr/colorDanger" />
 </LinearLayout>

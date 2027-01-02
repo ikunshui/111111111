@@ -10,9 +10,9 @@
         android:id="@+id/TextView"
         android:layout_width="wrap_content"
         android:layout_height="36dp"
-        android:textSize="16dp"
-        android:textColor="?attr/colorPrimaryVariant"
-        android:textStyle="bold"
+        android:textSize="13sp"
+        android:textColor="?attr/colorOnSurface"
+        android:fontFamily="sans-serif-medium"
         android:paddingLeft="16dp"
         android:paddingRight="16dp"
         android:layout_marginRight="2dp"
@@ -22,18 +22,19 @@
     <ImageView
         style="@style/LeftSideButton"
         android:id="@+id/BTAdd"
-        android:src="@drawable/icon_add"
+        android:src="@drawable/ic_m3_add"
         android:layout_marginRight="4dp"
         android:visibility="gone" />
 
     <ImageView
         style="@style/RightSideButton"
         android:id="@+id/BTReset"
-        android:src="@drawable/icon_reset"
+        android:src="@drawable/ic_m3_reset"
         android:visibility="gone" />
 
     <ImageView
         style="@style/RightSideButton"
         android:id="@+id/BTRemove"
-        android:src="@drawable/icon_remove2" />
+        android:src="@drawable/ic_m3_delete"
+            android:tint="?attr/colorDanger" />
 </LinearLayout>

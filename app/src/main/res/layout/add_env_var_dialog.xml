@@ -24,7 +24,7 @@
         <ImageButton
             style="@style/ListMenuButton"
             android:id="@+id/BTMenu"
-            android:src="@drawable/icon_menu" />
+            android:src="@drawable/ic_m3_more_vert" />
     </LinearLayout>
 
     <TextView

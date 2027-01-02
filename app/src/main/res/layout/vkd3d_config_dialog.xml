@@ -33,14 +33,15 @@
 
                 <ImageButton
                     style="@style/ListMenuButton"
-                    android:src="@drawable/icon_install"
+                    android:src="@drawable/ic_m3_download"
                     android:tag="install" />
 
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:layout_marginRight="0dp"
-                    android:src="@drawable/icon_remove"
-                    android:tag="remove" />
+                    android:src="@drawable/ic_m3_delete"
+                    android:tag="remove"
+            android:tint="?attr/colorDanger" />
             </LinearLayout>
         </LinearLayout>
 
