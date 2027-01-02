@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: '包含 Winlator-Debug-APK 产物的 Actions run id'
+        description: '包含 Winlator-Release-APK 产物的 Actions run id'
         required: true
         default: ''
       tag:
@@ -34,7 +34,7 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         run: |
           mkdir -p dist
-          gh run download "$RUN_ID" -n Winlator-Debug-APK -D dist -R "$GITHUB_REPOSITORY"
+          gh run download "$RUN_ID" -n Winlator-Release-APK -D dist -R "$GITHUB_REPOSITORY"
           find dist -type f -name '*.apk' -print
 
       - name: Create or overwrite public release asset

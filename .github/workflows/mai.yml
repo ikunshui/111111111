@@ -53,11 +53,11 @@ jobs:
       - name: Clean previous build
         run: ./gradlew clean --no-daemon
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace --info
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace --info
 
       - name: Upload built APK
         uses: actions/upload-artifact@v4
         with:
-          name: Winlator-Debug-APK
+          name: Winlator-Release-APK
           path: "**/*.apk"

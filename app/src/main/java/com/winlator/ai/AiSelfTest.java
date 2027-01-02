@@ -27,6 +27,7 @@ public final class AiSelfTest {
         testCoordinatorFallbacks();
         testBackupAndHistory();
         testBubblePersistence();
+        testLocalConfig();
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -45,6 +46,30 @@ public final class AiSelfTest {
         check("user prompt includes config", user.contains("graphicsDriver") && user.contains("env"));
         check("user prompt includes fingerprint", user.contains("gpu.route"));
         check("user prompt includes freshness", user.contains("true"));
+    }
+
+    private static void testLocalConfig() {
+        long gb = 1024L * 1024L * 1024L;
+        long mb = 1024L * 1024L;
+        check("3B auto uses mmap under memory pressure",
+            AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_AUTO, 1840L * mb, 7396L * mb, 1641L * mb));
+        check("1.5B auto loads into RAM with headroom",
+            !AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_AUTO, 940L * mb, 7396L * mb, 2236L * mb));
+        check("3B auto loads into RAM with lots of free memory",
+            !AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_AUTO, 1840L * mb, 12L * gb, 8L * gb));
+        check("explicit mmap wins", AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_MMAP, 1L, 1L, 1L));
+        check("explicit RAM wins", !AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_RAM, 1L, 1L, 1L));
+        check("unknown memory falls back to mmap",
+            AiLocalConfig.resolveUseMmap(AiLocalConfig.LOAD_AUTO, 1840L * mb, -1L, -1L));
+        check("auto threads use four on an 8-core phone",
+            AiLocalConfig.resolveThreads(0, 8) == 4);
+        check("requested threads are honored",
+            AiLocalConfig.resolveThreads(6, 8) == 6);
+        check("requested threads are capped by cores",
+            AiLocalConfig.resolveThreads(8, 4) == 4);
+        check("invalid context is clamped",
+            new AiLocalConfig(AiLocalConfig.LOAD_AUTO, 0, 1, 99999, 3f).contextSize == 512
+                && new AiLocalConfig(AiLocalConfig.LOAD_AUTO, 0, 1, 99999, 3f).temperature == 1f);
     }
 
     private static void testSanitizer() {

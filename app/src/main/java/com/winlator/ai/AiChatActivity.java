@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,9 +39,12 @@ public final class AiChatActivity extends AppCompatActivity {
     private Button sendButton;
     private Button stopButton;
     private Button shareLogButton;
+    private ProgressBar loadingProgress;
     private final List<Message> messages = new ArrayList<>();
     private boolean thinking;
     private boolean cancelled;
+    private boolean modelLoading;
+    private int modelLoadRequest;
     private long thinkingStarted;
     private LinearLayout streamingBlock;
     private TextView streamingView;
@@ -86,8 +90,8 @@ public final class AiChatActivity extends AppCompatActivity {
         sendButton = findViewById(R.id.BTAiSend);
         stopButton = findViewById(R.id.BTAiChatStop);
         shareLogButton = findViewById(R.id.BTAiChatShareLog);
+        loadingProgress = findViewById(R.id.PBAiChatLoading);
 
-        statusView.setText(currentModelStatus());
         AiModelManager.ModelSpec openedSpec = AiModelManager.activeSpec(this);
         AiRunLog.log(this, "chat", "chat page opened: " + currentModelStatus()
             + " model=" + (openedSpec.fileName == null ? "api" : openedSpec.fileName)
@@ -95,10 +99,71 @@ public final class AiChatActivity extends AppCompatActivity {
         sendButton.setOnClickListener((v) -> send());
         stopButton.setOnClickListener((v) -> stopGeneration());
         shareLogButton.setOnClickListener((v) -> shareLog());
+        prepareModel();
+    }
+
+    private void prepareModel() {
+        if (modelLoading) return;
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        if (spec == AiModelManager.MODEL_API) {
+            boolean ready = AiApiConfig.isReady(this);
+            setChatInputReady(ready, currentModelStatus(),
+                ready ? R.string.ai_chat_hint : R.string.ai_chat_not_ready_hint, false);
+            return;
+        }
+        AiModelManager.Status status = AiModelManager.status(this, spec);
+        if (!status.exists || !status.validGguf) {
+            setChatInputReady(false, currentModelStatus(),
+                R.string.ai_chat_not_ready_hint, false);
+            return;
+        }
+        if (LocalLlmEngine.isLoadedFor(this, spec)) {
+            setChatInputReady(true, currentModelStatus(), R.string.ai_chat_hint, false);
+            return;
+        }
+        modelLoading = true;
+        final int request = ++modelLoadRequest;
+        setChatInputReady(false, getString(R.string.ai_chat_loading_model, spec.displayName),
+            R.string.ai_chat_loading_hint, true);
+        LocalLlmEngine.preloadAsync(getApplicationContext(), spec, false, new LocalLlmEngine.LoadCallback() {
+            @Override
+            public void onLoaded() {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || request != modelLoadRequest) return;
+                    modelLoading = false;
+                    setChatInputReady(true, currentModelStatus(), R.string.ai_chat_hint, false);
+                });
+            }
+
+            @Override
+            public void onFailed(Throwable error) {
+                String message = error == null || error.getMessage() == null
+                    ? "load failed" : error.getMessage();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || request != modelLoadRequest) return;
+                    modelLoading = false;
+                    setChatInputReady(false, getString(R.string.ai_local_load_failed, message),
+                        R.string.ai_chat_not_ready_hint, false);
+                    Toast.makeText(AiChatActivity.this,
+                        getString(R.string.ai_local_load_failed, message), Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void setChatInputReady(boolean ready, CharSequence status, int hintRes,
+                                   boolean loading) {
+        statusView.setText(status);
+        input.setEnabled(ready);
+        input.setAlpha(ready ? 1f : 0.55f);
+        input.setHint(ready ? R.string.ai_chat_hint : hintRes);
+        sendButton.setEnabled(ready && !thinking);
+        sendButton.setAlpha(ready && !thinking ? 1f : 0.45f);
+        loadingProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
     }
 
     private void send() {
-        if (thinking) return;
+        if (thinking || modelLoading || !input.isEnabled()) return;
         String text = input.getText().toString().trim();
         if (text.isEmpty()) {
             Toast.makeText(this, R.string.ai_chat_empty_input, Toast.LENGTH_SHORT).show();
@@ -241,10 +306,15 @@ public final class AiChatActivity extends AppCompatActivity {
     private void finishThinking() {
         thinking = false;
         handler.removeCallbacks(thinkingTicker);
-        sendButton.setEnabled(true);
         stopButton.setVisibility(View.GONE);
         stopButton.setEnabled(true);
-        statusView.setText(currentModelStatus());
+        setChatInputReady(true, currentModelStatus(), R.string.ai_chat_hint, false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!thinking) prepareModel();
     }
 
     @Override
@@ -262,6 +332,10 @@ public final class AiChatActivity extends AppCompatActivity {
             return getString(R.string.ai_chat_model_status, spec.displayName, state);
         }
         AiModelManager.Status status = AiModelManager.status(this, spec);
+        if (LocalLlmEngine.isLoadedFor(this, spec)) {
+            return getString(R.string.ai_chat_model_status, spec.displayName,
+                getString(R.string.ai_chat_ready_summary, AiLocalSettings.summary(this)));
+        }
         return getString(R.string.ai_chat_model_status, spec.displayName,
             status.exists ? status.describe() : getString(R.string.ai_chat_model_missing));
     }

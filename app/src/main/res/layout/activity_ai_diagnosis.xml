@@ -197,6 +197,149 @@
                 android:text="@string/ai_model_section_label" />
         </FrameLayout>
 
+        <FrameLayout
+            android:id="@+id/FLAiLocalSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp">
+
+            <LinearLayout style="@style/FieldSet">
+
+                <TextView
+                    android:id="@+id/TVAiLocalSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/ai_local_summary_loading"
+                    android:textColor="?attr/colorSecondaryText"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_local_load_mode_label" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiLocalLoadMode"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_local_threads_label" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiLocalThreads"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_local_context_label" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiLocalContext"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ai_local_max_tokens_label" />
+
+                    <Spinner
+                        style="@style/ComboBox"
+                        android:id="@+id/SAiLocalMaxTokens"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/TVAiLocalTemperature"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/ai_local_temperature_label" />
+
+                <SeekBar
+                    android:id="@+id/SBAiLocalTemperature"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="100" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/ai_local_hint"
+                    android:textColor="?attr/colorSecondaryText"
+                    android:textSize="12sp" />
+
+                <Button
+                    style="@style/ButtonNeutral"
+                    android:id="@+id/BTAiLocalSave"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/ai_local_save_button" />
+
+                <Button
+                    style="@style/ButtonPositive"
+                    android:id="@+id/BTAiLocalReload"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/ai_local_reload_button" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/FieldSetLabel"
+                android:text="@string/ai_local_section_label" />
+        </FrameLayout>
+
         <LinearLayout
             android:id="@+id/LLAiRest"
             android:layout_width="match_parent"

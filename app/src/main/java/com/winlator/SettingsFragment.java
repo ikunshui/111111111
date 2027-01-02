@@ -85,6 +85,8 @@ public class SettingsFragment extends Fragment {
     private PreloaderDialog preloaderDialog;
     private SharedPreferences preferences;
     private boolean midiDeviceCallbackRegistered = false;
+    private MidiManager midiManager;
+    private MidiManager.DeviceCallback midiDeviceCallback;
     private TextView aiStatusView;
     private ProgressBar aiProgressBar;
     private TextView aiProgressView;
@@ -117,6 +119,21 @@ public class SettingsFragment extends Fragment {
         else if (requestCode == REQUEST_AI_MODEL && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
             startAiModelImport(data.getData());
         }
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (midiManager != null && midiDeviceCallback != null) {
+            try {
+                midiManager.unregisterDeviceCallback(midiDeviceCallback);
+            }
+            catch (Throwable ignored) {
+            }
+        }
+        midiManager = null;
+        midiDeviceCallback = null;
+        midiDeviceCallbackRegistered = false;
+        super.onDestroyView();
     }
 
     @Nullable
@@ -702,12 +719,15 @@ public class SettingsFragment extends Fragment {
 
     private void loadMIDIInputDeviceSpinner(final Spinner sMIDIInputDevice, final String selectedValue) {
         Context context = getContext();
+        if (context == null || sMIDIInputDevice == null) return;
         MidiManager mm = (MidiManager)context.getSystemService(Context.MIDI_SERVICE);
+        if (mm == null) return;
         MidiDeviceInfo[] infos = mm.getDevices();
 
         if (!midiDeviceCallbackRegistered) {
             midiDeviceCallbackRegistered = true;
-            mm.registerDeviceCallback(new MidiManager.DeviceCallback() {
+            midiManager = mm;
+            midiDeviceCallback = new MidiManager.DeviceCallback() {
                 @Override
                 public void onDeviceAdded(MidiDeviceInfo device) {
                     loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
@@ -717,7 +737,8 @@ public class SettingsFragment extends Fragment {
                 public void onDeviceRemoved(MidiDeviceInfo device) {
                     loadMIDIInputDeviceSpinner(sMIDIInputDevice, selectedValue);
                 }
-            }, new Handler(Looper.getMainLooper()));
+            };
+            mm.registerDeviceCallback(midiDeviceCallback, new Handler(Looper.getMainLooper()));
         }
 
         ArrayList<String> items = new ArrayList<>();

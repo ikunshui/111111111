@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -65,6 +66,16 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private TextView apiInfo;
     private ProgressBar modelProgressBar;
     private TextView modelProgressView;
+    private View localSettingsSection;
+    private TextView localSummary;
+    private Spinner localLoadModeSpinner;
+    private Spinner localThreadsSpinner;
+    private Spinner localContextSpinner;
+    private Spinner localMaxTokensSpinner;
+    private SeekBar localTemperatureBar;
+    private TextView localTemperatureLabel;
+    private Button localSaveButton;
+    private Button localReloadButton;
     private ArrayList<Container> containers = new ArrayList<>();
     private int selectedContainerId = -1;
     private boolean waitingForReturn;
@@ -74,6 +85,13 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private boolean modelReady;
     private boolean updatingModelSelection;
     private boolean apiTesting;
+    private boolean localLoading;
+    private String localLoadingSpecId;
+    private String localLoadError;
+    private int localLoadRequest;
+    private int pendingAnalyzeContainerId = -1;
+    private String pendingAnalyzeSymptom;
+    private AiLogMonitor.Session pendingAnalyzeSession;
     private static final int REQUEST_AI_MODEL = 6002;
 
     @Override
@@ -114,6 +132,17 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         apiInfo = findViewById(R.id.TVAiApiInfo);
         modelProgressBar = findViewById(R.id.PBAiModel);
         modelProgressView = findViewById(R.id.TVAiModelProgress);
+        localSettingsSection = findViewById(R.id.FLAiLocalSection);
+        localSummary = findViewById(R.id.TVAiLocalSummary);
+        localLoadModeSpinner = findViewById(R.id.SAiLocalLoadMode);
+        localThreadsSpinner = findViewById(R.id.SAiLocalThreads);
+        localContextSpinner = findViewById(R.id.SAiLocalContext);
+        localMaxTokensSpinner = findViewById(R.id.SAiLocalMaxTokens);
+        localTemperatureBar = findViewById(R.id.SBAiLocalTemperature);
+        localTemperatureLabel = findViewById(R.id.TVAiLocalTemperature);
+        localSaveButton = findViewById(R.id.BTAiLocalSave);
+        localReloadButton = findViewById(R.id.BTAiLocalReload);
+        initLocalSettingsUi();
 
         modelGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (updatingModelSelection || AiModelManager.isBusy()) return;
@@ -126,6 +155,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             if (spec != AiModelManager.MODEL_API && spec != AiModelManager.MODEL_CUSTOM) {
                 updateSourceOptions(spec);
             }
+            localLoadError = null;
+            loadLocalControlsFromPrefs();
+            maybePreloadLocalModel(false);
             refreshModelStatus();
         });
         updateModelSelectionUi();
@@ -144,13 +176,21 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelCancelButton.setOnClickListener((v) -> confirmCancelDownload());
         apiKeyButton.setOnClickListener((v) -> showApiKeyDialog());
         refreshModelStatus();
+        maybePreloadLocalModel(false);
         refreshHistory();
 
         if (savedInstanceState == null && getIntent().getBooleanExtra("auto_analyze", false)) {
             int id = getIntent().getIntExtra("container_id", -1);
             AiLogMonitor.Session session = AiLogMonitor.stopAndConsume(id);
             String symptom = getString(R.string.ai_sidebar_symptom);
-            analyzeFor(id, symptom, session);
+            if (modelReady) {
+                analyzeFor(id, symptom, session);
+            }
+            else {
+                pendingAnalyzeContainerId = id;
+                pendingAnalyzeSymptom = symptom;
+                pendingAnalyzeSession = session;
+            }
         }
     }
 
@@ -158,7 +198,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refreshModelStatus();
+        maybePreloadLocalModel(false);
         refreshHistory();
+        runPendingAnalysisIfReady();
         if (waitingForReturn && leftPage && selectedContainerId >= 0) {
             stopAndAnalyze();
         }
@@ -208,6 +250,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         boolean apiMode = spec == AiModelManager.MODEL_API;
         boolean downloadMode = spec == AiModelManager.MODEL_3B || spec == AiModelManager.MODEL_1_5B;
         boolean customMode = spec == AiModelManager.MODEL_CUSTOM;
+        boolean localLoaded = !apiMode && LocalLlmEngine.isLoadedFor(this, spec);
         if (apiMode) {
             String state = AiApiConfig.isReady(this) ? getString(R.string.ai_model_state_api_ready)
                 : AiApiConfig.hasKey(this) ? getString(R.string.ai_model_state_api_unverified)
@@ -222,17 +265,53 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         }
         else {
             AiModelManager.Status status = AiModelManager.status(this, spec);
-            modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
-            modelReady = status.exists && status.validGguf;
+            if (localLoading) {
+                modelStatus.setText(R.string.ai_local_loading_status);
+            }
+            else if (localLoadError != null && !localLoadError.isEmpty()) {
+                modelStatus.setText(getString(R.string.ai_local_load_failed, localLoadError));
+            }
+            else if (localLoaded) {
+                modelStatus.setText(getString(R.string.ai_model_status_label,
+                    getString(R.string.ai_local_ready_summary, AiLocalSettings.summary(this))));
+            }
+            else {
+                modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
+            }
+            modelReady = status.exists && status.validGguf && localLoaded && !localLoading;
         }
         apiActions.setVisibility(apiMode ? View.VISIBLE : View.GONE);
         downloadActions.setVisibility(downloadMode ? View.VISIBLE : View.GONE);
         importActions.setVisibility(customMode ? View.VISIBLE : View.GONE);
+        localSettingsSection.setVisibility(apiMode ? View.GONE : View.VISIBLE);
         updateModelSelectionUi();
-        if (AiModelManager.isDownloading() || AiModelManager.isImporting() || apiTesting) {
+        if (apiMode) {
+            localSummary.setText(R.string.ai_local_summary_api);
+        }
+        else if (localLoading) {
+            localSummary.setText(R.string.ai_local_summary_loading);
+        }
+        else if (localLoadError != null && !localLoadError.isEmpty()) {
+            localSummary.setText(getString(R.string.ai_local_summary_failed, localLoadError));
+        }
+        else if (localLoaded) {
+            localSummary.setText(getString(R.string.ai_local_summary_loaded,
+                AiLocalSettings.summary(this)));
+        }
+        else {
+            localSummary.setText(getString(R.string.ai_local_summary_configured,
+                AiLocalSettings.summary(this)));
+        }
+        boolean modelTask = AiModelManager.isDownloading() || AiModelManager.isImporting()
+            || apiTesting || localLoading;
+        if (modelTask) {
             modelProgressBar.setVisibility(View.VISIBLE);
             modelProgressView.setVisibility(View.VISIBLE);
-            if (AiModelManager.isDownloading() && modelProgressView.getText().length() == 0) {
+            if (localLoading) {
+                modelProgressBar.setIndeterminate(true);
+                modelProgressView.setText(R.string.ai_local_loading_short);
+            }
+            else if (AiModelManager.isDownloading() && modelProgressView.getText().length() == 0) {
                 modelProgressView.setText(R.string.ai_model_connecting);
             }
         }
@@ -246,7 +325,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private void updateActionButtons() {
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
         AiModelManager.Status status = AiModelManager.status(this, spec);
-        boolean modelBusy = AiModelManager.isBusy();
+        boolean modelBusy = AiModelManager.isBusy() || localLoading || apiTesting;
         boolean downloading = AiModelManager.isDownloading();
         boolean apiMode = spec == AiModelManager.MODEL_API;
         boolean downloadMode = spec == AiModelManager.MODEL_3B || spec == AiModelManager.MODEL_1_5B;
@@ -259,8 +338,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelCancelButton.setVisibility(downloadMode && (downloading || (status.partial && !modelBusy))
             ? View.VISIBLE : View.GONE);
         modelSourceSpinner.setEnabled(!modelBusy && downloadMode);
-        apiKeyButton.setEnabled(!modelBusy && !apiTesting);
-        boolean optionsEnabled = !modelBusy && !apiTesting;
+        apiKeyButton.setEnabled(!modelBusy);
+        boolean optionsEnabled = !modelBusy;
         modelGroup.setEnabled(optionsEnabled);
         modelApiButton.setEnabled(optionsEnabled);
         model15Button.setEnabled(optionsEnabled);
@@ -278,6 +357,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         applyEnabledAlpha(startButton);
         applyEnabledAlpha(analyzeNowButton);
         applyEnabledAlpha(modelTestButton);
+        updateLocalControlEnabled(optionsEnabled);
     }
 
     private void setRestAvailable(boolean available) {
@@ -327,6 +407,200 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         modelSourceSpinner.setAdapter(adapter);
         modelSourceSpinner.setSelection(0);
+    }
+
+    private void initLocalSettingsUi() {
+        localTemperatureBar.setMax(100);
+        localTemperatureBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                updateLocalTemperatureLabel(progress / 100f);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        localSaveButton.setOnClickListener((v) -> saveLocalConfig(false));
+        localReloadButton.setOnClickListener((v) -> saveLocalConfig(true));
+        loadLocalControlsFromPrefs();
+    }
+
+    private void loadLocalControlsFromPrefs() {
+        AiLocalConfig config = AiLocalSettings.get(this);
+
+        ArrayList<String> modes = new ArrayList<>();
+        modes.add(getString(R.string.ai_local_load_mode_auto));
+        modes.add(getString(R.string.ai_local_load_mode_mmap));
+        modes.add(getString(R.string.ai_local_load_mode_ram));
+        setSpinnerItems(localLoadModeSpinner, modes, config.loadMode);
+
+        int cores = Runtime.getRuntime().availableProcessors();
+        int autoThreads = AiLocalConfig.resolveThreads(0, cores);
+        int maxThreads = Math.max(1, Math.min(8, cores));
+        ArrayList<String> threadItems = new ArrayList<>();
+        threadItems.add(getString(R.string.ai_local_threads_auto, autoThreads));
+        for (int i = 1; i <= maxThreads; i++) threadItems.add(String.valueOf(i));
+        setSpinnerItems(localThreadsSpinner, threadItems,
+            config.threads <= 0 ? 0 : Math.min(config.threads, maxThreads));
+
+        ArrayList<String> contexts = new ArrayList<>();
+        for (int value : AiLocalSettings.CONTEXT_OPTIONS) contexts.add(String.valueOf(value));
+        setSpinnerItems(localContextSpinner, contexts,
+            indexOf(AiLocalSettings.CONTEXT_OPTIONS, config.contextSize));
+
+        ArrayList<String> tokenItems = new ArrayList<>();
+        for (int value : AiLocalSettings.MAX_TOKEN_OPTIONS) tokenItems.add(String.valueOf(value));
+        setSpinnerItems(localMaxTokensSpinner, tokenItems,
+            indexOf(AiLocalSettings.MAX_TOKEN_OPTIONS, config.maxTokens));
+
+        int temperatureProgress = Math.round(config.temperature * 100f);
+        localTemperatureBar.setProgress(AiLocalConfig.clamp(temperatureProgress, 0, 100));
+        updateLocalTemperatureLabel(config.temperature);
+    }
+
+    private static void setSpinnerItems(Spinner spinner, ArrayList<String> items, int selection) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(spinner.getContext(),
+            android.R.layout.simple_spinner_item, items);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int safe = Math.max(0, Math.min(selection, items.size() - 1));
+        spinner.setSelection(safe, false);
+    }
+
+    private static int indexOf(int[] values, int value) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) return i;
+        }
+        return 0;
+    }
+
+    private void updateLocalTemperatureLabel(float temperature) {
+        localTemperatureLabel.setText(getString(R.string.ai_local_temperature_value, temperature));
+    }
+
+    private AiLocalConfig readLocalConfigFromUi() {
+        int loadMode = localLoadModeSpinner.getSelectedItemPosition();
+        if (loadMode < 0 || loadMode > AiLocalConfig.LOAD_RAM) loadMode = AiLocalConfig.LOAD_AUTO;
+        int threads = Math.max(0, localThreadsSpinner.getSelectedItemPosition());
+        int context = AiLocalSettings.CONTEXT_OPTIONS[
+            Math.max(0, Math.min(localContextSpinner.getSelectedItemPosition(),
+                AiLocalSettings.CONTEXT_OPTIONS.length - 1))];
+        int maxTokens = AiLocalSettings.MAX_TOKEN_OPTIONS[
+            Math.max(0, Math.min(localMaxTokensSpinner.getSelectedItemPosition(),
+                AiLocalSettings.MAX_TOKEN_OPTIONS.length - 1))];
+        float temperature = localTemperatureBar.getProgress() / 100f;
+        return new AiLocalConfig(loadMode, threads, context, maxTokens, temperature);
+    }
+
+    private void saveLocalConfig(boolean forceReload) {
+        if (AiModelManager.isBusy() || localLoading || apiTesting) return;
+        AiLocalConfig config = readLocalConfigFromUi();
+        AiLocalSettings.save(this, config);
+        localLoadError = null;
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        AiModelManager.Status status = AiModelManager.status(this, spec);
+        boolean canReload = spec != AiModelManager.MODEL_API && status.exists && status.validGguf;
+        boolean needReload = canReload && !LocalLlmEngine.isLoadedFor(this, spec);
+        if (forceReload && canReload) {
+            maybePreloadLocalModel(true);
+        }
+        else if (needReload) {
+            maybePreloadLocalModel(false);
+        }
+        else {
+            refreshModelStatus();
+            Toast.makeText(this, R.string.ai_local_saved, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void updateLocalControlEnabled(boolean enabled) {
+        localLoadModeSpinner.setEnabled(enabled);
+        localThreadsSpinner.setEnabled(enabled);
+        localContextSpinner.setEnabled(enabled);
+        localMaxTokensSpinner.setEnabled(enabled);
+        localTemperatureBar.setEnabled(enabled);
+        localSaveButton.setEnabled(enabled);
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        AiModelManager.Status status = AiModelManager.status(this, spec);
+        localReloadButton.setEnabled(enabled && spec != AiModelManager.MODEL_API
+            && status.exists && status.validGguf);
+        applyEnabledAlpha(localSaveButton);
+        applyEnabledAlpha(localReloadButton);
+    }
+
+    private void maybePreloadLocalModel(boolean force) {
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        if (spec == AiModelManager.MODEL_API) {
+            localLoading = false;
+            localLoadingSpecId = null;
+            localLoadError = null;
+            return;
+        }
+        AiModelManager.Status status = AiModelManager.status(this, spec);
+        if (!status.exists || !status.validGguf) {
+            localLoading = false;
+            localLoadingSpecId = null;
+            return;
+        }
+        if (!force && LocalLlmEngine.isLoadedFor(this, spec)) {
+            localLoading = false;
+            localLoadingSpecId = null;
+            localLoadError = null;
+            return;
+        }
+        if (localLoading && spec.id.equals(localLoadingSpecId) && !force) return;
+
+        localLoading = true;
+        localLoadingSpecId = spec.id;
+        localLoadError = null;
+        final int request = ++localLoadRequest;
+        refreshModelStatus();
+        LocalLlmEngine.preloadAsync(getApplicationContext(), spec, force, new LocalLlmEngine.LoadCallback() {
+            @Override
+            public void onLoaded() {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || request != localLoadRequest) return;
+                    if (AiModelManager.activeSpec(AiDiagnosisActivity.this) != spec) return;
+                    localLoading = false;
+                    localLoadingSpecId = null;
+                    localLoadError = null;
+                    refreshModelStatus();
+                    refreshHistory();
+                    runPendingAnalysisIfReady();
+                });
+            }
+
+            @Override
+            public void onFailed(Throwable error) {
+                String message = error == null || error.getMessage() == null
+                    ? "load failed" : error.getMessage();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || request != localLoadRequest) return;
+                    localLoading = false;
+                    localLoadingSpecId = null;
+                    localLoadError = message;
+                    refreshModelStatus();
+                    Toast.makeText(AiDiagnosisActivity.this,
+                        getString(R.string.ai_local_load_failed, message), Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void runPendingAnalysisIfReady() {
+        if (!modelReady || pendingAnalyzeContainerId < 0) return;
+        int id = pendingAnalyzeContainerId;
+        String symptom = pendingAnalyzeSymptom;
+        AiLogMonitor.Session session = pendingAnalyzeSession;
+        pendingAnalyzeContainerId = -1;
+        pendingAnalyzeSymptom = null;
+        pendingAnalyzeSession = null;
+        analyzeFor(id, symptom, session);
     }
 
     private static void applyEnabledAlpha(View view) {
@@ -526,6 +800,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                     if (isFinishing() || isDestroyed()) return;
                     modelProgressBar.setVisibility(View.GONE);
                     modelProgressView.setVisibility(View.GONE);
+                    localLoadError = null;
+                    maybePreloadLocalModel(false);
                     refreshModelStatus();
                     Toast.makeText(AiDiagnosisActivity.this,
                         getString(importing ? R.string.ai_model_import_done : R.string.ai_model_download_done,

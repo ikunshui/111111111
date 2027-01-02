@@ -6,23 +6,36 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 
-/** Real local GGUF engine backed by llama.cpp. No native library is simulated or faked. */
+/**
+ * Real local GGUF engine backed by llama.cpp. No native library is simulated or faked.
+ * Runtime settings are read from {@link AiLocalSettings} so the same APK can be tuned on device.
+ */
 public final class LocalLlmEngine implements AiStreamingEngine {
+    public interface LoadCallback {
+        void onLoaded();
+        void onFailed(Throwable error);
+    }
+
     private static final Object LOCK = new Object();
-    private static final long HIGH_RAM_BYTES = 6L * 1024L * 1024L * 1024L;
-    private static final long LARGE_MODEL_BYTES = 2_200_000_000L;
-    private static final long MMAP_MODEL_BYTES = 1_600_000_000L;
-    private static long handle;
-    private static String loadedPath;
-    private static long loadedMtime;
-    private static long loadedSize;
+    private static volatile long handle;
+    private static volatile String loadedPath;
+    private static volatile long loadedMtime;
+    private static volatile long loadedSize;
+    private static volatile int loadedLoadMode;
+    private static volatile int loadedThreads;
+    private static volatile int loadedContextSize;
+    private static volatile boolean loadedUseMmap;
 
     private final Context context;
     private final File modelFile;
 
     public LocalLlmEngine(Context context) {
+        this(context, AiModelManager.activeSpec(context));
+    }
+
+    public LocalLlmEngine(Context context, AiModelManager.ModelSpec spec) {
         this.context = context.getApplicationContext();
-        this.modelFile = AiModelManager.modelFile(context);
+        this.modelFile = AiModelManager.modelFile(context, spec);
     }
 
     @Override
@@ -41,6 +54,7 @@ public final class LocalLlmEngine implements AiStreamingEngine {
                                long timeoutMs, LlamaBridge.TokenSink sink) throws Exception {
         if (modelFile == null || !modelFile.isFile()) throw new IllegalStateException("模型文件不存在");
         if (modelFile.length() < 1024L * 1024L) throw new IllegalStateException("模型文件不完整");
+        AiLocalConfig config = AiLocalSettings.get(context);
         int count = roles == null || contents == null ? 0 : Math.min(roles.length, contents.length);
         boolean hasSystem = systemPrompt != null && !systemPrompt.isEmpty();
         int total = count + (hasSystem ? 1 : 0);
@@ -61,11 +75,14 @@ public final class LocalLlmEngine implements AiStreamingEngine {
             + " sizeMB=" + (modelFile.length() / 1024 / 1024)
             + " messages=" + count
             + " systemChars=" + (systemPrompt == null ? 0 : systemPrompt.length())
+            + " context=" + config.contextSize
+            + " maxTokens=" + config.maxTokens
+            + " temperature=" + config.temperature
             + " timeoutMs=" + timeoutMs);
         long started = System.currentTimeMillis();
         synchronized (LOCK) {
             try {
-                ensureLoaded();
+                ensureLoaded(config);
                 String prompt;
                 try {
                     prompt = LlamaBridge.applyChatTemplate(handle, allRoles, allContents);
@@ -78,7 +95,7 @@ public final class LocalLlmEngine implements AiStreamingEngine {
                     prompt = fallbackPrompt(systemPrompt, allRoles, allContents);
                     AiRunLog.log(context, "engine", "fallback prompt chars=" + prompt.length());
                 }
-                String reply = LlamaBridge.generate(handle, prompt, 512, 0.2f,
+                String reply = LlamaBridge.generate(handle, prompt, config.maxTokens, config.temperature,
                     (int)Math.max(1000L, timeoutMs), sink);
                 AiRunLog.log(context, "engine", "generate done elapsedMs="
                     + (System.currentTimeMillis() - started) + " replyChars=" + (reply == null ? 0 : reply.length()));
@@ -106,6 +123,72 @@ public final class LocalLlmEngine implements AiStreamingEngine {
         return prompt.append("助手：").toString();
     }
 
+    /** Loads (or reloads) the current local model without blocking the UI thread. */
+    public static void preloadAsync(Context context, AiModelManager.ModelSpec spec, boolean force,
+                                    LoadCallback callback) {
+        final Context app = context.getApplicationContext();
+        if (spec == null || spec == AiModelManager.MODEL_API || spec.fileName == null) {
+            if (callback != null) callback.onFailed(new IllegalStateException("模型文件不存在"));
+            return;
+        }
+        new Thread(() -> {
+            try {
+                LocalLlmEngine engine = new LocalLlmEngine(app, spec);
+                AiLocalConfig config = AiLocalSettings.get(app);
+                synchronized (LOCK) {
+                    if (force) freeHandleLocked();
+                    engine.ensureLoaded(config);
+                }
+                if (callback != null) callback.onLoaded();
+            }
+            catch (Throwable e) {
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                AiRunLog.log(app, "engine", "preload failed file=" + spec.fileName + " error=" + message);
+                if (callback != null) callback.onFailed(e);
+            }
+        }, "ai-model-load").start();
+    }
+
+    /** True when the live native handle matches this model and the saved runtime settings. */
+    public static boolean isLoadedFor(Context context, AiModelManager.ModelSpec spec) {
+        if (context == null || spec == null || spec == AiModelManager.MODEL_API || handle == 0L) {
+            return false;
+        }
+        File file = AiModelManager.modelFile(context, spec);
+        if (file == null || !file.isFile()) return false;
+        if (!file.getAbsolutePath().equals(loadedPath)) return false;
+        if (file.lastModified() != loadedMtime || file.length() != loadedSize) return false;
+        AiLocalConfig config = AiLocalSettings.get(context);
+        int threads = AiLocalConfig.resolveThreads(config.threads,
+            Runtime.getRuntime().availableProcessors());
+        return loadedLoadMode == config.loadMode
+            && loadedContextSize == config.contextSize
+            && loadedThreads == threads;
+    }
+
+    public static boolean isUsingMmap() {
+        return handle != 0L && loadedUseMmap;
+    }
+
+    public static int getLoadedThreads() {
+        return loadedThreads;
+    }
+
+    public static int getLoadedContextSize() {
+        return loadedContextSize;
+    }
+
+    private static void freeHandleLocked() {
+        if (handle != 0L) LlamaBridge.freeModel(handle);
+        handle = 0L;
+        loadedPath = null;
+        loadedMtime = 0L;
+        loadedSize = 0L;
+        loadedThreads = 0;
+        loadedContextSize = 0;
+        loadedUseMmap = false;
+    }
+
     private static long memInfoBytes(String key) {
         try (BufferedReader reader = new BufferedReader(new FileReader("/proc/meminfo"))) {
             String line;
@@ -120,48 +203,63 @@ public final class LocalLlmEngine implements AiStreamingEngine {
         return -1L;
     }
 
-    private void ensureLoaded() {
-        if (handle != 0L && modelFile.getAbsolutePath().equals(loadedPath)
-            && modelFile.lastModified() == loadedMtime && modelFile.length() == loadedSize) {
-            return;
-        }
-        if (handle != 0L) {
-            LlamaBridge.freeModel(handle);
-            handle = 0L;
-        }
-        int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
+    private static String loadModeName(int loadMode) {
+        if (loadMode == AiLocalConfig.LOAD_MMAP) return "mmap";
+        if (loadMode == AiLocalConfig.LOAD_RAM) return "ram";
+        return "auto";
+    }
+
+    private boolean matchesLoaded(AiLocalConfig config) {
+        if (handle == 0L || !modelFile.getAbsolutePath().equals(loadedPath)) return false;
+        if (modelFile.lastModified() != loadedMtime || modelFile.length() != loadedSize) return false;
+        int threads = AiLocalConfig.resolveThreads(config.threads,
+            Runtime.getRuntime().availableProcessors());
+        return loadedLoadMode == config.loadMode
+            && loadedContextSize == config.contextSize
+            && loadedThreads == threads;
+    }
+
+    private void ensureLoaded(AiLocalConfig config) {
+        if (matchesLoaded(config)) return;
+        if (handle != 0L) freeHandleLocked();
+        int cores = Runtime.getRuntime().availableProcessors();
+        int threads = AiLocalConfig.resolveThreads(config.threads, cores);
         final long modelSize = modelFile.length();
         final long totalRam = memInfoBytes("MemTotal");
         final long availableRam = memInfoBytes("MemAvailable");
-        // Loading weights into RAM avoids first-token stalls from mmap page faults. Use mmap
-        // when the model is very large or when the phone may not have enough memory for it.
-        boolean useMmap = modelSize > MMAP_MODEL_BYTES;
-        if (modelSize <= LARGE_MODEL_BYTES && totalRam > 0 && availableRam > 0) {
-            boolean highRam = totalRam >= HIGH_RAM_BYTES;
-            boolean enoughAvailable = availableRam >= (long)(modelSize * 0.75f);
-            useMmap = modelSize > MMAP_MODEL_BYTES && !(highRam && enoughAvailable);
-        }
+        boolean useMmap = AiLocalConfig.resolveUseMmap(config.loadMode, modelSize, totalRam, availableRam);
         AiRunLog.log(context, "engine", "model load start path=" + modelFile.getAbsolutePath()
-            + " threads=" + threads + " useMmap=" + useMmap
+            + " loadMode=" + loadModeName(config.loadMode)
+            + " threads=" + threads
+            + " context=" + config.contextSize
+            + " useMmap=" + useMmap
             + " totalMB=" + (totalRam > 0 ? totalRam / 1024 / 1024 : 0)
             + " availMB=" + (availableRam > 0 ? availableRam / 1024 / 1024 : 0)
             + " libraryLoaded=" + LlamaBridge.isLoaded());
         long started = System.currentTimeMillis();
         try {
-            handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), 4096, threads, useMmap);
+            handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), config.contextSize, threads, useMmap);
             if (handle == 0L) throw new IllegalStateException("model load returned 0");
         }
         catch (RuntimeException first) {
             if (useMmap) throw first;
             AiRunLog.log(context, "engine", "model load failed without mmap, retrying with mmap error=" + first);
             useMmap = true;
-            handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), 4096, threads, true);
+            handle = LlamaBridge.loadModel(modelFile.getAbsolutePath(), config.contextSize, threads, true);
             if (handle == 0L) throw new IllegalStateException("model load returned 0");
         }
-        AiRunLog.log(context, "engine", "model load done elapsedMs="
-            + (System.currentTimeMillis() - started) + " handle=" + handle + " useMmap=" + useMmap);
         loadedPath = modelFile.getAbsolutePath();
         loadedMtime = modelFile.lastModified();
         loadedSize = modelFile.length();
+        loadedLoadMode = config.loadMode;
+        loadedThreads = threads;
+        loadedContextSize = config.contextSize;
+        loadedUseMmap = useMmap;
+        AiRunLog.log(context, "engine", "model load done elapsedMs="
+            + (System.currentTimeMillis() - started) + " handle=" + handle
+            + " loadMode=" + loadModeName(config.loadMode)
+            + " threads=" + threads
+            + " context=" + config.contextSize
+            + " useMmap=" + useMmap);
     }
 }
