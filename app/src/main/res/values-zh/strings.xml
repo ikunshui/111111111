@@ -412,8 +412,6 @@
     <string name="ai_model_missing">本地模型未安装。</string>
     <string name="ai_chat_title">模型测试对话</string>
     <string name="ai_chat_status">本地模型对话测试</string>
-    <string name="ai_chat_image_note">图片可作为文件附件发送。图片内容只会记录为附件说明，不会做视觉识别。</string>
-    <string name="ai_chat_attach_image">图片</string>
     <string name="ai_chat_hint">输入要测试模型的话…</string>
     <string name="ai_chat_send">发送</string>
     <string name="ai_chat_model_missing">本地模型未安装，请先在设置里下载或导入。</string>
@@ -430,7 +428,6 @@
     <string name="ai_chat_timeout">生成超时：本地模型在 120 秒内没有完成，可能是设备性能不足或负载过高。可在日志中查看加载和生成耗时。</string>
     <string name="ai_chat_you">你</string>
     <string name="ai_chat_model">模型</string>
-    <string name="ai_chat_image_attached">[图片附件：%1$s。当前模型为纯文本，无法识别图片内容。]</string>
     <string name="ai_chat_empty_input">请输入内容。</string>
     <string name="ai_sidebar_symptom">容器运行中一键分析：用户未填写手工症状，请根据监听日志和容器配置判断。</string>
     <string name="ai_model_busy">已有模型下载或导入任务正在进行。</string>

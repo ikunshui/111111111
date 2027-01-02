@@ -46,6 +46,12 @@ public final class LlamaBridge {
         return nativeGenerate(handle, prompt, maxTokens, temperature, timeoutMs, sink);
     }
 
+    /** Formats role/content pairs with the chat template embedded in the loaded GGUF. */
+    public static String applyChatTemplate(long handle, String[] roles, String[] contents) {
+        if (!loaded) throw new IllegalStateException("libllama_jni.so 未加载");
+        return nativeApplyChatTemplate(handle, roles, contents);
+    }
+
     public static void cancel() {
         if (loaded) nativeCancel();
     }
@@ -54,5 +60,6 @@ public final class LlamaBridge {
     private static native void nativeFreeModel(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens, float temperature,
                                                 int timeoutMs, TokenSink sink);
+    private static native String nativeApplyChatTemplate(long handle, String[] roles, String[] contents);
     private static native void nativeCancel();
 }

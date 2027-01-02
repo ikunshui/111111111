@@ -561,8 +561,6 @@
     <string name="ai_model_missing">Local model is not installed.</string>
     <string name="ai_chat_title">Model test chat</string>
     <string name="ai_chat_status">Local model chat test</string>
-    <string name="ai_chat_image_note">Images can be attached as files. The default Qwen2.5-3B-Instruct GGUF is text-only, so image content is recorded as an attachment note rather than visual input.</string>
-    <string name="ai_chat_attach_image">Image</string>
     <string name="ai_chat_hint">Type a message to test the model...</string>
     <string name="ai_chat_send">Send</string>
     <string name="ai_chat_model_missing">Local model is not installed. Download or import it in Settings first.</string>
@@ -579,7 +577,6 @@
     <string name="ai_chat_timeout">Generation timed out: the local model did not finish within 120 seconds. The device may be too slow or busy. Check the log for load and generation timings.</string>
     <string name="ai_chat_you">You</string>
     <string name="ai_chat_model">Model</string>
-    <string name="ai_chat_image_attached">[Image attachment: %1$s. The current model is text-only and cannot see image pixels.]</string>
     <string name="ai_chat_empty_input">Please type a message.</string>
     <string name="ai_sidebar_symptom">One-click in-container analysis: no manual symptom; judge from the captured logs and container config.</string>
     <string name="ai_model_busy">A model download or import is already running.</string>

@@ -29,6 +29,75 @@ void throwRuntime(JNIEnv * env, const char * message) {
     if (clazz != nullptr) env->ThrowNew(clazz, message);
 }
 
+std::string applyChatTemplate(JNIEnv * env, Session * session, jobjectArray roles, jobjectArray contents) {
+    if (session == nullptr || session->model == nullptr) {
+        throwRuntime(env, "模型尚未加载");
+        return {};
+    }
+    if (roles == nullptr || contents == nullptr) {
+        throwRuntime(env, "聊天消息为空");
+        return {};
+    }
+    const jsize count = env->GetArrayLength(roles);
+    if (count != env->GetArrayLength(contents) || count <= 0) {
+        throwRuntime(env, "聊天消息参数无效");
+        return {};
+    }
+
+    struct Message {
+        std::string role;
+        std::string content;
+    };
+    std::vector<Message> storage;
+    storage.reserve((size_t)count);
+    for (jsize i = 0; i < count; i++) {
+        jstring role = (jstring)env->GetObjectArrayElement(roles, i);
+        jstring content = (jstring)env->GetObjectArrayElement(contents, i);
+        if (role == nullptr || content == nullptr) {
+            if (role != nullptr) env->DeleteLocalRef(role);
+            if (content != nullptr) env->DeleteLocalRef(content);
+            throwRuntime(env, "聊天消息不能为空");
+            return {};
+        }
+        const char * roleChars = env->GetStringUTFChars(role, nullptr);
+        const char * contentChars = env->GetStringUTFChars(content, nullptr);
+        if (roleChars == nullptr || contentChars == nullptr) {
+            if (roleChars != nullptr) env->ReleaseStringUTFChars(role, roleChars);
+            if (contentChars != nullptr) env->ReleaseStringUTFChars(content, contentChars);
+            env->DeleteLocalRef(role);
+            env->DeleteLocalRef(content);
+            throwRuntime(env, "聊天消息读取失败");
+            return {};
+        }
+        storage.push_back({std::string(roleChars), std::string(contentChars)});
+        env->ReleaseStringUTFChars(role, roleChars);
+        env->ReleaseStringUTFChars(content, contentChars);
+        env->DeleteLocalRef(role);
+        env->DeleteLocalRef(content);
+    }
+
+    std::vector<llama_chat_message> messages;
+    messages.reserve(storage.size());
+    for (const Message & message : storage) {
+        messages.push_back({message.role.c_str(), message.content.c_str()});
+    }
+
+    const char * tmpl = llama_model_chat_template(session->model, nullptr);
+    int32_t needed = llama_chat_apply_template(tmpl, messages.data(), messages.size(), true, nullptr, 0);
+    if (needed <= 0) {
+        throwRuntime(env, "模型没有可用的聊天模板");
+        return {};
+    }
+    std::vector<char> prompt((size_t)needed + 1, '\0');
+    int32_t written = llama_chat_apply_template(tmpl, messages.data(), messages.size(), true,
+                                                prompt.data(), needed + 1);
+    if (written <= 0) {
+        throwRuntime(env, "聊天模板格式化失败");
+        return {};
+    }
+    return std::string(prompt.data());
+}
+
 } // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -247,4 +316,13 @@ Java_com_winlator_ai_LlamaBridge_nativeGenerate(JNIEnv * env, jclass, jlong hand
         return nullptr;
     }
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_winlator_ai_LlamaBridge_nativeApplyChatTemplate(JNIEnv * env, jclass, jlong handle,
+                                                         jobjectArray roles, jobjectArray contents) {
+    Session * session = reinterpret_cast<Session *>(handle);
+    std::string prompt = applyChatTemplate(env, session, roles, contents);
+    if (env->ExceptionCheck()) return nullptr;
+    return env->NewStringUTF(prompt.c_str());
 }
