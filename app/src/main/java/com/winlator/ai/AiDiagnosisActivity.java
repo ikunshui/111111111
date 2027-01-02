@@ -23,6 +23,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.winlator.R;
+import com.winlator.core.AppUtils;
 import com.winlator.XServerDisplayActivity;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
@@ -76,6 +77,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ai_diagnosis);
         setTitle(R.string.ai_diagnosis_title);

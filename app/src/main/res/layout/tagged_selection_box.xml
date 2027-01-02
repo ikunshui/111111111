@@ -12,11 +12,11 @@
     <LinearLayout
         android:id="@+id/LLDisplayBox"
         android:layout_width="0dp"
-        android:layout_height="36dp"
+        android:layout_height="48dp"
         android:layout_weight="1"
         android:paddingLeft="16dp"
         android:paddingRight="16dp"
-        android:layout_marginRight="2dp"
+        android:layout_marginRight="4dp"
         android:orientation="vertical"
         android:gravity="center_vertical"
         android:background="@drawable/tagged_selection_box">
@@ -42,6 +42,7 @@
     <ImageView
         style="@style/RightSideButton"
         android:id="@+id/BTSettings"
-        android:background="@drawable/tagged_selection_box_button"
-        android:src="@drawable/icon_display_settings" />
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:padding="8dp"
+        android:src="@drawable/ic_m3_settings" />
 </LinearLayout>

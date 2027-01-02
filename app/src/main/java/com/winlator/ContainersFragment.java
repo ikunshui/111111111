@@ -3,19 +3,14 @@ package com.winlator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.os.StatFs;
-import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -32,12 +27,10 @@ import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 import com.winlator.contentdialog.ContentDialog;
 import com.winlator.contentdialog.StorageInfoDialog;
-import com.winlator.core.AppUtils;
 import com.winlator.core.PreloaderDialog;
 import com.winlator.core.WineInfo;
 import com.winlator.xenvironment.RootFS;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -77,49 +70,6 @@ public class ContainersFragment extends Fragment {
         ArrayList<Container> containers = manager.getContainers();
         recyclerView.setAdapter(new ContainersAdapter(containers));
         emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE);
-        updateStatusCard();
-    }
-
-    /**
-     * 主页状态卡片：RootFS 是否就绪、容器数量、可用空间。只读取现有数据，不改任何业务逻辑。
-     */
-    private void updateStatusCard() {
-        View rootView = getView();
-        if (rootView == null || getContext() == null) return;
-
-        Context context = requireContext();
-        boolean ready = RootFS.find(context).isValid();
-        int containerCount = manager.getContainers().size();
-
-        long availableBytes = 0;
-        try {
-            File storage = Environment.getExternalStorageDirectory();
-            if (storage != null && storage.exists()) {
-                StatFs statFs = new StatFs(storage.getPath());
-                availableBytes = statFs.getAvailableBytes();
-            }
-        }
-        catch (Throwable ignored) {
-            availableBytes = 0;
-        }
-
-        ImageView statusIcon = rootView.findViewById(R.id.IVStatusIcon);
-        TextView statusTitle = rootView.findViewById(R.id.TVStatusTitle);
-        TextView statusDesc = rootView.findViewById(R.id.TVStatusDesc);
-        TextView statusContainers = rootView.findViewById(R.id.TVStatusContainers);
-        TextView statusSpace = rootView.findViewById(R.id.TVStatusSpace);
-        TextView statusSystem = rootView.findViewById(R.id.TVStatusSystem);
-
-        int statusColorAttr = ready ? com.google.android.material.R.attr.colorPrimary
-            : com.google.android.material.R.attr.colorError;
-        statusIcon.setImageResource(ready ? R.drawable.ic_m3_ready : R.drawable.ic_m3_warning);
-        statusIcon.setImageTintList(ColorStateList.valueOf(AppUtils.getThemeColor(context, statusColorAttr)));
-        statusTitle.setText(ready ? R.string.status_ready : R.string.status_not_ready);
-        statusDesc.setText(ready ? R.string.status_ready_desc : R.string.status_not_ready_desc);
-
-        statusContainers.setText(String.valueOf(containerCount));
-        statusSpace.setText(Formatter.formatShortFileSize(context, availableBytes));
-        statusSystem.setText(ready ? R.string.status_installed : R.string.status_missing);
     }
 
     @Override

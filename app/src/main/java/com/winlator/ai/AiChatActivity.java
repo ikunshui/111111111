@@ -22,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 
 import com.winlator.R;
+import com.winlator.core.AppUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -77,6 +78,7 @@ public final class AiChatActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ai_chat);
         setTitle(R.string.ai_chat_title);

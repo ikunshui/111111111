@@ -438,7 +438,7 @@
     <string name="shuai">一位大大的爱坤是最帅的博主，所有人爱上，帅的惊天动地</string>
 
     <string name="appearance_summary">主题模式与 Material You 动态取色</string>
-    <string name="home_empty">还没有容器，点右上角 + 新建一个</string>
+    <string name="home_empty">点右上方加号添加新容器</string>
     <!-- Material 3 主界面 -->
     <string name="appearance">外观与个性化</string>
     <string name="appearance_section_theme">主题</string>
@@ -451,14 +451,5 @@
     <string name="appearance_dynamic_color_unsupported">当前系统版本不支持动态取色（需要 Android 12 及以上）</string>
     <string name="appearance_monet_note">关闭动态取色后使用默认蓝色配色；深色模式会自动换用对应的深色方案。</string>
     <string name="nav_subtitle">在 Android 上运行 Windows 应用</string>
-    <string name="status_ready">运行环境就绪</string>
-    <string name="status_not_ready">运行环境未就绪</string>
-    <string name="status_ready_desc">系统文件已安装，可以启动或新建容器</string>
-    <string name="status_not_ready_desc">系统文件未安装，请先安装系统文件</string>
-    <string name="status_containers">容器</string>
-    <string name="status_free_space">可用空间</string>
-    <string name="status_system">系统文件</string>
-    <string name="status_installed">已安装</string>
-    <string name="status_missing">未安装</string>
     <string name="more_options">更多选项</string>
 </resources>

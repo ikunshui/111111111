@@ -32,23 +32,23 @@
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:id="@+id/BTAddProfile"
-                    android:src="@drawable/icon_add" />
+                    android:src="@drawable/ic_m3_add" />
 
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:id="@+id/BTEditProfile"
-                    android:src="@drawable/icon_edit" />
+                    android:src="@drawable/ic_m3_edit" />
 
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:id="@+id/BTDuplicateProfile"
-                    android:src="@drawable/icon_duplicate" />
+                    android:src="@drawable/ic_m3_copy" />
 
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:id="@+id/BTRemoveProfile"
                     android:layout_marginRight="0dp"
-                    android:src="@drawable/icon_remove" />
+                    android:src="@drawable/ic_m3_delete" />
             </LinearLayout>
         </LinearLayout>
 

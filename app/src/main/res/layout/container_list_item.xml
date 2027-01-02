@@ -17,7 +17,7 @@
     <FrameLayout
         android:layout_width="44dp"
         android:layout_height="44dp"
-        android:background="@drawable/m3_icon_button_tonal">
+        android:background="@drawable/m3_icon_button_neutral">
 
         <ImageView
             android:id="@+id/ImageView"
@@ -26,7 +26,7 @@
             android:layout_gravity="center"
             android:contentDescription="@null"
             android:src="@drawable/ic_m3_containers"
-            app:tint="?attr/colorOnPrimaryContainer" />
+            app:tint="?attr/colorOnSurfaceVariant" />
     </FrameLayout>
 
     <LinearLayout
@@ -61,11 +61,11 @@
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:layout_marginLeft="8dp"
-        android:background="@drawable/m3_icon_button_tonal"
+        android:background="@drawable/m3_icon_button_neutral"
         android:contentDescription="@string/run"
         android:padding="8dp"
         android:src="@drawable/ic_m3_play_arrow"
-        app:tint="?attr/colorOnPrimaryContainer" />
+        app:tint="?attr/colorOnSurfaceVariant" />
 
     <ImageButton
         android:id="@+id/BTMenu"

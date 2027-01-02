@@ -61,12 +61,12 @@
             android:screenOrientation="sensor" />
 
         <activity android:name="com.winlator.ai.AiDiagnosisActivity"
-            android:theme="@style/AppThemeDark"
+            android:theme="@style/AppThemeM3Dark"
             android:exported="false"
             android:screenOrientation="sensor" />
 
         <activity android:name="com.winlator.ai.AiChatActivity"
-            android:theme="@style/AppThemeDark"
+            android:theme="@style/AppThemeM3Dark"
             android:exported="false"
             android:screenOrientation="sensor" />
 

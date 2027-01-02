@@ -21,7 +21,7 @@
         <ImageButton
             style="@style/ListMenuButton"
             android:id="@+id/BTAdd"
-            android:src="@drawable/icon_add"
+            android:src="@drawable/ic_m3_add"
             android:layout_margin="2dp"
             android:visibility="gone" />
     </LinearLayout>

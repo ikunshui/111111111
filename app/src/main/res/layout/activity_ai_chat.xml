@@ -81,7 +81,7 @@
             android:layout_marginLeft="6dp"
             android:layout_marginRight="6dp"
             android:layout_weight="1"
-            android:background="@drawable/edit_text"
+            android:background="@drawable/m3_edit_text_background"
             android:hint="@string/ai_chat_hint"
             android:inputType="textMultiLine"
             android:maxLines="4"

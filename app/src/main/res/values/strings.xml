@@ -586,7 +586,7 @@
     <string name="ai_listen_started_game">Log listening started. Please reproduce the error, then open the sidebar again and tap AI one-click analysis.</string>
 
     <string name="appearance_summary">Theme mode and Material You dynamic color</string>
-    <string name="home_empty">No containers yet. Tap + to create one.</string>
+    <string name="home_empty">Tap + in the upper right to add a new container</string>
     <!-- Material 3 launcher UI -->
     <string name="appearance">Appearance &amp; personalization</string>
     <string name="appearance_section_theme">Theme</string>
@@ -599,14 +599,5 @@
     <string name="appearance_dynamic_color_unsupported">Not supported on this Android version (Android 12+ required)</string>
     <string name="appearance_monet_note">When dynamic color is off, the default blue palette is used. Dark mode has its own matching palette.</string>
     <string name="nav_subtitle">Run Windows apps on Android</string>
-    <string name="status_ready">Environment ready</string>
-    <string name="status_not_ready">Environment not ready</string>
-    <string name="status_ready_desc">System files are installed. You can start or create a container.</string>
-    <string name="status_not_ready_desc">System files are missing. Install them first.</string>
-    <string name="status_containers">Containers</string>
-    <string name="status_free_space">Free space</string>
-    <string name="status_system">System files</string>
-    <string name="status_installed">Installed</string>
-    <string name="status_missing">Missing</string>
     <string name="more_options">More options</string>
 </resources>
