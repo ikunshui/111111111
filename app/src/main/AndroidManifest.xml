@@ -63,6 +63,7 @@
         <activity android:name="com.winlator.ai.AiDiagnosisActivity"
             android:theme="@style/AppThemeM3Dark"
             android:exported="false"
+            android:taskAffinity="com.winlator.ai.repro"
             android:screenOrientation="sensor" />
 
         <activity android:name="com.winlator.ai.AiChatActivity"
