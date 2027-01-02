@@ -57,6 +57,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "main");
         AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
+        if (savedInstanceState == null && SetupWizardActivity.shouldShow(this)) {
+            // 首次使用（含升级后第一次）先走完整引导；设备适配详情仍可在设备适配页查看。
+            DeviceAdaptIntro.markLaunchShown(this);
+            startActivity(new Intent(this, SetupWizardActivity.class));
+            finish();
+            return;
+        }
         setContentView(R.layout.main_activity);
 
         drawerLayout = findViewById(R.id.DrawerLayout);

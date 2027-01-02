@@ -10,15 +10,15 @@ on:
       tag:
         description: '要创建/覆盖的 Release tag'
         required: true
-        default: 'v1.4.0-beta'
+        default: 'ikunshui1.0'
       asset_name:
         description: 'Release 里要创建/覆盖的 APK 文件名'
         required: true
-        default: 'Winlatorikun1.4.0Beta.apk'
+        default: 'Winlatorikun1.0.apk'
       release_title:
         description: 'Release 标题'
         required: true
-        default: 'Winlator 深度优化版 1.4.0 Beta'
+        default: 'Winlator 深度优化版 ikunshui1.0'
 
 permissions:
   actions: read
@@ -51,12 +51,13 @@ jobs:
           NOTES=$(cat <<EOF
           [直链下载](${DOWNLOAD_URL})
 
-          1.4.0 更新（API 模式与模型选择重构）：
-          - AI 页面顶部按 API 密钥、Qwen2.5 3B、Qwen2.5 1.5B、自选模型排序，模型确认可用前下方区域全部锁定。
-          - 新增 API 密钥模式，使用 OpenAI 兼容接口（默认 DeepSeek，可改接口地址和模型名）；密钥用 Android Keystore 加密保存，不写入日志。
-          - 自选模型使用本地导入 GGUF；3B/1.5B 继续支持 ModelScope 下载，3B 可切换 GitHub。
-          - 模型对话继续支持流式输出、停止生成和日志；点停止后计时器立即停下。
-          - AI 日志统一写入 Documents/winlatorikunshui。
+          ikunshui1.0 更新：
+          - 新增首次启动引导页（CPU 自适应、外观、支持我们），新装和升级用户首次打开都会看到一次。
+          - AI 调参页重构：未配置模型时只显示模型选择；配置后不自动加载模型，先点“现在去复现”，在容器右上角点“复现完了”后抓取新日志，再输入问题并开始分析。
+          - “复现分析”改名为“报错分析”并放在页面顶部。
+          - 新增本地模型运行参数：加载方式、CPU 线程、上下文长度、最大回复 token、温度。
+          - 修复本地 GGUF 首 token 卡住：改用 Release 原生库、自动判断 mmap，并修复 MIDI 回调闪退。
+          - 版本号 79 / ikunshui1.0。
           EOF
           )
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

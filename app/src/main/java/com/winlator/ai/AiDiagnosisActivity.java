@@ -59,6 +59,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private RadioButton model3Button;
     private RadioButton modelCustomButton;
     private LinearLayout restContainer;
+    private View analysisSection;
     private LinearLayout symptomSection;
     private LinearLayout apiActions;
     private LinearLayout downloadActions;
@@ -128,6 +129,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         model3Button = findViewById(R.id.RBAiModel3);
         modelCustomButton = findViewById(R.id.RBAiModelCustom);
         restContainer = findViewById(R.id.LLAiRest);
+        analysisSection = findViewById(R.id.FLAiAnalysisSection);
+        moveAnalysisSectionToTop();
         apiActions = findViewById(R.id.LLAiApiActions);
         downloadActions = findViewById(R.id.LLAiDownloadActions);
         importActions = findViewById(R.id.LLAiImportActions);
@@ -215,6 +218,17 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         if (waitingForReturn) leftPage = true;
+    }
+
+    /** The error-analysis block is authored inside the history wrapper but must appear first. */
+    private void moveAnalysisSectionToTop() {
+        if (analysisSection == null || restContainer == null) return;
+        if (analysisSection.getParent() instanceof ViewGroup) {
+            ((ViewGroup)analysisSection.getParent()).removeView(analysisSection);
+        }
+        if (restContainer.getParent() instanceof ViewGroup) {
+            ((ViewGroup)restContainer.getParent()).addView(analysisSection, 0);
+        }
     }
 
     private void loadContainers() {
@@ -367,6 +381,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         model15Button.setEnabled(optionsEnabled);
         model3Button.setEnabled(optionsEnabled);
         modelCustomButton.setEnabled(optionsEnabled);
+        analysisSection.setVisibility(modelReady ? View.VISIBLE : View.GONE);
         restContainer.setVisibility(modelReady ? View.VISIBLE : View.GONE);
         boolean restEnabled = modelReady && !analyzing && !localLoading && !apiTesting;
         setRestAvailable(restEnabled);
@@ -390,6 +405,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     }
 
     private void setRestAvailable(boolean available) {
+        analysisSection.setAlpha(available ? 1f : 0.45f);
+        setEnabledRecursive(analysisSection, available);
         restContainer.setAlpha(available ? 1f : 0.45f);
         setEnabledRecursive(restContainer, available);
     }

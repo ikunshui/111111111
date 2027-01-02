@@ -37,6 +37,11 @@ public final class DeviceAdaptIntro {
         show(activity, activity.getString(R.string.intro_title), openProfile);
     }
 
+    /** The first-run setup wizard already explains adaptation, so skip the legacy launch dialog. */
+    public static void markLaunchShown(Context context) {
+        markShown(context, KEY_LAUNCH);
+    }
+
     /** 第一次进简易设置页时调用。 */
     public static void showOnceForContainer(final Activity activity, final Runnable openProfile) {
         if (activity == null || isShown(activity, KEY_CONTAINER)) return;

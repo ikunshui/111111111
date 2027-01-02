@@ -4,6 +4,12 @@
     <color name="m3_on_action">#FFFFFF</color>
     <color name="m3_danger">#B3261E</color>
     <color name="m3_on_danger">#FFFFFF</color>
+    <color name="onboarding_background">#FFFFFF</color>
+    <color name="onboarding_accent">#4A90E2</color>
+    <color name="onboarding_text">#1A1C1E</color>
+    <color name="onboarding_secondary_text">#667085</color>
+    <color name="onboarding_outline">#C9D3E0</color>
+    <color name="onboarding_outline_variant">#E7ECF2</color>
 
     <!-- Material 3 static fallback palette (used when Material You is off or unavailable). -->
     <color name="m3_light_primary">#0061A4</color>

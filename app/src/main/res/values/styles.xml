@@ -474,6 +474,51 @@
         <item name="android:windowLightNavigationBar">true</item>
     </style>
 
+    <style name="AppThemeM3Onboarding" parent="AppThemeM3Light">
+        <item name="colorPrimary">@color/onboarding_accent</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#EAF2FC</item>
+        <item name="colorOnPrimaryContainer">#0B2B4F</item>
+        <item name="colorSecondary">@color/onboarding_accent</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#EAF2FC</item>
+        <item name="colorOnSecondaryContainer">#0B2B4F</item>
+        <item name="colorSurface">@color/onboarding_background</item>
+        <item name="colorOnSurface">@color/onboarding_text</item>
+        <item name="colorSurfaceVariant">#F5F8FC</item>
+        <item name="colorOnSurfaceVariant">@color/onboarding_secondary_text</item>
+        <item name="colorOutline">@color/onboarding_outline</item>
+        <item name="colorOutlineVariant">@color/onboarding_outline_variant</item>
+        <item name="colorAction">@color/onboarding_accent</item>
+        <item name="colorOnAction">#FFFFFF</item>
+        <item name="colorAccent">@color/onboarding_accent</item>
+        <item name="colorPrimarySurface">@color/onboarding_background</item>
+        <item name="colorSecondarySurface">@color/onboarding_background</item>
+        <item name="colorPrimaryText">@color/onboarding_text</item>
+        <item name="colorSecondaryText">@color/onboarding_secondary_text</item>
+        <item name="android:windowBackground">@color/onboarding_background</item>
+        <item name="android:colorBackground">@color/onboarding_background</item>
+        <item name="android:statusBarColor">@color/onboarding_background</item>
+        <item name="android:navigationBarColor">@color/onboarding_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="SetupButtonPrimary" parent="ButtonPositive">
+        <item name="android:layout_height">48dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
+    <style name="SetupButtonSecondary" parent="ButtonNeutral">
+        <item name="android:layout_height">48dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/onboarding_text</item>
+        <item name="strokeColor">@color/onboarding_outline</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
     <style name="AppThemeM3Dark" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/m3_dark_primary</item>
         <item name="colorOnPrimary">@color/m3_dark_on_primary</item>

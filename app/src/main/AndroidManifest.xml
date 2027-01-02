@@ -42,6 +42,11 @@
             </intent-filter>
         </activity>
 
+        <activity android:name="com.winlator.SetupWizardActivity"
+            android:theme="@style/AppThemeM3Onboarding"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <activity android:name="com.winlator.XServerDisplayActivity"
             android:exported="false"
             android:theme="@style/AppThemeFullscreenDark"
