@@ -5,6 +5,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.RecognizerIntent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -32,7 +36,9 @@ import com.winlator.XServerDisplayActivity;
 import com.winlator.container.Container;
 import com.winlator.container.ContainerManager;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -45,6 +51,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private EditText symptomEdit;
     private TextView modelStatus;
     private TextView listenStatus;
+    private LinearLayout analysisOutputSection;
+    private TextView analysisOutputView;
+    private ScrollView diagnosisScroll;
     private TextView historyEmpty;
     private LinearLayout historyContainer;
     private Button reproNowButton;
@@ -98,6 +107,21 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private AiLogMonitor.Session pendingAnalyzeSession;
     private AiLogMonitor.Session reproSession;
     private int reproContainerId = -1;
+    private volatile String analysisLiveText = "";
+    private long analysisStartedAt;
+    private final Handler analysisHandler = new Handler(Looper.getMainLooper());
+    private final Runnable analysisTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (!analyzing) return;
+            long seconds = (SystemClock.elapsedRealtime() - analysisStartedAt) / 1000L;
+            String live = analysisLiveText;
+            listenStatus.setText(live.isEmpty()
+                ? getString(R.string.ai_analysis_waiting_seconds, seconds)
+                : getString(R.string.ai_analysis_streaming_seconds, seconds, live.length()));
+            analysisHandler.postDelayed(this, 1000L);
+        }
+    };
     private static final int REQUEST_AI_MODEL = 6002;
     private static final int REQUEST_AI_VOICE = 6004;
 
@@ -116,6 +140,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         symptomEdit = findViewById(R.id.ETAiSymptom);
         modelStatus = findViewById(R.id.TVAiModelStatus);
         listenStatus = findViewById(R.id.TVAiListenStatus);
+        analysisOutputSection = findViewById(R.id.LLAiAnalysisOutput);
+        analysisOutputView = findViewById(R.id.TVAiAnalysisOutput);
+        diagnosisScroll = findViewById(R.id.SVAiDiagnosis);
         historyEmpty = findViewById(R.id.TVAiHistoryEmpty);
         historyContainer = findViewById(R.id.LLAiHistory);
         reproNowButton = findViewById(R.id.BTAiReproNow);
@@ -204,6 +231,12 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         if (waitingForReturn) leftPage = true;
+    }
+
+    @Override
+    protected void onDestroy() {
+        analysisHandler.removeCallbacks(analysisTicker);
+        super.onDestroy();
     }
 
     /** The error-analysis block is authored inside the history wrapper but must appear first. */
@@ -361,6 +394,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         restContainer.setVisibility(modelReady ? View.VISIBLE : View.GONE);
         boolean restEnabled = modelReady && !analyzing && !localLoading && !apiTesting;
         setRestAvailable(restEnabled);
+        if (analyzing) analysisSection.setAlpha(1f);
         boolean hasLogs = reproSession != null;
         symptomSection.setVisibility(hasLogs ? View.VISIBLE : View.GONE);
         reproNowButton.setVisibility(hasLogs ? View.GONE : View.VISIBLE);
@@ -1021,19 +1055,65 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
 
     private void runAnalysisThread(int containerId, String symptom, AiLogMonitor.Session session) {
         analyzing = true;
+        analysisLiveText = "";
+        analysisStartedAt = SystemClock.elapsedRealtime();
         listenStatus.setText(R.string.ai_analyzing);
+        if (analysisOutputSection != null) {
+            analysisOutputSection.setVisibility(View.VISIBLE);
+            analysisOutputView.setText(R.string.ai_analysis_output_waiting);
+        }
+        analysisHandler.removeCallbacks(analysisTicker);
+        analysisHandler.postDelayed(analysisTicker, 1000L);
         updateActionButtons();
+        final ByteArrayOutputStream pendingBytes = new ByteArrayOutputStream();
+        final StringBuilder streamed = new StringBuilder();
+        final boolean[] firstToken = {true};
+        final boolean[] scrollPending = {true};
+        LlamaBridge.TokenSink sink = bytes -> {
+            pendingBytes.write(bytes, 0, bytes.length);
+            byte[] all = pendingBytes.toByteArray();
+            int usable = completeUtf8Prefix(all);
+            if (usable <= 0) return;
+            pendingBytes.reset();
+            if (usable < all.length) pendingBytes.write(all, usable, all.length - usable);
+            streamed.append(new String(all, 0, usable, StandardCharsets.UTF_8));
+            String live = streamed.toString();
+            int marker = live.indexOf("<|im_end|>");
+            if (marker >= 0) live = live.substring(0, marker);
+            analysisLiveText = live;
+            if (firstToken[0]) {
+                firstToken[0] = false;
+                AiRunLog.log(getApplicationContext(), "analysis", "first token afterMs="
+                    + (SystemClock.elapsedRealtime() - analysisStartedAt)
+                    + " bytes=" + all.length);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || analysisOutputView == null) return;
+                analysisOutputSection.setVisibility(View.VISIBLE);
+                analysisOutputView.setText(analysisLiveText);
+                long seconds = (SystemClock.elapsedRealtime() - analysisStartedAt) / 1000L;
+                listenStatus.setText(getString(R.string.ai_analysis_streaming_seconds,
+                    seconds, analysisLiveText.length()));
+                if (scrollPending[0] && diagnosisScroll != null) {
+                    scrollPending[0] = false;
+                    diagnosisScroll.post(() -> diagnosisScroll.smoothScrollTo(0,
+                        Math.max(0, analysisOutputSection.getTop())));
+                }
+            });
+        };
         new Thread(() -> {
             try {
-                AiDiagnosis diagnosis = AiDiagnosisService.analyze(getApplicationContext(), containerId, symptom, session);
+                AiDiagnosis diagnosis = AiDiagnosisService.analyze(getApplicationContext(),
+                    containerId, symptom, session, sink);
+                AiRunLog.log(getApplicationContext(), "analysis", "done engine=" + diagnosis.engine
+                    + " confidence=" + diagnosis.confidence
+                    + " changes=" + diagnosis.changes.size());
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    finishAnalysisUi();
                     analyzing = false;
                     reproSession = null;
                     reproContainerId = -1;
-                    AiRunLog.log(this, "analysis", "done engine=" + diagnosis.engine
-                        + " confidence=" + diagnosis.confidence
-                        + " changes=" + diagnosis.changes.size());
                     symptomEdit.setText("");
                     listenStatus.setText(R.string.ai_analysis_done);
                     updateActionButtons();
@@ -1044,10 +1124,11 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             }
             catch (Throwable e) {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                AiRunLog.log(getApplicationContext(), "analysis", "failed error=" + message);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    finishAnalysisUi();
                     analyzing = false;
-                    AiRunLog.log(this, "analysis", "failed error=" + message);
                     listenStatus.setText(getString(R.string.ai_analysis_error, message));
                     updateActionButtons();
                     refreshModelStatus();
@@ -1055,6 +1136,47 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 });
             }
         }, "ai-diagnosis").start();
+    }
+
+    private void finishAnalysisUi() {
+        analysisHandler.removeCallbacks(analysisTicker);
+        analysisLiveText = "";
+        if (analysisOutputSection != null) analysisOutputSection.setVisibility(View.GONE);
+        if (analysisOutputView != null) analysisOutputView.setText(R.string.ai_analysis_output_waiting);
+    }
+
+    /** Length of the longest prefix that contains only complete UTF-8 sequences. */
+    private static int completeUtf8Prefix(byte[] bytes) {
+        int i = 0;
+        while (i < bytes.length) {
+            int b = bytes[i] & 0xFF;
+            if (b < 0x80) {
+                i++;
+                continue;
+            }
+            int need;
+            if (b >= 0xC2 && b <= 0xDF) need = 1;
+            else if (b >= 0xE0 && b <= 0xEF) need = 2;
+            else if (b >= 0xF0 && b <= 0xF4) need = 3;
+            else {
+                i++;
+                continue;
+            }
+            if (i + need >= bytes.length) break;
+            boolean valid = true;
+            for (int j = 1; j <= need; j++) {
+                if ((bytes[i + j] & 0xC0) != 0x80) {
+                    valid = false;
+                    break;
+                }
+            }
+            if (!valid) {
+                i++;
+                continue;
+            }
+            i += need + 1;
+        }
+        return i;
     }
 
     private void openModelTest() {

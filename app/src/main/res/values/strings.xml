@@ -462,6 +462,10 @@
     <string name="ai_listen_active">Listening for new logs...</string>
     <string name="ai_listen_waiting">Waiting for you to reproduce the error and return</string>
     <string name="ai_analyzing">Collecting config, fingerprint and new logs, then analyzing...</string>
+    <string name="ai_analysis_waiting_seconds">Model is thinking... %1$d s elapsed (first run also loads the model)</string>
+    <string name="ai_analysis_streaming_seconds">Model is generating... %1$d s, %2$d characters</string>
+    <string name="ai_analysis_output_title">Live model output</string>
+    <string name="ai_analysis_output_waiting">Waiting for the model to start writing...</string>
     <string name="ai_analysis_error">Analysis failed: %1$s</string>
     <string name="ai_engine_label">Actual engine: %1$s</string>
     <string name="ai_engine_local_llm">Local GGUF model</string>

@@ -15,6 +15,11 @@ public final class AiDiagnosisService {
     private AiDiagnosisService() {}
 
     public static AiDiagnosis analyze(Context context, int containerId, String symptom, AiLogMonitor.Session session) {
+        return analyze(context, containerId, symptom, session, null);
+    }
+
+    public static AiDiagnosis analyze(Context context, int containerId, String symptom,
+                                      AiLogMonitor.Session session, LlamaBridge.TokenSink sink) {
         ContainerManager manager = new ContainerManager(context);
         Container container = manager.getContainerById(containerId);
         if (container == null) throw new IllegalArgumentException("容器不存在");
@@ -30,7 +35,7 @@ public final class AiDiagnosisService {
         boolean fresh = session != null && session.hasNewLogs;
         AiRawEngine engine = AiEngineFactory.createDiagnosisEngine(context);
         AiDiagnosis result = AiAnalysisCoordinator.analyze(snapshot, facts, symptom, rawLog, fresh, engine,
-            Math.max(1, Runtime.getRuntime().availableProcessors()));
+            Math.max(1, Runtime.getRuntime().availableProcessors()), sink);
         result.containerId = containerId;
         result.containerName = container.getName();
         result.createdAt = System.currentTimeMillis();

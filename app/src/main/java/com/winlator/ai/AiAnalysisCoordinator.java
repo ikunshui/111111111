@@ -14,6 +14,12 @@ public final class AiAnalysisCoordinator {
 
     public static AiDiagnosis analyze(AiConfigSnapshot snapshot, Map<String, String> facts, String symptom,
                                       String rawLog, boolean logFresh, AiRawEngine engine, int maxCores) {
+        return analyze(snapshot, facts, symptom, rawLog, logFresh, engine, maxCores, null);
+    }
+
+    public static AiDiagnosis analyze(AiConfigSnapshot snapshot, Map<String, String> facts, String symptom,
+                                      String rawLog, boolean logFresh, AiRawEngine engine, int maxCores,
+                                      LlamaBridge.TokenSink sink) {
         String sanitized = AiLogSanitizer.sanitize(rawLog, 3000);
         if (engine == null) {
             return fallback(snapshot, facts, symptom, sanitized, logFresh, maxCores,
@@ -21,9 +27,14 @@ public final class AiAnalysisCoordinator {
         }
         String raw;
         try {
-            raw = engine.generate(AiPromptBuilder.systemPrompt(),
-                AiPromptBuilder.userPrompt(symptom, snapshot, facts, sanitized, logFresh),
-                MODEL_TIMEOUT_MS);
+            String systemPrompt = AiPromptBuilder.systemPrompt();
+            String userPrompt = AiPromptBuilder.userPrompt(symptom, snapshot, facts, sanitized, logFresh);
+            if (sink != null && engine instanceof AiStreamingEngine) {
+                raw = ((AiStreamingEngine)engine).generate(systemPrompt, userPrompt, MODEL_TIMEOUT_MS, sink);
+            }
+            else {
+                raw = engine.generate(systemPrompt, userPrompt, MODEL_TIMEOUT_MS);
+            }
         }
         catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.ROOT);

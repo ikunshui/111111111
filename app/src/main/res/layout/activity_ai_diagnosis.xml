@@ -17,6 +17,7 @@
         app:titleTextColor="?attr/colorOnSurface" />
 
     <ScrollView
+        android:id="@+id/SVAiDiagnosis"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -371,6 +372,33 @@
                         android:layout_marginTop="6dp"
                         android:text="@string/ai_repro_ready"
                         android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <LinearLayout
+                        android:id="@+id/LLAiAnalysisOutput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bordered_panel"
+                        android:orientation="vertical"
+                        android:padding="10dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/ai_analysis_output_title"
+                            android:textColor="?attr/colorSecondaryText"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/TVAiAnalysisOutput"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/ai_analysis_output_waiting"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="14sp" />
+                    </LinearLayout>
 
                     <Button
                         style="@style/ButtonPositive"

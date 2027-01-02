@@ -16,6 +16,8 @@ javac -encoding UTF-8 -d "$out" \
   "$root/app/src/main/java/com/winlator/ai/AiDiagnosis.java" \
   "$root/app/src/main/java/com/winlator/ai/AiValidationException.java" \
   "$root/app/src/main/java/com/winlator/ai/AiRawEngine.java" \
+  "$root/app/src/main/java/com/winlator/ai/AiStreamingEngine.java" \
+  "$root/app/src/main/java/com/winlator/ai/LlamaBridge.java" \
   "$root/app/src/main/java/com/winlator/ai/AiChangeValidator.java" \
   "$root/app/src/main/java/com/winlator/ai/AiResponseParser.java" \
   "$root/app/src/main/java/com/winlator/ai/AiPromptBuilder.java" \

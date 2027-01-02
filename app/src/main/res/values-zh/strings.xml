@@ -313,6 +313,10 @@
     <string name="ai_listen_active">正在监听新日志…</string>
     <string name="ai_listen_waiting">等待你复现错误后返回</string>
     <string name="ai_analyzing">正在汇总配置、设备指纹和新日志并分析…</string>
+    <string name="ai_analysis_waiting_seconds">模型正在思考… 已等待 %1$d 秒（首次需加载模型）</string>
+    <string name="ai_analysis_streaming_seconds">模型正在输出… 已等待 %1$d 秒，已生成 %2$d 字</string>
+    <string name="ai_analysis_output_title">模型实时输出</string>
+    <string name="ai_analysis_output_waiting">等待模型开始输出…</string>
     <string name="ai_analysis_error">分析失败：%1$s</string>
     <string name="ai_engine_label">实际使用引擎：%1$s</string>
     <string name="ai_engine_local_llm">本地 GGUF 模型</string>

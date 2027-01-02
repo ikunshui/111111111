@@ -40,7 +40,7 @@
         <activity android:name="com.winlator.MainActivity"
             android:theme="@style/AppThemeM3Dark"
             android:exported="true"
-            android:screenOrientation="sensor"
+            android:screenOrientation="portrait"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -59,28 +59,29 @@
             android:supportsPictureInPicture="true"
             android:launchMode="singleTask"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="landscape" />
 
         <activity android:name="com.winlator.ControlsEditorActivity"
             android:exported="false"
             android:theme="@style/AppThemeFullscreenDark"
-            android:screenOrientation="sensorLandscape" />
+            android:screenOrientation="landscape" />
 
         <activity android:name="com.winlator.ExternalControllerBindingsActivity"
             android:theme="@style/AppThemeM3Dark"
             android:exported="false"
-            android:screenOrientation="sensor" />
+            android:screenOrientation="portrait" />
 
         <activity android:name="com.winlator.ai.AiDiagnosisActivity"
             android:theme="@style/AppThemeM3Dark"
             android:exported="false"
             android:taskAffinity="com.winlator.ai.repro"
-            android:screenOrientation="sensor" />
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation"
+            android:screenOrientation="portrait" />
 
         <activity android:name="com.winlator.ai.AiChatActivity"
             android:theme="@style/AppThemeM3Dark"
             android:exported="false"
-            android:screenOrientation="sensor" />
+            android:screenOrientation="portrait" />
 
         <!-- Needed for keep the container alive when in background or the device is locked. -->
         <service

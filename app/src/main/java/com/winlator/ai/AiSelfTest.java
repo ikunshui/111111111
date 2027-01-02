@@ -234,6 +234,31 @@ public final class AiSelfTest {
         AiDiagnosis goodResult = AiAnalysisCoordinator.analyze(snapshot, facts, symptom, "FATAL", true, good, 8);
         check("valid model output is used", "local_llm".equals(goodResult.engine) && goodResult.changes.size() == 1);
         check("model result keeps sanitized log", goodResult.logSummary.contains("FATAL"));
+
+        final StringBuilder streamed = new StringBuilder();
+        AiStreamingEngine streaming = new AiStreamingEngine() {
+            @Override
+            public String generate(String system, String user, long timeout) throws Exception {
+                return validOutput();
+            }
+
+            @Override
+            public String generate(String system, String user, long timeout,
+                                   LlamaBridge.TokenSink sink) throws Exception {
+                String raw = validOutput();
+                sink.onTokenBytes(raw.getBytes(StandardCharsets.UTF_8));
+                return raw;
+            }
+        };
+        AiDiagnosis streamedResult = AiAnalysisCoordinator.analyze(snapshot, facts, symptom, "FATAL", true,
+            streaming, 8, bytes -> streamed.append(new String(bytes, StandardCharsets.UTF_8)));
+        check("streaming tokens are forwarded", streamed.toString().contains("\"diagnosis\""));
+        check("streaming result is used", "local_llm".equals(streamedResult.engine));
+    }
+
+    private static String validOutput() {
+        return "{\"diagnosis\":\"box64 优化过激\",\"confidence\":0.87,\"changes\":["
+            + "{\"key\":\"env.set:BOX64_DYNAREC_STRONGMEM\",\"before\":\"0\",\"after\":\"1\",\"reason\":\"reduce crash\"}]}";
     }
 
     private static void testBackupAndHistory() throws Exception {
