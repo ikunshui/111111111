@@ -37,6 +37,7 @@ import com.google.android.material.navigation.NavigationView;
 import com.winlator.ai.AiBubbleStore;
 import com.winlator.ai.AiDiagnosisActivity;
 import com.winlator.ai.AiLogMonitor;
+import com.winlator.ai.AiRunLog;
 import com.winlator.alsaserver.ALSAClient;
 import com.winlator.container.AudioDrivers;
 import com.winlator.container.Container;
@@ -170,6 +171,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
     private View aiReproDoneButton;
+    private volatile boolean aiReproFinishing;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -518,18 +520,10 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                 break;
             case R.id.menu_item_ai_analysis:
                 if (container != null) {
-                    if (!AiLogMonitor.isActive(container.id)) {
-                        AiLogMonitor.start(container.id);
-                        AppUtils.showToast(this, R.string.ai_listen_started_game);
-                    }
-                    else {
-                        AiLogMonitor.stop(container.id);
-                        Intent aiIntent = new Intent(this, AiDiagnosisActivity.class);
-                        aiIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        aiIntent.putExtra("container_id", container.id);
-                        aiIntent.putExtra("auto_analyze", true);
-                        startActivity(aiIntent);
-                    }
+                    Intent aiIntent = new Intent(this, AiDiagnosisActivity.class);
+                    aiIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    aiIntent.putExtra("container_id", container.id);
+                    startActivity(aiIntent);
                 }
                 drawerLayout.closeDrawers();
                 break;
@@ -592,6 +586,11 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
             "guest exited: status=" + status + " after=" + seconds + "s windowMapped=" + guestWindowMapped
                 + " exec=" + guestExecLog);
+        if (aiReproFinishing) {
+            DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
+                "AI reproduction finished: guest exit is expected, not restarting app");
+            return;
+        }
         boolean looksLikeInit = firstLaunchOfContainer && !guestWindowMapped
             && (seconds < 0 || seconds < FIRST_LAUNCH_EXIT_GRACE_SECONDS);
         if (looksLikeInit) {
@@ -975,6 +974,9 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         params.setMargins(margin, margin, margin, margin);
         button.setLayoutParams(params);
         button.setOnClickListener((v) -> {
+            aiReproFinishing = true;
+            AiRunLog.log(this, "repro", "done button container="
+                + (container == null ? -1 : container.id));
             if (container != null) {
                 AiLogMonitor.markReproFinished(container.id);
                 AiLogMonitor.stop(container.id);

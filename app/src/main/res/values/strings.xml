@@ -439,7 +439,7 @@
     <string name="device_profile_log_note">These lines are not written to a file yet (same format as the file, easy to copy).</string>
     <string name="first_launch_retry_hint">First start of this container was still initializing and exited before showing anything. Start it again — no settings need changing.</string>
     <string name="ai_menu_diagnosis">AI Diagnosis / Tuning</string>
-    <string name="ai_menu_one_click">AI one-click analysis</string>
+    <string name="ai_menu_one_click">AI error analysis</string>
     <string name="ai_diagnosis_title">AI diagnosis / tuning</string>
     <string name="ai_target_container">Target container</string>
     <string name="ai_symptom_label">One-sentence symptom (at least 10 characters)</string>
@@ -471,7 +471,7 @@
     <string name="ai_freshness_new">Fresh logs captured after listening started: %1$d line(s)</string>
     <string name="ai_freshness_none">No new log line was captured after listening started; old logs were not used.</string>
     <string name="ai_fallback_label">Fallback reason: %1$s</string>
-    <string name="ai_result_title">AI diagnosis result</string>
+    <string name="ai_result_title">Error analysis result</string>
     <string name="ai_result_changes">Suggested changes (whitelist only)</string>
     <string name="ai_result_log">Sanitized error log summary</string>
     <string name="ai_no_changes">No applicable suggestion. No automatic change is offered.</string>
@@ -598,6 +598,9 @@
     <string name="ai_repro_symptom_label">Describe what happened</string>
     <string name="ai_repro_symptom_hint">Example: the game crashes right after I tap Start / loading gets stuck halfway</string>
     <string name="ai_start_analysis">Start analysis</string>
+    <string name="ai_voice_input">Voice input</string>
+    <string name="ai_voice_prompt">Describe the issue you just saw</string>
+    <string name="ai_voice_unavailable">No speech recognition service is available.</string>
     <string name="ai_analysis_loading_model">Loading the local model...</string>
     <string name="ai_symptom_required">Please describe what happened first.</string>
     <string name="ai_analysis_done">Analysis finished. You can reproduce again.</string>
@@ -624,9 +627,7 @@
     <string name="ai_chat_you">You</string>
     <string name="ai_chat_model">Model</string>
     <string name="ai_chat_empty_input">Please type a message.</string>
-    <string name="ai_sidebar_symptom">One-click in-container analysis: no manual symptom; judge from the captured logs and container config.</string>
     <string name="ai_model_busy">A model download or import is already running.</string>
-    <string name="ai_listen_started_game">Log listening started. Please reproduce the error, then open the sidebar again and tap AI one-click analysis.</string>
 
     <string name="appearance_summary">Theme mode and Material You dynamic color</string>
     <string name="home_empty">Tap + in the upper right to add a new container</string>
@@ -645,6 +646,14 @@
     <string name="more_options">More options</string>
     <string name="setup_wizard_cpu_title">CPU adaptation</string>
     <string name="setup_wizard_cpu_body">Automatically chooses compatible performance settings for this phone\'s CPU and memory, so there is less to configure by hand.</string>
+    <string name="setup_wizard_welcome_title">A better Winlator</string>
+    <string name="setup_wizard_welcome_body">CPU adaptation · local AI error analysis · one-click tuning</string>
+    <string name="setup_wizard_welcome_button">Get started</string>
+    <string name="setup_wizard_ai_title">Local AI error analysis</string>
+    <string name="setup_wizard_ai_body">Reproduce an error and AI will read the fresh logs plus your description before suggesting changes. Nothing is applied until you confirm it.</string>
+    <string name="setup_wizard_ai_step1">Tap Reproduce now and reproduce the issue in the container</string>
+    <string name="setup_wizard_ai_step2">Tap Reproduce done at the top right to capture the new logs</string>
+    <string name="setup_wizard_ai_step3">Describe the issue, then confirm the suggestion to apply it</string>
     <string name="setup_wizard_theme_title">Choose appearance</string>
     <string name="setup_wizard_theme_body">Pick how the app looks. It follows the system by default, and you can change it later in Settings.</string>
     <string name="setup_wizard_theme_system">Follow system</string>

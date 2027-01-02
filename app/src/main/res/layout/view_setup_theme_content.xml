@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RadioGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/RGSetupTheme"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <com.google.android.material.radiobutton.MaterialRadioButton
+        android:id="@+id/RBSetupThemeSystem"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:text="@string/setup_wizard_theme_system"
+        android:textColor="@color/onboarding_text"
+        android:textSize="17sp" />
+
+    <com.google.android.material.radiobutton.MaterialRadioButton
+        android:id="@+id/RBSetupThemeLight"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:text="@string/setup_wizard_theme_light"
+        android:textColor="@color/onboarding_text"
+        android:textSize="17sp" />
+
+    <com.google.android.material.radiobutton.MaterialRadioButton
+        android:id="@+id/RBSetupThemeDark"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:text="@string/setup_wizard_theme_dark"
+        android:textColor="@color/onboarding_text"
+        android:textSize="17sp" />
+</RadioGroup>

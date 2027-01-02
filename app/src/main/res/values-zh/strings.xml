@@ -290,7 +290,7 @@
     <string name="device_profile_log_note">下面就是还没写进文件的日志行（格式与文件内一致，可直接复制）。</string>
     <string name="first_launch_retry_hint">这个容器是第一次启动，还在初始化就退出了（不是配置错）。请再启动一次，不用改任何设置。</string>
     <string name="ai_menu_diagnosis">AI 诊断 / 调参</string>
-    <string name="ai_menu_one_click">AI 一键分析</string>
+    <string name="ai_menu_one_click">AI 报错分析</string>
     <string name="ai_diagnosis_title">AI 诊断 / 调参</string>
     <string name="ai_target_container">目标容器</string>
     <string name="ai_symptom_label">一句话症状（不少于 10 个字）</string>
@@ -322,7 +322,7 @@
     <string name="ai_freshness_new">监听开始后捕获到新日志：%1$d 行</string>
     <string name="ai_freshness_none">监听开始后没有捕获到新日志，未使用旧日志。</string>
     <string name="ai_fallback_label">回退原因：%1$s</string>
-    <string name="ai_result_title">AI 诊断结果</string>
+    <string name="ai_result_title">报错分析结果</string>
     <string name="ai_result_changes">建议改动（仅白名单）</string>
     <string name="ai_result_log">脱敏后的错误日志摘要</string>
     <string name="ai_no_changes">没有可执行的建议，不提供自动改动。</string>
@@ -449,6 +449,9 @@
     <string name="ai_repro_symptom_label">描述刚才遇到的问题</string>
     <string name="ai_repro_symptom_hint">例如：进入游戏后点开始就闪退 / 加载到一半卡住</string>
     <string name="ai_start_analysis">开始分析</string>
+    <string name="ai_voice_input">语音输入</string>
+    <string name="ai_voice_prompt">说出刚才遇到的问题</string>
+    <string name="ai_voice_unavailable">没有可用的语音识别服务。</string>
     <string name="ai_analysis_loading_model">正在载入本地模型…</string>
     <string name="ai_symptom_required">请先描述一下刚才遇到的问题。</string>
     <string name="ai_analysis_done">分析完成，可重新复现。</string>
@@ -475,9 +478,7 @@
     <string name="ai_chat_you">你</string>
     <string name="ai_chat_model">模型</string>
     <string name="ai_chat_empty_input">请输入内容。</string>
-    <string name="ai_sidebar_symptom">容器运行中一键分析：用户未填写手工症状，请根据监听日志和容器配置判断。</string>
     <string name="ai_model_busy">已有模型下载或导入任务正在进行。</string>
-    <string name="ai_listen_started_game">已开启监听，请复现错误；完成后再次打开侧栏点「AI 一键分析」。</string>
     <string name="shuai">一位大大的爱坤是最帅的博主，所有人爱上，帅的惊天动地</string>
 
     <string name="appearance_summary">主题模式与 Material You 动态取色</string>
@@ -615,6 +616,14 @@
     <string name="present_mode">呈现模式</string>
     <string name="setup_wizard_cpu_title">CPU 自适应</string>
     <string name="setup_wizard_cpu_body">根据这台手机的 CPU 和内存情况，自动选择合适的兼容与性能配置，减少手动设置。</string>
+    <string name="setup_wizard_welcome_title">更好用的Winlator</string>
+    <string name="setup_wizard_welcome_body">CPU 自适应 · 本地 AI 报错分析 · 一键调参</string>
+    <string name="setup_wizard_welcome_button">立即体验</string>
+    <string name="setup_wizard_ai_title">本地 AI 报错分析</string>
+    <string name="setup_wizard_ai_body">复现一次报错，AI 会结合新日志和你的描述给出调参建议。确认后才会应用，不会背着你改配置。</string>
+    <string name="setup_wizard_ai_step1">点「现在去复现」，在容器里重现问题</string>
+    <string name="setup_wizard_ai_step2">点右上角「复现完了」，抓取本次新日志</string>
+    <string name="setup_wizard_ai_step3">描述问题，确认建议后再一键调参</string>
     <string name="setup_wizard_theme_title">选择外观</string>
     <string name="setup_wizard_theme_body">选择你喜欢的显示方式。默认跟随系统，之后也可以在设置里更改。</string>
     <string name="setup_wizard_theme_system">跟随系统</string>

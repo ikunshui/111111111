@@ -407,13 +407,29 @@
                             android:textColor="?attr/colorPrimaryText"
                             android:textColorHint="?attr/colorSecondaryText" />
 
-                        <Button
-                            style="@style/ButtonPositive"
-                            android:id="@+id/BTAiStartAnalysis"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="@string/ai_start_analysis" />
+                            android:orientation="horizontal">
+
+                            <Button
+                                style="@style/ButtonNeutral"
+                                android:id="@+id/BTAiVoiceInput"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/ai_voice_input" />
+
+                            <Button
+                                style="@style/ButtonPositive"
+                                android:id="@+id/BTAiStartAnalysis"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginLeft="8dp"
+                                android:layout_weight="1"
+                                android:text="@string/ai_start_analysis" />
+                        </LinearLayout>
                     </LinearLayout>
 
                     <Button

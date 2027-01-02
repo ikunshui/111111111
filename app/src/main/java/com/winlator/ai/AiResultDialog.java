@@ -100,7 +100,8 @@ public final class AiResultDialog {
     private void confirmApply() {
         new AlertDialog.Builder(context)
             .setTitle(R.string.ai_confirm_apply_title)
-            .setMessage(R.string.ai_confirm_apply_message)
+            .setMessage(context.getString(R.string.ai_confirm_apply_message)
+                + "\n\n" + diagnosis.diffText())
             .setPositiveButton(android.R.string.ok, (d, which) -> apply())
             .setNegativeButton(android.R.string.cancel, null)
             .show();
@@ -112,6 +113,8 @@ public final class AiResultDialog {
             diagnosis.applied = true;
             diagnosis.backupId = backupId;
             new AiHistoryStore(context).markApplied(diagnosis.id, backupId);
+            AiRunLog.log(context, "apply", "success container=" + diagnosis.containerId
+                + " changes=" + diagnosis.changes.size() + " backup=" + backupId);
             Toast.makeText(context, context.getString(R.string.ai_apply_success, backupId), Toast.LENGTH_LONG).show();
             Toast.makeText(context, R.string.ai_restart_hint, Toast.LENGTH_LONG).show();
             if (onChange != null) onChange.run();
@@ -131,6 +134,8 @@ public final class AiResultDialog {
         if (AiContainerAdapter.rollback(context, diagnosis.containerId, diagnosis.backupId)) {
             diagnosis.applied = false;
             new AiHistoryStore(context).markRolledBack(diagnosis.id);
+            AiRunLog.log(context, "apply", "rollback container=" + diagnosis.containerId
+                + " backup=" + diagnosis.backupId);
             Toast.makeText(context, R.string.ai_rollback_success, Toast.LENGTH_LONG).show();
             if (onChange != null) onChange.run();
             Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);

@@ -1,9 +1,11 @@
 package com.winlator.ai;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
@@ -46,6 +48,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private TextView historyEmpty;
     private LinearLayout historyContainer;
     private Button reproNowButton;
+    private Button voiceInputButton;
     private Button startAnalysisButton;
     private Button modelTestButton;
     private Button modelDownloadButton;
@@ -96,6 +99,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private AiLogMonitor.Session reproSession;
     private int reproContainerId = -1;
     private static final int REQUEST_AI_MODEL = 6002;
+    private static final int REQUEST_AI_VOICE = 6004;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -115,6 +119,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         historyEmpty = findViewById(R.id.TVAiHistoryEmpty);
         historyContainer = findViewById(R.id.LLAiHistory);
         reproNowButton = findViewById(R.id.BTAiReproNow);
+        voiceInputButton = findViewById(R.id.BTAiVoiceInput);
         startAnalysisButton = findViewById(R.id.BTAiStartAnalysis);
         symptomSection = findViewById(R.id.LLAiSymptomSection);
         modelTestButton = findViewById(R.id.BTAiModelTest);
@@ -173,6 +178,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
 
         loadContainers();
         reproNowButton.setOnClickListener((v) -> startReproduction());
+        voiceInputButton.setOnClickListener((v) -> startVoiceInput());
         startAnalysisButton.setOnClickListener((v) -> startAnalysisFromInput());
         modelTestButton.setOnClickListener((v) -> openModelTest());
         modelDownloadButton.setOnClickListener((v) -> startDownload());
@@ -182,26 +188,6 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         apiKeyButton.setOnClickListener((v) -> showApiKeyDialog());
         refreshModelStatus();
         refreshHistory();
-
-        if (savedInstanceState == null && getIntent().getBooleanExtra("auto_analyze", false)) {
-            int id = getIntent().getIntExtra("container_id", -1);
-            AiLogMonitor.Session session = AiLogMonitor.stopAndConsume(id);
-            String symptom = getString(R.string.ai_sidebar_symptom);
-            if (session != null && session.hasNewLogs) {
-                selectContainer(id);
-                reproContainerId = id;
-                reproSession = session;
-                if (modelReady) {
-                    analyzeFor(id, symptom, session);
-                }
-                else {
-                    listenStatus.setText(getString(R.string.ai_repro_logs_found, session.lines.size()));
-                }
-            }
-            else {
-                listenStatus.setText(R.string.ai_repro_no_logs);
-            }
-        }
     }
 
     @Override
@@ -262,16 +248,6 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         });
         if (containers.isEmpty()) {
             listenStatus.setText(R.string.ai_no_container);
-        }
-    }
-
-    private void selectContainer(int containerId) {
-        for (int i = 0; i < containers.size(); i++) {
-            if (containers.get(i).id == containerId) {
-                containerSpinner.setSelection(i, false);
-                selectedContainerId = containerId;
-                return;
-            }
         }
     }
 
@@ -391,6 +367,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         reproNowButton.setEnabled(restEnabled && !waitingForReturn && !containers.isEmpty());
         containerSpinner.setEnabled(restEnabled && !hasLogs && !waitingForReturn);
         symptomEdit.setEnabled(restEnabled && hasLogs);
+        voiceInputButton.setEnabled(restEnabled && hasLogs);
         startAnalysisButton.setEnabled(restEnabled && hasLogs);
         modelTestButton.setEnabled(restEnabled);
         applyEnabledAlpha(modelDownloadButton);
@@ -399,6 +376,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         applyEnabledAlpha(modelCancelButton);
         applyEnabledAlpha(apiKeyButton);
         applyEnabledAlpha(reproNowButton);
+        applyEnabledAlpha(voiceInputButton);
         applyEnabledAlpha(startAnalysisButton);
         applyEnabledAlpha(modelTestButton);
         updateLocalControlEnabled(optionsEnabled);
@@ -811,6 +789,19 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_AI_VOICE && resultCode == Activity.RESULT_OK && data != null) {
+            ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (results != null && !results.isEmpty()) {
+                String heard = results.get(0) == null ? "" : results.get(0).trim();
+                if (!heard.isEmpty()) {
+                    String existing = symptomEdit.getText().toString().trim();
+                    String combined = existing.isEmpty() ? heard : existing + " " + heard;
+                    symptomEdit.setText(combined);
+                    symptomEdit.setSelection(combined.length());
+                }
+            }
+            return;
+        }
         if (requestCode == REQUEST_AI_MODEL && resultCode == Activity.RESULT_OK
             && data != null && data.getData() != null) {
             Uri uri = data.getData();
@@ -923,6 +914,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         reproContainerId = selectedContainerId;
         reproSession = null;
         symptomEdit.setText("");
+        AiRunLog.log(this, "repro", "start container=" + selectedContainerId
+            + " modelReady=" + modelReady);
         waitingForReturn = true;
         leftPage = false;
         listenStatus.setText(R.string.ai_repro_ready);
@@ -941,6 +934,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         boolean finished = AiLogMonitor.consumeReproFinished(containerId);
         AiLogMonitor.Session session = containerId >= 0
             ? AiLogMonitor.stopAndConsume(containerId) : null;
+        AiRunLog.log(this, "repro", "return finished=" + finished
+            + " session=" + (session != null)
+            + " lines=" + (session == null ? 0 : session.lines.size()));
         if (!finished) {
             reproSession = null;
             reproContainerId = -1;
@@ -973,6 +969,21 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         analyzeFor(containerId, symptom, reproSession);
     }
 
+    private void startVoiceInput() {
+        if (reproSession == null) return;
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.ai_voice_prompt));
+        try {
+            startActivityForResult(intent, REQUEST_AI_VOICE);
+        }
+        catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.ai_voice_unavailable, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void analyzeFor(int containerId, String symptom, AiLogMonitor.Session session) {
         if (containerId < 0) {
             Toast.makeText(this, R.string.ai_select_container, Toast.LENGTH_SHORT).show();
@@ -980,6 +991,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         }
         if (analyzing) return;
         analyzing = true;
+        AiRunLog.log(this, "analysis", "start container=" + containerId
+            + " symptomChars=" + (symptom == null ? 0 : symptom.length()));
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
         if (spec != AiModelManager.MODEL_API) {
             AiLocalSettings.save(this, readLocalConfigFromUi());
@@ -1018,6 +1031,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                     analyzing = false;
                     reproSession = null;
                     reproContainerId = -1;
+                    AiRunLog.log(this, "analysis", "done engine=" + diagnosis.engine
+                        + " confidence=" + diagnosis.confidence
+                        + " changes=" + diagnosis.changes.size());
                     symptomEdit.setText("");
                     listenStatus.setText(R.string.ai_analysis_done);
                     updateActionButtons();
@@ -1031,6 +1047,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     analyzing = false;
+                    AiRunLog.log(this, "analysis", "failed error=" + message);
                     listenStatus.setText(getString(R.string.ai_analysis_error, message));
                     updateActionButtons();
                     refreshModelStatus();

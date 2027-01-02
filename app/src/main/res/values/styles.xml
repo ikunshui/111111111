@@ -505,18 +505,18 @@
     </style>
 
     <style name="SetupButtonPrimary" parent="ButtonPositive">
-        <item name="android:layout_height">48dp</item>
-        <item name="android:textSize">15sp</item>
-        <item name="cornerRadius">14dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="cornerRadius">16dp</item>
     </style>
 
     <style name="SetupButtonSecondary" parent="ButtonNeutral">
-        <item name="android:layout_height">48dp</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textSize">16sp</item>
         <item name="android:textColor">@color/onboarding_text</item>
         <item name="strokeColor">@color/onboarding_outline</item>
         <item name="strokeWidth">1dp</item>
-        <item name="cornerRadius">14dp</item>
+        <item name="cornerRadius">16dp</item>
     </style>
 
     <style name="AppThemeM3Dark" parent="Theme.Material3.Dark.NoActionBar">
