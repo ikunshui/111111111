@@ -3,14 +3,16 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:icon="@drawable/icon_action_bar_new_folder"
+        android:icon="@drawable/ic_m3_new_folder"
         android:id="@+id/menu_item_new_folder"
         android:title="@string/new_folder"
+        android:iconTint="?attr/colorOnSurface"
         app:showAsAction="ifRoom" />
 
     <item
-        android:icon="@drawable/icon_action_bar_list"
+        android:icon="@drawable/ic_m3_view_style"
         android:id="@+id/menu_item_view_style"
         android:title="@string/view_style"
+        android:iconTint="?attr/colorOnSurface"
         app:showAsAction="ifRoom" />
 </menu>

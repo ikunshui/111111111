@@ -32,7 +32,7 @@
         android:label="@string/app_name">
 
         <activity android:name="com.winlator.MainActivity"
-            android:theme="@style/AppThemeDark"
+            android:theme="@style/AppThemeM3Dark"
             android:exported="true"
             android:screenOrientation="sensor"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation">

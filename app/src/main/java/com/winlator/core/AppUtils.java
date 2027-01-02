@@ -33,6 +33,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
+import com.google.android.material.color.DynamicColors;
 import com.google.android.material.tabs.TabLayout;
 import com.winlator.R;
 import com.winlator.SettingsFragment;
@@ -382,13 +383,17 @@ public abstract class AppUtils {
     }
 
     public static void setActivityTheme(Activity activity) {
-        SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(activity);
-        int appTheme = preferences.getInt("app_theme", SettingsFragment.APP_THEME_DARK);
-        if (appTheme == SettingsFragment.APP_THEME_LIGHT) {
-            activity.setTheme(R.style.AppThemeLight);
-        }
-        else if (appTheme == SettingsFragment.APP_THEME_DARK) {
-            activity.setTheme(R.style.AppThemeDark);
+        activity.setTheme(UiSettings.isDark(activity) ? R.style.AppThemeDark : R.style.AppThemeLight);
+    }
+
+    /**
+     * Material 3 theme for the launcher screens (MainActivity and its fragments).
+     * Container/game activities keep the legacy themes so the Wine UI is not affected.
+     */
+    public static void setMainActivityTheme(Activity activity) {
+        activity.setTheme(UiSettings.isDark(activity) ? R.style.AppThemeM3Dark : R.style.AppThemeM3Light);
+        if (UiSettings.isDynamicColorEnabled(activity)) {
+            DynamicColors.applyToActivityIfAvailable(activity);
         }
     }
 }

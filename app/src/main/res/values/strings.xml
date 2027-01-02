@@ -584,4 +584,29 @@
     <string name="ai_sidebar_symptom">One-click in-container analysis: no manual symptom; judge from the captured logs and container config.</string>
     <string name="ai_model_busy">A model download or import is already running.</string>
     <string name="ai_listen_started_game">Log listening started. Please reproduce the error, then open the sidebar again and tap AI one-click analysis.</string>
+
+    <string name="appearance_summary">Theme mode and Material You dynamic color</string>
+    <string name="home_empty">No containers yet. Tap + to create one.</string>
+    <!-- Material 3 launcher UI -->
+    <string name="appearance">Appearance &amp; personalization</string>
+    <string name="appearance_section_theme">Theme</string>
+    <string name="appearance_section_color">Color</string>
+    <string name="appearance_theme_system">Follow system</string>
+    <string name="appearance_theme_light">Light</string>
+    <string name="appearance_theme_dark">Dark</string>
+    <string name="appearance_dynamic_color">Dynamic color</string>
+    <string name="appearance_dynamic_color_hint">Material You colors from the system wallpaper (Android 12+)</string>
+    <string name="appearance_dynamic_color_unsupported">Not supported on this Android version (Android 12+ required)</string>
+    <string name="appearance_monet_note">When dynamic color is off, the default blue palette is used. Dark mode has its own matching palette.</string>
+    <string name="nav_subtitle">Run Windows apps on Android</string>
+    <string name="status_ready">Environment ready</string>
+    <string name="status_not_ready">Environment not ready</string>
+    <string name="status_ready_desc">System files are installed. You can start or create a container.</string>
+    <string name="status_not_ready_desc">System files are missing. Install them first.</string>
+    <string name="status_containers">Containers</string>
+    <string name="status_free_space">Free space</string>
+    <string name="status_system">System files</string>
+    <string name="status_installed">Installed</string>
+    <string name="status_missing">Missing</string>
+    <string name="more_options">More options</string>
 </resources>

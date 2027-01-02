@@ -2,13 +2,14 @@
 <menu
   xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="single">
-        <item android:icon="@drawable/icon_shortcut" android:id="@+id/menu_item_shortcuts" android:title="@string/shortcuts" />
-        <item android:icon="@drawable/icon_container" android:id="@+id/menu_item_containers" android:title="@string/containers" />
-        <item android:icon="@drawable/icon_input_controls" android:id="@+id/menu_item_input_controls" android:title="@string/input_controls" />
-        <item android:icon="@drawable/icon_device_profile" android:id="@+id/menu_item_device_profile" android:title="@string/device_profile" />
-        <item android:icon="@drawable/icon_debug" android:id="@+id/menu_item_ai_diagnosis" android:title="@string/ai_menu_diagnosis" />
-        <item android:icon="@drawable/icon_log" android:id="@+id/menu_item_logs" android:title="@string/logs" />
-        <item android:icon="@drawable/icon_settings" android:id="@+id/menu_item_settings" android:title="@string/settings" />
-        <item android:icon="@drawable/icon_about" android:id="@+id/menu_item_about" android:title="@string/about" />
+        <item android:icon="@drawable/ic_m3_shortcuts" android:id="@+id/menu_item_shortcuts" android:title="@string/shortcuts" />
+        <item android:icon="@drawable/ic_m3_containers" android:id="@+id/menu_item_containers" android:title="@string/containers" />
+        <item android:icon="@drawable/ic_m3_input_controls" android:id="@+id/menu_item_input_controls" android:title="@string/input_controls" />
+        <item android:icon="@drawable/ic_m3_device_profile" android:id="@+id/menu_item_device_profile" android:title="@string/device_profile" />
+        <item android:icon="@drawable/ic_m3_ai" android:id="@+id/menu_item_ai_diagnosis" android:title="@string/ai_menu_diagnosis" />
+        <item android:icon="@drawable/ic_m3_logs" android:id="@+id/menu_item_logs" android:title="@string/logs" />
+        <item android:icon="@drawable/ic_m3_settings" android:id="@+id/menu_item_settings" android:title="@string/settings" />
+        <item android:icon="@drawable/ic_m3_appearance" android:id="@+id/menu_item_appearance" android:title="@string/appearance" />
+        <item android:icon="@drawable/ic_m3_about" android:id="@+id/menu_item_about" android:title="@string/about" />
     </group>
 </menu>

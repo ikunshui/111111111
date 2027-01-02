@@ -3,44 +3,77 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
     android:orientation="horizontal"
-    android:paddingLeft="16dp"
-    android:paddingRight="16dp"
-    android:gravity="center_vertical">
+    android:paddingLeft="4dp"
+    android:paddingTop="8dp"
+    android:paddingRight="4dp"
+    android:paddingBottom="8dp">
 
-    <ImageView
-        android:id="@+id/ImageView"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginRight="16dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
-        app:tint="?attr/colorPrimaryVariant" />
+    <FrameLayout
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/m3_icon_button_tonal">
 
-    <TextView
-        android:id="@+id/TVTitle"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:ellipsize="end"
-        android:maxLines="1" />
+        <ImageView
+            android:id="@+id/ImageView"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_m3_containers"
+            app:tint="?attr/colorOnPrimaryContainer" />
+    </FrameLayout>
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
+        android:layout_marginLeft="16dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <ImageView
-            style="@style/LeftSideButton"
-            android:id="@+id/BTRun"
-            android:layout_marginRight="2dp"
-            android:src="@drawable/icon_run" />
+        <TextView
+            android:id="@+id/TVTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="16sp" />
 
-        <ImageView
-            style="@style/RightSideButton"
-            android:id="@+id/BTMenu"
-            android:layout_marginLeft="2dp"
-            android:src="@drawable/icon_list_item_menu" />
+        <TextView
+            android:id="@+id/TVSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="13sp" />
     </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/BTRun"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginLeft="8dp"
+        android:background="@drawable/m3_icon_button_tonal"
+        android:contentDescription="@string/run"
+        android:padding="8dp"
+        android:src="@drawable/ic_m3_play_arrow"
+        app:tint="?attr/colorOnPrimaryContainer" />
+
+    <ImageButton
+        android:id="@+id/BTMenu"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/more_options"
+        android:padding="8dp"
+        android:src="@drawable/ic_m3_more_vert"
+        app:tint="?attr/colorOnSurfaceVariant" />
 </LinearLayout>

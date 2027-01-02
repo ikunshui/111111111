@@ -14,7 +14,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -142,26 +142,22 @@ public class SettingsFragment extends Fragment {
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         loadBox64PresetSpinner(view, sBox64Preset);
 
-        final RadioGroup rgAppTheme = view.findViewById(R.id.RGAppTheme);
-        final int oldAppThemeId = preferences.getInt("app_theme", APP_THEME_DARK) == APP_THEME_DARK ? R.id.RBDark : R.id.RBLight;
-        rgAppTheme.check(oldAppThemeId);
-
-        final CheckBox cbMoveCursorToTouchpoint = view.findViewById(R.id.CBMoveCursorToTouchpoint);
+        final CompoundButton cbMoveCursorToTouchpoint = view.findViewById(R.id.CBMoveCursorToTouchpoint);
         cbMoveCursorToTouchpoint.setChecked(preferences.getBoolean("move_cursor_to_touchpoint", false));
 
-        final CheckBox cbCapturePointerOnExternalMouse = view.findViewById(R.id.CBCapturePointerOnExternalMouse);
+        final CompoundButton cbCapturePointerOnExternalMouse = view.findViewById(R.id.CBCapturePointerOnExternalMouse);
         cbCapturePointerOnExternalMouse.setChecked(preferences.getBoolean("capture_pointer_on_external_mouse", true));
 
-        final CheckBox cbOpenAndroidBrowserFromWine = view.findViewById(R.id.CBOpenAndroidBrowserFromWine);
+        final CompoundButton cbOpenAndroidBrowserFromWine = view.findViewById(R.id.CBOpenAndroidBrowserFromWine);
         cbOpenAndroidBrowserFromWine.setChecked(preferences.getBoolean("open_android_browser_from_wine", true));
 
-        final CheckBox cbUseAndroidClipboardOnWine = view.findViewById(R.id.CBUseAndroidClipboardOnWine);
+        final CompoundButton cbUseAndroidClipboardOnWine = view.findViewById(R.id.CBUseAndroidClipboardOnWine);
         cbUseAndroidClipboardOnWine.setChecked(preferences.getBoolean("use_android_clipboard_on_wine", false));
 
-        final CheckBox cbEnableBackgroundWakelock = view.findViewById(R.id.CBEnableBackgroundWakelock);
+        final CompoundButton cbEnableBackgroundWakelock = view.findViewById(R.id.CBEnableBackgroundWakelock);
         cbEnableBackgroundWakelock.setChecked(preferences.getBoolean("enable_background_wakelock", false));
 
-        final CheckBox cbEnableBackgroundProtection = view.findViewById(R.id.CBEnableBackgroundProtection);
+        final CompoundButton cbEnableBackgroundProtection = view.findViewById(R.id.CBEnableBackgroundProtection);
         cbEnableBackgroundProtection.setChecked(preferences.getBoolean("enable_background_protection", false));
         cbEnableBackgroundProtection.setOnCheckedChangeListener((buttonView, isChecked) -> {
             cbEnableBackgroundWakelock.setVisibility(isChecked ? View.VISIBLE : View.GONE);
@@ -184,10 +180,10 @@ public class SettingsFragment extends Fragment {
         });
         cbEnableBackgroundWakelock.setVisibility(cbEnableBackgroundProtection.isChecked() ? View.VISIBLE : View.GONE);
 
-        final CheckBox cbSaveMemOnRunFromSteam = view.findViewById(R.id.CBSaveMemOnRunFromSteam);
+        final CompoundButton cbSaveMemOnRunFromSteam = view.findViewById(R.id.CBSaveMemOnRunFromSteam);
         cbSaveMemOnRunFromSteam.setChecked(preferences.getBoolean("save_mem_on_run_from_steam", true));
 
-        final CheckBox cbEnableWineDebug = view.findViewById(R.id.CBEnableWineDebug);
+        final CompoundButton cbEnableWineDebug = view.findViewById(R.id.CBEnableWineDebug);
         cbEnableWineDebug.setChecked(preferences.getBoolean("enable_wine_debug", false));
 
         final ArrayList<String> wineDebugChannels = new ArrayList<>(Arrays.asList(preferences.getString("wine_debug_channels", DEFAULT_WINE_DEBUG_CHANNELS).split(",")));
@@ -196,12 +192,12 @@ public class SettingsFragment extends Fragment {
         final Spinner sBox64Logs = view.findViewById(R.id.SBox64Logs);
         sBox64Logs.setSelection(preferences.getInt("box64_logs", 0));
 
-        final CheckBox cbSaveLogsToFile = view.findViewById(R.id.CBSaveLogsToFile);
+        final CompoundButton cbSaveLogsToFile = view.findViewById(R.id.CBSaveLogsToFile);
         cbSaveLogsToFile.setChecked(preferences.getBoolean("save_logs_to_file", false));
 
         // 设备规则会往 box64 rc 里注入保守参数，而 rc 的优先级高于环境变量，
         // 结果就是容器里选的「性能」预设被完全盖掉。这个开关让用户保留自己的选择。
-        final CheckBox cbIgnoreDeviceBox64Rules = view.findViewById(R.id.CBIgnoreDeviceBox64Rules);
+        final CompoundButton cbIgnoreDeviceBox64Rules = view.findViewById(R.id.CBIgnoreDeviceBox64Rules);
         cbIgnoreDeviceBox64Rules.setChecked(preferences.getBoolean("box64_ignore_device_rules", false));
 
         final EditText etLogFile = view.findViewById(R.id.ETLogFile);
@@ -232,6 +228,12 @@ public class SettingsFragment extends Fragment {
 
         view.findViewById(R.id.BTReinstallSystemFiles).setOnClickListener((v) -> {
             ContentDialog.confirm(context, R.string.do_you_want_to_reinstall_system_files, () -> RootFSInstaller.install((MainActivity)getActivity()));
+        });
+
+        view.findViewById(R.id.RowOpenAppearance).setOnClickListener((v) -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity)getActivity()).showFragment(new AppearanceFragment());
+            }
         });
 
         loadGamepadPlayerConfigs(view);
@@ -267,12 +269,9 @@ public class SettingsFragment extends Fragment {
             }
             else editor.remove("gamepad_model");
 
-            int newAppThemeId = rgAppTheme.getCheckedRadioButtonId();
-            editor.putInt("app_theme", newAppThemeId == R.id.RBLight ? APP_THEME_LIGHT : APP_THEME_DARK);
-
             int newLCIndex = sLanguage.getSelectedItemPosition();
             editor.putInt("lc_index", newLCIndex);
-            boolean restartApp = oldLCIndex != newLCIndex || oldAppThemeId != newAppThemeId;
+            boolean restartApp = oldLCIndex != newLCIndex;
 
             int midiInputDevicePosition = sMIDIInputDevice.getSelectedItemPosition();
             editor.putString("midi_input_device", midiInputDevicePosition == 0 ? "none" :

@@ -55,7 +55,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         // 日志目录初始化：有存储权限就写 Documents/winlatorikunshui，写不进去就留在内存里给设备适配页看。
         com.winlator.deviceprofile.DeviceProfileFileLogger.init(this);
         com.winlator.deviceprofile.DeviceProfileFileLogger.startSession(this, "main");
-        AppUtils.setActivityTheme(this);
+        AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main_activity);
 
@@ -93,16 +93,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);
         if (editInputControls) {
             selectedProfileId = intent.getIntExtra("selected_profile_id", 0);
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+            actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_arrow_back);
             onNavigationItemSelected(navigationView.getMenu().findItem(R.id.menu_item_input_controls));
             navigationView.setCheckedItem(R.id.menu_item_input_controls);
         }
         else {
             boolean showShortcutsFirst = preferences.getBoolean("show_shortcuts_first", false);
             int selectedMenuItemId = intent.getIntExtra("selected_menu_item_id", 0);
+            if (selectedMenuItemId > 0) intent.removeExtra("selected_menu_item_id");
             int menuItemId = selectedMenuItemId > 0 ? selectedMenuItemId : (showShortcutsFirst ? R.id.menu_item_shortcuts : R.id.menu_item_containers);
 
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+            actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_menu);
             onNavigationItemSelected(navigationView.getMenu().findItem(menuItemId));
             navigationView.setCheckedItem(menuItemId);
             if (firstLaunch && !requestAppPermissions()) RootFSInstaller.installIfNeeded(this);
@@ -259,6 +260,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 break;
             case R.id.menu_item_settings:
                 showFragment(new SettingsFragment());
+                break;
+            case R.id.menu_item_appearance:
+                showFragment(new AppearanceFragment());
                 break;
             case R.id.menu_item_about:
                 (new AboutDialog(this)).show();

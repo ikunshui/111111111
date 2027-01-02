@@ -241,7 +241,7 @@
                 <ImageButton
                     style="@style/ListMenuButton"
                     android:id="@+id/BTAudioDriverConfig"
-                    android:src="@drawable/icon_audio_settings" />
+                    android:src="@drawable/ic_m3_tune" />
             </LinearLayout>
 
             <TextView
@@ -625,7 +625,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="right|bottom"
-        android:tint="#ffffff"
-        android:src="@drawable/icon_confirm"
+        app:tint="?attr/colorOnPrimaryContainer"
+        android:src="@drawable/ic_m3_check"
         android:layout_margin="16dp" />
 </FrameLayout>
