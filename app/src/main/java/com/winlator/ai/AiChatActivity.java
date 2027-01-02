@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.FileProvider;
 
 import com.winlator.R;
@@ -81,6 +82,10 @@ public final class AiChatActivity extends AppCompatActivity {
         AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ai_chat);
+        View toolbar = findViewById(R.id.Toolbar);
+        if (toolbar instanceof Toolbar) {
+            ((Toolbar)toolbar).setNavigationOnClickListener((v) -> finish());
+        }
         setTitle(R.string.ai_chat_title);
         messagesContainer = findViewById(R.id.LLChatMessages);
         scrollView = findViewById(R.id.SVAiChat);

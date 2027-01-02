@@ -199,7 +199,7 @@ public class TaskManagerDialog extends ContentDialog implements OnGetProcessInfo
                     dismiss();
                     break;
                 case R.id.menu_item_end_process:
-                    ContentDialog.confirm(activity, R.string.do_you_want_to_end_this_process, () -> {
+                    ContentDialog.confirmDanger(activity, R.string.do_you_want_to_end_this_process, () -> {
                         winHandler.killProcess(null, processInfo.pid);
                     });
                     break;

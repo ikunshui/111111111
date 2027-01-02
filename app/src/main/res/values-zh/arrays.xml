@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="binding_type_entries">
+        <item>键盘</item>
+        <item>鼠标</item>
+        <item>手柄</item>
+    </string-array>
+    <string-array name="dinput_mapper_type_entries">
+        <item>标准</item>
+        <item>XInput</item>
+    </string-array>
+    <string-array name="midi_channel_entries">
+        <item>通道 1</item>
+        <item>鼓组（通道 10）</item>
+    </string-array>
+    <string-array name="resource_memory_type_entries">
+        <item>@string/auto</item>
+        <item>不透明 FD</item>
+        <item>DMA 缓冲区</item>
+        <item>原生硬件缓冲区</item>
+    </string-array>
+    <string-array name="present_mode_entries">
+        <item>立即</item>
+        <item>邮箱</item>
+        <item>先进先出</item>
+    </string-array>
+</resources>

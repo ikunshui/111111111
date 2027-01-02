@@ -597,7 +597,7 @@
     <string name="appearance_dynamic_color">Dynamic color</string>
     <string name="appearance_dynamic_color_hint">Material You colors from the system wallpaper (Android 12+)</string>
     <string name="appearance_dynamic_color_unsupported">Not supported on this Android version (Android 12+ required)</string>
-    <string name="appearance_monet_note">When dynamic color is off, the default blue palette is used. Dark mode has its own matching palette.</string>
+    <string name="appearance_monet_note">Dynamic color replaces the main accent with colors from the wallpaper. When off, the deep blue palette is used.</string>
     <string name="nav_subtitle">Run Windows apps on Android</string>
     <string name="more_options">More options</string>
 </resources>

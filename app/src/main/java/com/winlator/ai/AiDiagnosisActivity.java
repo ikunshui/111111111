@@ -21,6 +21,7 @@ import android.text.InputType;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
 
 import com.winlator.R;
 import com.winlator.core.AppUtils;
@@ -80,6 +81,10 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         AppUtils.setMainActivityTheme(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_ai_diagnosis);
+        View toolbar = findViewById(R.id.Toolbar);
+        if (toolbar instanceof Toolbar) {
+            ((Toolbar)toolbar).setNavigationOnClickListener((v) -> finish());
+        }
         setTitle(R.string.ai_diagnosis_title);
 
         containerSpinner = findViewById(R.id.SAiContainer);

@@ -42,6 +42,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:fontFamily="sans-serif-medium"
             android:textColor="?attr/colorOnSurface"
             android:textSize="16sp" />
 
@@ -58,22 +59,14 @@
 
     <ImageButton
         android:id="@+id/BTRun"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        style="@style/IconButtonPrimary"
         android:layout_marginLeft="8dp"
-        android:background="@drawable/m3_icon_button_neutral"
         android:contentDescription="@string/run"
-        android:padding="8dp"
-        android:src="@drawable/ic_m3_play_arrow"
-        app:tint="?attr/colorOnSurfaceVariant" />
+        android:src="@drawable/ic_m3_play_arrow" />
 
     <ImageButton
         android:id="@+id/BTMenu"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        style="@style/IconButtonNeutral"
         android:contentDescription="@string/more_options"
-        android:padding="8dp"
-        android:src="@drawable/ic_m3_more_vert"
-        app:tint="?attr/colorOnSurfaceVariant" />
+        android:src="@drawable/ic_m3_more_vert" />
 </LinearLayout>

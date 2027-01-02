@@ -1,14 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/Toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="?attr/colorSurface"
+        app:navigationIcon="@drawable/ic_m3_arrow_back"
+        app:navigationIconTint="?attr/colorOnSurface"
+        app:title="@string/ai_diagnosis_title"
+        app:titleTextAppearance="@style/ToolbarTitle"
+        app:titleTextColor="?attr/colorOnSurface" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/page_padding">
 
         <FrameLayout
             android:layout_width="match_parent"
@@ -69,7 +87,7 @@
                         android:textSize="13sp" />
 
                     <Button
-                        style="@style/ButtonPositive"
+                        style="@style/ButtonNeutral"
                         android:id="@+id/BTAiApiKey"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -147,7 +165,7 @@
                     android:orientation="vertical">
 
                     <Button
-                        style="@style/ButtonPositive"
+                        style="@style/ButtonNeutral"
                         android:id="@+id/BTAiModelImport"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -228,7 +246,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:text="@string/ai_listen_idle"
-                        android:textColor="?attr/colorPrimaryVariant" />
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <Button
                         style="@style/ButtonPositive"
@@ -293,4 +311,5 @@
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+</LinearLayout>

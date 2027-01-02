@@ -11,6 +11,10 @@
     <attr name="toolboxBackground" format="reference" />
     <attr name="preloaderBackground" format="reference" />
     <attr name="progressBarIndeterminateImage" format="reference" />
+    <attr name="colorDanger" format="color" />
+    <attr name="colorOnDanger" format="color" />
+    <attr name="colorAction" format="color" />
+    <attr name="colorOnAction" format="color" />
     <declare-styleable name="NumberPicker">
         <attr name="value" />
         <attr name="minValue" />

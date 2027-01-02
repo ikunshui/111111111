@@ -162,7 +162,7 @@ public class InputControlsFragment extends Fragment {
 
         view.findViewById(R.id.BTRemoveProfile).setOnClickListener((v) -> {
             if (currentProfile != null) {
-                ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_profile, () -> {
+                ContentDialog.confirmDanger(context, R.string.do_you_want_to_remove_this_profile, () -> {
                     manager.removeProfile(currentProfile);
                     currentProfile = null;
                     loadProfileSpinner(sProfile);
@@ -325,7 +325,7 @@ public class InputControlsFragment extends Fragment {
                 if (controllerBindingCount > 0) {
                     ImageButton removeButton = itemView.findViewById(R.id.BTRemove);
                     removeButton.setVisibility(View.VISIBLE);
-                    removeButton.setOnClickListener((v) -> ContentDialog.confirm(getContext(), R.string.do_you_want_to_remove_this_controller, () -> {
+                    removeButton.setOnClickListener((v) -> ContentDialog.confirmDanger(getContext(), R.string.do_you_want_to_remove_this_controller, () -> {
                         currentProfile.removeController(controller);
                         currentProfile.save();
                         loadExternalControllers(view);

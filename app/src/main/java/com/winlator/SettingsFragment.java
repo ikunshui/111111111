@@ -227,7 +227,7 @@ public class SettingsFragment extends Fragment {
         final int oldLCIndex = sLanguage.getSelectedItemPosition();
 
         view.findViewById(R.id.BTReinstallSystemFiles).setOnClickListener((v) -> {
-            ContentDialog.confirm(context, R.string.do_you_want_to_reinstall_system_files, () -> RootFSInstaller.install((MainActivity)getActivity()));
+            ContentDialog.confirmDanger(context, R.string.do_you_want_to_reinstall_system_files, () -> RootFSInstaller.install((MainActivity)getActivity()));
         });
 
         view.findViewById(R.id.RowOpenAppearance).setOnClickListener((v) -> {
@@ -332,16 +332,11 @@ public class SettingsFragment extends Fragment {
                 AppUtils.showToast(getContext(), R.string.ai_model_busy);
                 return;
             }
-            new AlertDialog.Builder(getContext())
-                .setTitle(R.string.ai_delete_model_title)
-                .setMessage(R.string.ai_delete_model_message)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    AiModelManager.deleteModel(getContext());
-                    refreshAiModelStatus();
-                    AppUtils.showToast(getContext(), R.string.ai_model_deleted);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+            ContentDialog.confirmDanger(getContext(), R.string.ai_delete_model_title, R.string.ai_delete_model_message, () -> {
+                AiModelManager.deleteModel(getContext());
+                refreshAiModelStatus();
+                AppUtils.showToast(getContext(), R.string.ai_model_deleted);
+            });
         });
         view.findViewById(R.id.BTAiSettingsOpen).setOnClickListener((v) -> {
             startActivity(new Intent(getContext(), AiDiagnosisActivity.class));
@@ -528,7 +523,7 @@ public class SettingsFragment extends Fragment {
                 AppUtils.showToast(context, R.string.you_cannot_remove_this_preset);
                 return;
             }
-            ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_preset, () -> {
+            ContentDialog.confirmDanger(context, R.string.do_you_want_to_remove_this_preset, () -> {
                 Box64PresetManager.removePreset(context, presetId);
                 updateSpinner.run();
             });
@@ -574,7 +569,7 @@ public class SettingsFragment extends Fragment {
         view.findViewById(R.id.BTRemoveWine).setOnClickListener((v) -> {
             WineInfo wineInfo = wineInfos.get(sWineVersion.getSelectedItemPosition());
             if (wineInfo != WineInfo.MAIN_WINE_INFO) {
-                ContentDialog.confirm(getContext(), R.string.do_you_want_to_remove_this_wine_version, () -> {
+                ContentDialog.confirmDanger(getContext(), R.string.do_you_want_to_remove_this_wine_version, () -> {
                     removeInstalledWine(wineInfo, () -> loadWineVersionSpinner(view, sWineVersion));
                 });
             }
@@ -749,7 +744,7 @@ public class SettingsFragment extends Fragment {
     private void loadGamepadPlayerConfigs(View view) {
         LinearLayout container = view.findViewById(R.id.LLGamepadPlayer);
         view.findViewById(R.id.BTResetGamepadPlayerConfigs).setOnClickListener((v) -> {
-            ContentDialog.confirm(v.getContext(), R.string.do_you_want_to_reset_configurations, () -> {
+            ContentDialog.confirmDanger(v.getContext(), R.string.do_you_want_to_reset_configurations, () -> {
                 for (int i = 0; i < container.getChildCount(); i++) container.getChildAt(i).setTag("");
             });
         });

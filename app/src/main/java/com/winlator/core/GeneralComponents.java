@@ -392,7 +392,7 @@ public abstract class GeneralComponents {
 
             File source = type.getSource(context, identifier);
             if (source.exists()) {
-                ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_component_version, () -> {
+                ContentDialog.confirmDanger(context, R.string.do_you_want_to_remove_this_component_version, () -> {
                     FileUtils.delete(source);
                     loadSpinner(type, spinner, selectedItem, defaultItem);
                 });

@@ -26,8 +26,9 @@
             android:id="@+id/TVTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="?attr/colorPrimaryVariant"
-            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="16sp"
             android:ellipsize="end"
             android:maxLines="1" />
 
@@ -47,16 +48,16 @@
             android:layout_marginTop="8dp">
 
             <ImageView
-                style="@style/LeftSideButton"
+                style="@style/IconButtonPrimary"
                 android:id="@+id/BTRun"
                 android:layout_marginRight="2dp"
-                android:src="@drawable/icon_run" />
+                android:src="@drawable/ic_m3_play_arrow" />
 
             <ImageView
-                style="@style/RightSideButton"
+                style="@style/IconButtonNeutral"
                 android:id="@+id/BTMenu"
                 android:layout_marginLeft="2dp"
-                android:src="@drawable/icon_list_item_menu" />
+                android:src="@drawable/ic_m3_more_vert" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

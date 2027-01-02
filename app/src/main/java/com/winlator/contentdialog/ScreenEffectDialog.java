@@ -79,7 +79,7 @@ public class ScreenEffectDialog extends ContentDialog {
         findViewById(R.id.BTRemoveProfile).setOnClickListener((v) -> {
             String selectedProfile = sProfile.getSelectedItemPosition() > 0 ? sProfile.getSelectedItem().toString() : null;
             if (selectedProfile != null) {
-                ContentDialog.confirm(activity, R.string.do_you_want_to_remove_this_profile, () -> {
+                ContentDialog.confirmDanger(activity, R.string.do_you_want_to_remove_this_profile, () -> {
                     removeProfile(selectedProfile, sProfile);
                 });
             }

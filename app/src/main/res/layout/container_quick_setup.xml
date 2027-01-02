@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/page_padding">
 
         <!-- 适配状态：默认折叠，只看 CPU 型号与是否适配成功 -->
         <LinearLayout
@@ -30,10 +30,10 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:text="@string/quick_setup_adapt_loading" android:textColor="?attr/colorPrimaryText"
-                    />
+                    android:textSize="14sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/quick_setup_adapt_loading"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/TVAdaptToggle"
@@ -56,7 +56,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingTop="6dp"
-                    android:textSize="12sp" android:textColor="?attr/colorPrimaryText"
+                    android:textSize="13sp" android:textColor="?attr/colorPrimaryText"
                     />
             </LinearLayout>
         </LinearLayout>
@@ -67,7 +67,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/game_era"
-            android:textSize="14sp"
             android:textColor="?attr/colorPrimaryText" />
 
         <Spinner
@@ -81,7 +80,7 @@
             android:id="@+id/TVGameEraNote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textColor="?attr/colorPrimaryText"
             android:text="@string/game_era_note_custom" />
 
@@ -105,7 +104,7 @@
             android:id="@+id/TVD8VKWarning"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textColor="?attr/colorPrimaryText"
             android:visibility="gone"
             android:text="@string/d8vk_warning" />
@@ -124,7 +123,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textColor="?attr/colorPrimaryText"
                 android:text="@string/game_era_tip" />
 
@@ -136,9 +135,9 @@
                 android:layout_marginTop="6dp"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="?attr/colorAccent"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorPrimary"
                 android:text="@string/game_era_tip_ok" />
         </LinearLayout>
 
@@ -147,7 +146,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/name"
-            android:textSize="14sp"
             android:textColor="?attr/colorPrimaryText" />
 
         <EditText
@@ -161,7 +159,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/screen_size"
-            android:textSize="14sp"
             android:textColor="?attr/colorPrimaryText" />
 
         <LinearLayout
@@ -211,7 +208,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/windows_version"
-            android:textSize="14sp"
             android:textColor="?attr/colorPrimaryText" />
 
         <Spinner
@@ -225,7 +221,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/graphics_driver"
-            android:textSize="14sp"
             android:textColor="?attr/colorPrimaryText" />
 
         <LinearLayout
@@ -257,8 +252,8 @@
                     android:layout_weight="1"
                     android:text="@string/drives"
                     android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="?attr/colorPrimaryText" />
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/TVDrivesToggle"
@@ -287,14 +282,14 @@
                     <TextView
                         android:layout_width="100dp"
                         android:layout_height="wrap_content"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textColor="?attr/colorPrimaryText"
                         android:text="@string/letter" />
 
                     <TextView
                         android:layout_width="100dp"
                         android:layout_height="wrap_content"
-                        android:textSize="12sp"
+                        android:textSize="13sp"
                         android:textColor="?attr/colorPrimaryText"
                         android:text="@string/target_path" />
                 </LinearLayout>
@@ -311,7 +306,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="center"
                     android:padding="12dp"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textColor="?attr/colorPrimaryText"
                     android:text="@string/no_items_to_display"
                     android:visibility="gone" />
@@ -345,10 +340,11 @@
             android:id="@+id/TVBigCoreHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp" android:textColor="?attr/colorPrimaryText"
+            android:textSize="13sp" android:textColor="?attr/colorPrimaryText"
                     />
 
         <Button
+            style="@style/ButtonPositive"
             android:id="@+id/BTCreate"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

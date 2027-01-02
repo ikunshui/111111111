@@ -12,7 +12,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/page_padding">
 
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.Material3.CardView.Outlined"
@@ -292,7 +292,8 @@
                                 style="@style/ListMenuButton"
                                 android:layout_marginRight="0dp"
                                 android:src="@drawable/ic_m3_delete"
-                                android:tag="remove" />
+                                android:tag="remove"
+                                android:tint="?attr/colorDanger" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -399,7 +400,8 @@
                                 style="@style/ListMenuButton"
                                 android:layout_marginRight="0dp"
                                 android:src="@drawable/ic_m3_delete"
-                                android:tag="remove" />
+                                android:tag="remove"
+                                android:tint="?attr/colorDanger" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -441,7 +443,8 @@
                                 style="@style/ListMenuButton"
                                 android:id="@+id/BTRemoveBox64Preset"
                                 android:layout_marginRight="0dp"
-                                android:src="@drawable/ic_m3_delete" />
+                                android:src="@drawable/ic_m3_delete"
+                                android:tint="?attr/colorDanger" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -536,7 +539,8 @@
                                     style="@style/ListMenuButton"
                                     android:id="@+id/BTRemoveWine"
                                     android:layout_marginRight="0dp"
-                                    android:src="@drawable/ic_m3_delete" />
+                                    android:src="@drawable/ic_m3_delete"
+                                android:tint="?attr/colorDanger" />
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
@@ -550,7 +554,7 @@
                         android:gravity="center_horizontal">
 
                         <Button
-                            style="@style/ButtonNeutral"
+                            style="@style/ButtonDanger"
                             android:id="@+id/BTReinstallSystemFiles"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -581,7 +585,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="@string/ai_model_status_unknown"
-                        android:textColor="?attr/colorPrimaryVariant" />
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <ProgressBar
                         android:id="@+id/PBAiSettings"
@@ -598,7 +602,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:textColor="?attr/colorSecondaryText"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
                     <Button
                         style="@style/ButtonPositive"
@@ -617,7 +621,7 @@
                         android:text="@string/ai_import_gguf" />
 
                     <Button
-                        style="@style/ButtonNeutral"
+                        style="@style/ButtonDanger"
                         android:id="@+id/BTAiSettingsDelete"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -638,7 +642,7 @@
                         android:layout_marginTop="6dp"
                         android:text="@string/ai_model_download_hint"
                         android:textColor="?attr/colorSecondaryText"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
@@ -653,7 +657,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="right|bottom"
-        app:tint="?attr/colorOnPrimaryContainer"
+        app:backgroundTint="?attr/colorAction"
+        app:tint="?attr/colorOnAction"
         android:src="@drawable/ic_m3_check"
         android:layout_margin="16dp" />
 </FrameLayout>

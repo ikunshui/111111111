@@ -22,11 +22,12 @@
         <ImageButton
             style="@style/ListMenuButton"
             android:id="@+id/BTSearch"
-            android:src="@drawable/icon_folder_search" />
+            android:src="@drawable/ic_m3_folder_open" />
 
         <ImageButton
             style="@style/ListMenuButton"
             android:id="@+id/BTRemove"
-            android:src="@drawable/icon_remove" />
+            android:src="@drawable/ic_m3_delete"
+            android:tint="?attr/colorDanger" />
     </LinearLayout>
 </LinearLayout>

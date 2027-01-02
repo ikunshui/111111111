@@ -2,6 +2,7 @@ package com.winlator;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -154,18 +155,23 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
             final Shortcut item = data.get(position);
 
             if (item.icon == null) {
-                int iconResId = item.file.isDirectory() ? R.drawable.container_folder : R.drawable.container_file_link;
+                int iconResId = item.file.isDirectory() ? R.drawable.ic_m3_folder : R.drawable.ic_m3_open_in_new;
                 holder.imageView.setImageResource(iconResId);
+                holder.imageView.setImageTintList(ColorStateList.valueOf(AppUtils.getThemeColor(
+                    holder.imageView.getContext(), com.google.android.material.R.attr.colorOnSurfaceVariant)));
             }
-            else holder.imageView.setImageBitmap(item.icon);
+            else {
+                holder.imageView.setImageBitmap(item.icon);
+                holder.imageView.setImageTintList(null);
+            }
 
             holder.title.setText(item.name);
             holder.subtitle.setText(item.container.getName());
 
             if (item.file.isDirectory()) {
-                holder.runButton.setImageResource(R.drawable.icon_open);
+                holder.runButton.setImageResource(R.drawable.ic_m3_folder_open);
             }
-            else holder.runButton.setImageResource(R.drawable.icon_run);
+            else holder.runButton.setImageResource(R.drawable.ic_m3_play_arrow);
 
             holder.imageView.setOnClickListener((v) -> runFromShortcut(item));
             holder.runButton.setOnClickListener((v) -> runFromShortcut(item));
@@ -202,7 +208,7 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
                         break;
                     case R.id.menu_item_remove:
                         clearClipboard();
-                        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_file, () -> {
+                        ContentDialog.confirmDanger(context, R.string.do_you_want_to_remove_this_file, () -> {
                             shortcut.remove();
                             refreshContent();
                         });
@@ -221,7 +227,7 @@ public class ShortcutsFragment extends BaseFileManagerFragment<Shortcut> {
                 refreshContent();
 
                 ActionBar actionBar = activity.getSupportActionBar();
-                actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+                actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_arrow_back);
                 actionBar.setTitle(shortcut.name);
             }
             else {

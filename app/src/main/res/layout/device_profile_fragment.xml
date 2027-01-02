@@ -8,14 +8,15 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/page_padding">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/device_profile_fingerprint"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
 
         <LinearLayout
             style="@style/FieldSet"
@@ -48,7 +49,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/device_profile_auto_hint"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <CheckBox
             android:id="@+id/CBBigCoreOnly"
@@ -61,15 +62,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/device_profile_big_core_hint"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/device_profile_rules"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
 
         <LinearLayout
             android:id="@+id/LLRules"
@@ -83,14 +85,15 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/device_profile_overrides"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp"
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/device_profile_overrides_hint"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <LinearLayout
             android:id="@+id/LLOverrides"
@@ -110,7 +113,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/device_profile_diagnostic_log_hint"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/BTExportLogs"
@@ -125,7 +128,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <Button
             android:id="@+id/BTViewLogBuffer"

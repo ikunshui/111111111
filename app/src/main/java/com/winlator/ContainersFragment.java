@@ -172,7 +172,7 @@ public class ContainersFragment extends Fragment {
                         });
                         break;
                     case R.id.menu_item_remove:
-                        ContentDialog.confirm(getContext(), R.string.do_you_want_to_remove_this_container, () -> {
+                        ContentDialog.confirmDanger(getContext(), R.string.do_you_want_to_remove_this_container, () -> {
                             preloaderDialog.show(R.string.removing_container);
                             manager.removeContainerAsync(container, () -> {
                                 preloaderDialog.close();

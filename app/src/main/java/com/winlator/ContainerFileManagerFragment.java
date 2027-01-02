@@ -3,6 +3,7 @@ package com.winlator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
@@ -194,11 +195,11 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
         ActionBar actionBar = activity.getSupportActionBar();
 
         if (!folderStack.isEmpty()) {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_back);
+            actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_arrow_back);
             actionBar.setTitle(getCurrentWorkingPath());
         }
         else {
-            actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+            actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_menu);
             actionBar.setTitle(getHomeTitle());
         }
     }
@@ -288,14 +289,14 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
             }
 
             holder.subtitle.setVisibility(View.GONE);
-            holder.runButton.setImageResource(R.drawable.icon_open);
+            holder.runButton.setImageResource(R.drawable.ic_m3_folder_open);
 
             if (type == FileInfo.Type.DIRECTORY && !folderStack.isEmpty()) {
                 holder.subtitle.setText(item.getItemCount()+" "+context.getString(R.string.items));
                 holder.subtitle.setVisibility(View.VISIBLE);
             }
             else if (type == FileInfo.Type.FILE) {
-                holder.runButton.setImageResource(R.drawable.icon_run);
+                holder.runButton.setImageResource(R.drawable.ic_m3_play_arrow);
                 holder.subtitle.setText(StringUtils.formatBytes(item.getSize()));
                 holder.subtitle.setVisibility(View.VISIBLE);
             }
@@ -305,11 +306,16 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                 LoadIconTask loadIconTask = (LoadIconTask)holder.imageView.getTag();
                 if (loadIconTask != null) loadIconTask.cancel();
 
+                holder.imageView.setImageTintList(null);
                 loadIconTask = new LoadIconTask(ContainerFileManagerFragment.this, holder.imageView);
                 loadIconTask.loadAsync(item);
                 holder.imageView.setTag(loadIconTask);
             }
-            else holder.imageView.setImageResource((Integer)getIconForFile(item));
+            else {
+                holder.imageView.setImageResource((Integer)getIconForFile(item));
+                holder.imageView.setImageTintList(ColorStateList.valueOf(AppUtils.getThemeColor(
+                    holder.imageView.getContext(), com.google.android.material.R.attr.colorOnSurfaceVariant)));
+            }
 
             holder.imageView.setOnClickListener((v) -> openFile(item));
             holder.runButton.setOnClickListener((v) -> openFile(item));
@@ -350,7 +356,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                         break;
                     case R.id.menu_item_remove:
                         clearClipboard();
-                        ContentDialog.confirm(context, R.string.do_you_want_to_remove_this_file, () -> removeFile(file.toFile()));
+                        ContentDialog.confirmDanger(context, R.string.do_you_want_to_remove_this_file, () -> removeFile(file.toFile()));
                         break;
                     case R.id.menu_item_rename:
                         clearClipboard();
@@ -393,12 +399,12 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
         if (file.type == FileInfo.Type.DIRECTORY) {
             Context context = getContext();
             if (file.path.endsWith(RootFS.USER+"/"+context.getString(R.string.documents))) {
-                return R.drawable.container_folder_documents;
+                return R.drawable.ic_m3_logs;
             }
             else if (file.path.endsWith(RootFS.USER+"/"+context.getString(R.string.favorites))) {
-                return R.drawable.container_folder_favorites;
+                return R.drawable.ic_m3_star;
             }
-            else return R.drawable.container_folder;
+            else return R.drawable.ic_m3_folder;
         }
         else if (file.type == FileInfo.Type.DRIVE) {
             return R.drawable.container_drive;
@@ -425,7 +431,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                     MSLink.LinkInfo linkInfo = file.getLinkinfo();
                     if (linkInfo != null) {
                         if (linkInfo.isDirectory) {
-                            return R.drawable.container_folder;
+                            return R.drawable.ic_m3_folder;
                         }
                         else {
                             String targetPath = linkInfo.iconLocation != null ? linkInfo.iconLocation : linkInfo.targetPath;
@@ -439,7 +445,7 @@ public class ContainerFileManagerFragment extends BaseFileManagerFragment<FileIn
                             if (bitmap != null) return bitmap;
                         }
                     }
-                    return R.drawable.container_file_link;
+                    return R.drawable.ic_m3_open_in_new;
                 }
             }
 

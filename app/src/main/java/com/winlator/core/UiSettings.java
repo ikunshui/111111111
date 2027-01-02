@@ -47,7 +47,7 @@ public final class UiSettings {
     }
 
     public static boolean isDynamicColorEnabled(Context context) {
-        return prefs(context).getBoolean(KEY_DYNAMIC_COLOR, true);
+        return prefs(context).getBoolean(KEY_DYNAMIC_COLOR, false);
     }
 
     public static void setThemeMode(Context context, String mode) {

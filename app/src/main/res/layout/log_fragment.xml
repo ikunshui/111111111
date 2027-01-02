@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/page_padding">
 
         <FrameLayout
             android:layout_width="match_parent"
@@ -27,7 +27,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     style="@style/ButtonNeutral"
@@ -54,7 +54,7 @@
             android:id="@+id/TVWinlatorLogPath"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <CheckBox
             android:id="@+id/CBDeviceProfileLog"
@@ -67,7 +67,7 @@
             android:id="@+id/TVDeviceProfileLogPath"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <CheckBox
             android:id="@+id/CBAiLog"
@@ -80,6 +80,6 @@
             android:id="@+id/TVAiLogPath"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

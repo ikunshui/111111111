@@ -15,7 +15,7 @@
             android:layout_height="wrap_content"
             android:textColor="?attr/colorPrimaryText"
             android:textSize="16sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/TVAiEngine"
@@ -51,7 +51,7 @@
             android:layout_marginTop="12dp"
             android:text="@string/ai_result_changes"
             android:textColor="?attr/colorPrimaryText"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/TVAiChanges"
@@ -66,7 +66,7 @@
             android:layout_marginTop="12dp"
             android:text="@string/ai_result_log"
             android:textColor="?attr/colorPrimaryText"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:id="@+id/TVAiLogSummary"
@@ -75,6 +75,6 @@
             android:layout_marginTop="4dp"
             android:fontFamily="monospace"
             android:textColor="?attr/colorPrimaryText"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 </ScrollView>

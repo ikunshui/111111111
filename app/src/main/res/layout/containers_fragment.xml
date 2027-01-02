@@ -2,9 +2,9 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingLeft="8dp"
-    android:paddingTop="8dp"
-    android:paddingRight="8dp">
+    android:paddingLeft="@dimen/page_padding"
+    android:paddingTop="@dimen/page_padding_small"
+    android:paddingRight="@dimen/page_padding">
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/RecyclerView"
@@ -18,10 +18,8 @@
         android:id="@+id/TVEmptyText"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center"
+        style="@style/EmptyStateText"
         android:padding="24dp"
         android:text="@string/home_empty"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="15sp"
         android:visibility="gone" />
 </FrameLayout>

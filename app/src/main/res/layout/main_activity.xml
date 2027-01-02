@@ -18,6 +18,7 @@
             android:id="@+id/Toolbar"
             android:background="?attr/colorSurface"
             app:title="@string/app_name"
+            app:titleTextAppearance="@style/ToolbarTitle"
             app:titleTextColor="?attr/colorOnSurface"
             app:navigationIconTint="?attr/colorOnSurface" />
 

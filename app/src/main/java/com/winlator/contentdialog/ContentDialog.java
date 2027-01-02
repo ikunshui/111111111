@@ -2,10 +2,12 @@ package com.winlator.contentdialog;
 
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.util.SparseBooleanArray;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -140,7 +142,7 @@ public class ContentDialog extends Dialog {
 
     public static void alert(Context context, int msgResId, Runnable callback) {
         ContentDialog dialog = new ContentDialog(context);
-        dialog.setMessage(msgResId, R.drawable.content_dialog_type_alert);
+        dialog.setMessage(msgResId, R.drawable.ic_m3_warning);
         dialog.setOnConfirmCallback(callback);
         dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
         dialog.show();
@@ -149,9 +151,38 @@ public class ContentDialog extends Dialog {
     public static void confirm(Context context, int msgResId, Runnable callback) {
         ContentDialog dialog = new ContentDialog(context);
         dialog.setCancelable(false);
-        dialog.setMessage(msgResId, R.drawable.content_dialog_type_confirm);
+        dialog.setMessage(msgResId, R.drawable.ic_m3_help);
         dialog.setOnConfirmCallback(callback);
         dialog.show();
+    }
+
+    public static void confirmDanger(Context context, int msgResId, Runnable callback) {
+        ContentDialog dialog = new ContentDialog(context);
+        dialog.setCancelable(false);
+        dialog.setMessage(msgResId, R.drawable.ic_m3_warning);
+        dialog.setOnConfirmCallback(callback);
+        dialog.applyDangerConfirm();
+        dialog.show();
+    }
+
+    public static void confirmDanger(Context context, int titleResId, int msgResId, Runnable callback) {
+        ContentDialog dialog = new ContentDialog(context);
+        dialog.setCancelable(false);
+        dialog.setTitle(titleResId);
+        dialog.setMessage(msgResId, R.drawable.ic_m3_warning);
+        dialog.setOnConfirmCallback(callback);
+        dialog.applyDangerConfirm();
+        dialog.show();
+    }
+
+    private void applyDangerConfirm() {
+        Button confirmButton = findViewById(R.id.BTConfirm);
+        Context themedContext = confirmButton.getContext();
+        int dangerColor = AppUtils.getThemeColor(themedContext, R.attr.colorDanger);
+        confirmButton.setBackgroundTintList(ColorStateList.valueOf(dangerColor));
+        confirmButton.setTextColor(AppUtils.getThemeColor(themedContext, R.attr.colorOnDanger));
+        ImageView icon = findViewById(R.id.IVMessageIcon);
+        icon.setImageTintList(ColorStateList.valueOf(dangerColor));
     }
 
     public static void prompt(Context context, int titleResId, String defaultText, Callback<String> callback) {

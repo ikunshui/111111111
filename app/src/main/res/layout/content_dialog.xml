@@ -31,9 +31,9 @@
                 android:id="@+id/TVTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorPrimaryVariant"
-                android:textStyle="bold"
-                android:textSize="18sp" />
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="20sp" />
         </LinearLayout>
 
         <View style="@style/HorizontalLine" />
@@ -58,7 +58,7 @@
             android:id="@+id/TVMessage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -102,8 +102,9 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="?attr/colorPrimaryVariant"
-                android:textStyle="bold"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:fontFamily="sans-serif-medium"
+                android:textSize="13sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -115,7 +116,7 @@
                 android:visibility="gone" />
 
             <Button
-                style="@style/ButtonNeutral"
+                style="@style/ButtonDanger"
                 android:id="@+id/BTReset"
                 android:text="@string/reset"
                 android:visibility="gone" />
@@ -126,7 +127,7 @@
                 android:id="@+id/BTCancel" />
 
             <Button
-                style="@style/ButtonNeutral"
+                style="@style/ButtonPositive"
                 android:text="@string/ok"
                 android:id="@+id/BTConfirm" />
         </LinearLayout>

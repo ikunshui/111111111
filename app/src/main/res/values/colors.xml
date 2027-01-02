@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="m3_action">#0061A4</color>
+    <color name="m3_on_action">#FFFFFF</color>
+    <color name="m3_danger">#B3261E</color>
+    <color name="m3_on_danger">#FFFFFF</color>
+
     <!-- Material 3 static fallback palette (used when Material You is off or unavailable). -->
     <color name="m3_light_primary">#0061A4</color>
     <color name="m3_light_on_primary">#FFFFFF</color>

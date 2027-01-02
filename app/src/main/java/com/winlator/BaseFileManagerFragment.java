@@ -113,7 +113,7 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
 
             if (folderStack.isEmpty()) {
                 ActionBar actionBar = ((AppCompatActivity)getActivity()).getSupportActionBar();
-                actionBar.setHomeAsUpIndicator(R.drawable.icon_action_bar_menu);
+                actionBar.setHomeAsUpIndicator(R.drawable.ic_m3_menu);
                 actionBar.setTitle(getHomeTitle());
             }
             return true;
@@ -128,10 +128,10 @@ public abstract class BaseFileManagerFragment<T> extends Fragment {
 
     public void refreshViewStyleMenuItem(MenuItem menuItem) {
         if (viewStyle == ViewStyle.LIST) {
-            menuItem.setIcon(R.drawable.icon_action_bar_grid);
+            menuItem.setIcon(R.drawable.ic_m3_view_style);
         }
         else if (viewStyle == ViewStyle.GRID) {
-            menuItem.setIcon(R.drawable.icon_action_bar_list);
+            menuItem.setIcon(R.drawable.ic_m3_view_list);
         }
     }
 

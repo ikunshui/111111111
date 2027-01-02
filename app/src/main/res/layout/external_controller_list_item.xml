@@ -17,9 +17,9 @@
             android:id="@+id/ImageView"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:src="@drawable/icon_gamepad"
+            android:src="@drawable/ic_m3_sports_esports"
             android:layout_marginRight="8dp"
-            app:tint="?attr/colorPrimaryDark" />
+            app:tint="?attr/colorOnSurfaceVariant" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -31,7 +31,9 @@
                 android:id="@+id/TVTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorPrimaryVariant"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorOnSurface"
+                android:textSize="16sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
 
@@ -39,13 +41,15 @@
                 android:id="@+id/TVSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="?attr/colorSecondaryText" />
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <ImageButton
             style="@style/ListMenuButton"
             android:id="@+id/BTRemove"
-            android:src="@drawable/icon_remove"
+            android:src="@drawable/ic_m3_delete"
+            android:tint="?attr/colorDanger"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

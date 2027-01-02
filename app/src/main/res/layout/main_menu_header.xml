@@ -28,7 +28,7 @@
             android:text="@string/app_name"
             android:textColor="?attr/colorOnSurface"
             android:textSize="20sp"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -36,6 +36,6 @@
             android:layout_marginTop="2dp"
             android:text="@string/nav_subtitle"
             android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>
