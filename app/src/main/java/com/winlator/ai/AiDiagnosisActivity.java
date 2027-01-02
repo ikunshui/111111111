@@ -45,8 +45,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private TextView listenStatus;
     private TextView historyEmpty;
     private LinearLayout historyContainer;
-    private Button startButton;
-    private Button analyzeNowButton;
+    private Button reproNowButton;
+    private Button startAnalysisButton;
     private Button modelTestButton;
     private Button modelDownloadButton;
     private Button modelImportButton;
@@ -59,6 +59,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private RadioButton model3Button;
     private RadioButton modelCustomButton;
     private LinearLayout restContainer;
+    private LinearLayout symptomSection;
     private LinearLayout apiActions;
     private LinearLayout downloadActions;
     private LinearLayout importActions;
@@ -80,7 +81,6 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private int selectedContainerId = -1;
     private boolean waitingForReturn;
     private boolean leftPage;
-    private boolean listening;
     private boolean analyzing;
     private boolean modelReady;
     private boolean updatingModelSelection;
@@ -92,6 +92,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private int pendingAnalyzeContainerId = -1;
     private String pendingAnalyzeSymptom;
     private AiLogMonitor.Session pendingAnalyzeSession;
+    private AiLogMonitor.Session reproSession;
+    private int reproContainerId = -1;
     private static final int REQUEST_AI_MODEL = 6002;
 
     @Override
@@ -111,8 +113,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         listenStatus = findViewById(R.id.TVAiListenStatus);
         historyEmpty = findViewById(R.id.TVAiHistoryEmpty);
         historyContainer = findViewById(R.id.LLAiHistory);
-        startButton = findViewById(R.id.BTAiStart);
-        analyzeNowButton = findViewById(R.id.BTAiAnalyzeNow);
+        reproNowButton = findViewById(R.id.BTAiReproNow);
+        startAnalysisButton = findViewById(R.id.BTAiStartAnalysis);
+        symptomSection = findViewById(R.id.LLAiSymptomSection);
         modelTestButton = findViewById(R.id.BTAiModelTest);
         modelDownloadButton = findViewById(R.id.BTAiModelDownload);
         modelImportButton = findViewById(R.id.BTAiModelImport);
@@ -157,7 +160,6 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             }
             localLoadError = null;
             loadLocalControlsFromPrefs();
-            maybePreloadLocalModel(false);
             refreshModelStatus();
         });
         updateModelSelectionUi();
@@ -167,8 +169,8 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         }
 
         loadContainers();
-        startButton.setOnClickListener((v) -> startListening());
-        analyzeNowButton.setOnClickListener((v) -> stopAndAnalyze());
+        reproNowButton.setOnClickListener((v) -> startReproduction());
+        startAnalysisButton.setOnClickListener((v) -> startAnalysisFromInput());
         modelTestButton.setOnClickListener((v) -> openModelTest());
         modelDownloadButton.setOnClickListener((v) -> startDownload());
         modelImportButton.setOnClickListener((v) -> confirmImport());
@@ -176,20 +178,25 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         modelCancelButton.setOnClickListener((v) -> confirmCancelDownload());
         apiKeyButton.setOnClickListener((v) -> showApiKeyDialog());
         refreshModelStatus();
-        maybePreloadLocalModel(false);
         refreshHistory();
 
         if (savedInstanceState == null && getIntent().getBooleanExtra("auto_analyze", false)) {
             int id = getIntent().getIntExtra("container_id", -1);
             AiLogMonitor.Session session = AiLogMonitor.stopAndConsume(id);
             String symptom = getString(R.string.ai_sidebar_symptom);
-            if (modelReady) {
-                analyzeFor(id, symptom, session);
+            if (session != null && session.hasNewLogs) {
+                selectContainer(id);
+                reproContainerId = id;
+                reproSession = session;
+                if (modelReady) {
+                    analyzeFor(id, symptom, session);
+                }
+                else {
+                    listenStatus.setText(getString(R.string.ai_repro_logs_found, session.lines.size()));
+                }
             }
             else {
-                pendingAnalyzeContainerId = id;
-                pendingAnalyzeSymptom = symptom;
-                pendingAnalyzeSession = session;
+                listenStatus.setText(R.string.ai_repro_no_logs);
             }
         }
     }
@@ -198,11 +205,9 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refreshModelStatus();
-        maybePreloadLocalModel(false);
         refreshHistory();
-        runPendingAnalysisIfReady();
         if (waitingForReturn && leftPage && selectedContainerId >= 0) {
-            stopAndAnalyze();
+            handleReproductionReturn();
         }
     }
 
@@ -233,6 +238,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             @Override
             public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
                 selectedContainerId = position < containers.size() ? containers.get(position).id : -1;
+                updateActionButtons();
             }
 
             @Override
@@ -242,6 +248,16 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         });
         if (containers.isEmpty()) {
             listenStatus.setText(R.string.ai_no_container);
+        }
+    }
+
+    private void selectContainer(int containerId) {
+        for (int i = 0; i < containers.size(); i++) {
+            if (containers.get(i).id == containerId) {
+                containerSpinner.setSelection(i, false);
+                selectedContainerId = containerId;
+                return;
+            }
         }
     }
 
@@ -275,15 +291,21 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 modelStatus.setText(getString(R.string.ai_model_status_label,
                     getString(R.string.ai_local_ready_summary, AiLocalSettings.summary(this))));
             }
+            else if (status.exists && status.validGguf) {
+                modelStatus.setText(getString(R.string.ai_model_status_label,
+                    getString(R.string.ai_model_configured_not_loaded)));
+            }
             else {
                 modelStatus.setText(getString(R.string.ai_model_status_label, status.describe()));
             }
-            modelReady = status.exists && status.validGguf && localLoaded && !localLoading;
+            modelReady = status.exists && status.validGguf;
         }
         apiActions.setVisibility(apiMode ? View.VISIBLE : View.GONE);
         downloadActions.setVisibility(downloadMode ? View.VISIBLE : View.GONE);
         importActions.setVisibility(customMode ? View.VISIBLE : View.GONE);
-        localSettingsSection.setVisibility(apiMode ? View.GONE : View.VISIBLE);
+        AiModelManager.Status currentStatus = AiModelManager.status(this, spec);
+        localSettingsSection.setVisibility(!apiMode && currentStatus.exists && currentStatus.validGguf
+            ? View.VISIBLE : View.GONE);
         updateModelSelectionUi();
         if (apiMode) {
             localSummary.setText(R.string.ai_local_summary_api);
@@ -325,7 +347,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private void updateActionButtons() {
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
         AiModelManager.Status status = AiModelManager.status(this, spec);
-        boolean modelBusy = AiModelManager.isBusy() || localLoading || apiTesting;
+        boolean modelBusy = AiModelManager.isBusy() || localLoading || apiTesting || analyzing;
         boolean downloading = AiModelManager.isDownloading();
         boolean apiMode = spec == AiModelManager.MODEL_API;
         boolean downloadMode = spec == AiModelManager.MODEL_3B || spec == AiModelManager.MODEL_1_5B;
@@ -345,17 +367,24 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         model15Button.setEnabled(optionsEnabled);
         model3Button.setEnabled(optionsEnabled);
         modelCustomButton.setEnabled(optionsEnabled);
-        setRestAvailable(modelReady);
-        startButton.setEnabled(modelReady && !containers.isEmpty() && !listening && !analyzing);
-        analyzeNowButton.setEnabled(listening && !analyzing);
-        modelTestButton.setEnabled(modelReady && !analyzing);
+        restContainer.setVisibility(modelReady ? View.VISIBLE : View.GONE);
+        boolean restEnabled = modelReady && !analyzing && !localLoading && !apiTesting;
+        setRestAvailable(restEnabled);
+        boolean hasLogs = reproSession != null;
+        symptomSection.setVisibility(hasLogs ? View.VISIBLE : View.GONE);
+        reproNowButton.setVisibility(hasLogs ? View.GONE : View.VISIBLE);
+        reproNowButton.setEnabled(restEnabled && !waitingForReturn && !containers.isEmpty());
+        containerSpinner.setEnabled(restEnabled && !hasLogs && !waitingForReturn);
+        symptomEdit.setEnabled(restEnabled && hasLogs);
+        startAnalysisButton.setEnabled(restEnabled && hasLogs);
+        modelTestButton.setEnabled(restEnabled);
         applyEnabledAlpha(modelDownloadButton);
         applyEnabledAlpha(modelImportButton);
         applyEnabledAlpha(modelPauseButton);
         applyEnabledAlpha(modelCancelButton);
         applyEnabledAlpha(apiKeyButton);
-        applyEnabledAlpha(startButton);
-        applyEnabledAlpha(analyzeNowButton);
+        applyEnabledAlpha(reproNowButton);
+        applyEnabledAlpha(startAnalysisButton);
         applyEnabledAlpha(modelTestButton);
         updateLocalControlEnabled(optionsEnabled);
     }
@@ -500,12 +529,13 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     private void saveLocalConfig(boolean forceReload) {
         if (AiModelManager.isBusy() || localLoading || apiTesting) return;
         AiLocalConfig config = readLocalConfigFromUi();
-        AiLocalSettings.save(this, config);
-        localLoadError = null;
         AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
         AiModelManager.Status status = AiModelManager.status(this, spec);
         boolean canReload = spec != AiModelManager.MODEL_API && status.exists && status.validGguf;
-        boolean needReload = canReload && !LocalLlmEngine.isLoadedFor(this, spec);
+        boolean wasLoaded = canReload && LocalLlmEngine.isLoadedFor(this, spec);
+        AiLocalSettings.save(this, config);
+        localLoadError = null;
+        boolean needReload = wasLoaded && !LocalLlmEngine.isLoadedFor(this, spec);
         if (forceReload && canReload) {
             maybePreloadLocalModel(true);
         }
@@ -584,6 +614,13 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                     localLoading = false;
                     localLoadingSpecId = null;
                     localLoadError = message;
+                    if (pendingAnalyzeContainerId >= 0) {
+                        pendingAnalyzeContainerId = -1;
+                        pendingAnalyzeSymptom = null;
+                        pendingAnalyzeSession = null;
+                        analyzing = false;
+                        listenStatus.setText(getString(R.string.ai_analysis_error, message));
+                    }
                     refreshModelStatus();
                     Toast.makeText(AiDiagnosisActivity.this,
                         getString(R.string.ai_local_load_failed, message), Toast.LENGTH_LONG).show();
@@ -593,14 +630,17 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
     }
 
     private void runPendingAnalysisIfReady() {
-        if (!modelReady || pendingAnalyzeContainerId < 0) return;
+        if (pendingAnalyzeContainerId < 0 || localLoading) return;
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        if (spec != AiModelManager.MODEL_API && !LocalLlmEngine.isLoadedFor(this, spec)) return;
         int id = pendingAnalyzeContainerId;
         String symptom = pendingAnalyzeSymptom;
         AiLogMonitor.Session session = pendingAnalyzeSession;
         pendingAnalyzeContainerId = -1;
         pendingAnalyzeSymptom = null;
         pendingAnalyzeSession = null;
-        analyzeFor(id, symptom, session);
+        analyzing = true;
+        runAnalysisThread(id, symptom, session);
     }
 
     private static void applyEnabledAlpha(View view) {
@@ -801,7 +841,6 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                     modelProgressBar.setVisibility(View.GONE);
                     modelProgressView.setVisibility(View.GONE);
                     localLoadError = null;
-                    maybePreloadLocalModel(false);
                     refreshModelStatus();
                     Toast.makeText(AiDiagnosisActivity.this,
                         getString(importing ? R.string.ai_model_import_done : R.string.ai_model_download_done,
@@ -850,47 +889,71 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
         };
     }
 
-    private void startListening() {
-        String symptom = symptomEdit.getText().toString().trim();
-        if (symptom.length() < 10) {
-            Toast.makeText(this, R.string.ai_symptom_too_short, Toast.LENGTH_SHORT).show();
+    private void startReproduction() {
+        if (!modelReady) {
+            Toast.makeText(this, R.string.ai_model_missing, Toast.LENGTH_SHORT).show();
             return;
         }
         if (selectedContainerId < 0) {
             Toast.makeText(this, R.string.ai_select_container, Toast.LENGTH_SHORT).show();
             return;
         }
+        if (waitingForReturn || analyzing || localLoading) return;
+        if (AiModelManager.activeSpec(this) != AiModelManager.MODEL_API) {
+            AiLocalSettings.save(this, readLocalConfigFromUi());
+        }
         AiLogMonitor.start(selectedContainerId);
+        reproContainerId = selectedContainerId;
+        reproSession = null;
+        symptomEdit.setText("");
         waitingForReturn = true;
         leftPage = false;
-        listening = true;
-        listenStatus.setText(R.string.ai_listen_waiting);
-        analyzeNowButton.setVisibility(View.VISIBLE);
-        startButton.setText(R.string.ai_listen_active);
+        listenStatus.setText(R.string.ai_repro_ready);
         updateActionButtons();
 
-        new AlertDialog.Builder(this)
-            .setTitle(R.string.ai_reproduce_title)
-            .setMessage(R.string.ai_please_reproduce)
-            .setPositiveButton(R.string.ai_go_reproduce, (dialog, which) -> {
-                Intent intent = new Intent(this, XServerDisplayActivity.class);
-                intent.putExtra("container_id", selectedContainerId);
-                startActivity(intent);
-            })
-            .setNegativeButton(R.string.ai_close, null)
-            .show();
+        Intent intent = new Intent(this, XServerDisplayActivity.class);
+        intent.putExtra("container_id", selectedContainerId);
+        intent.putExtra("ai_repro_watch", true);
+        startActivity(intent);
     }
 
-    private void stopAndAnalyze() {
-        if (selectedContainerId < 0) return;
-        String symptom = symptomEdit.getText().toString().trim();
+    private void handleReproductionReturn() {
         waitingForReturn = false;
         leftPage = false;
-        listening = false;
-        analyzeNowButton.setVisibility(View.GONE);
-        startButton.setText(R.string.ai_start_diagnosis);
-        AiLogMonitor.Session session = AiLogMonitor.stopAndConsume(selectedContainerId);
-        analyzeFor(selectedContainerId, symptom, session);
+        int containerId = reproContainerId >= 0 ? reproContainerId : selectedContainerId;
+        boolean finished = AiLogMonitor.consumeReproFinished(containerId);
+        AiLogMonitor.Session session = containerId >= 0
+            ? AiLogMonitor.stopAndConsume(containerId) : null;
+        if (!finished) {
+            reproSession = null;
+            reproContainerId = -1;
+            listenStatus.setText(R.string.ai_repro_cancelled);
+            updateActionButtons();
+            return;
+        }
+        if (session == null || !session.hasNewLogs) {
+            reproSession = null;
+            reproContainerId = -1;
+            listenStatus.setText(R.string.ai_repro_no_logs);
+            updateActionButtons();
+            return;
+        }
+        reproSession = session;
+        symptomEdit.setText("");
+        listenStatus.setText(getString(R.string.ai_repro_logs_found, session.lines.size()));
+        updateActionButtons();
+    }
+
+    private void startAnalysisFromInput() {
+        if (reproSession == null) return;
+        String symptom = symptomEdit.getText().toString().trim();
+        if (symptom.isEmpty()) {
+            Toast.makeText(this, R.string.ai_symptom_required, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (analyzing || localLoading) return;
+        int containerId = reproContainerId >= 0 ? reproContainerId : selectedContainerId;
+        analyzeFor(containerId, symptom, reproSession);
     }
 
     private void analyzeFor(int containerId, String symptom, AiLogMonitor.Session session) {
@@ -898,15 +961,49 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.ai_select_container, Toast.LENGTH_SHORT).show();
             return;
         }
+        if (analyzing) return;
         analyzing = true;
-        updateActionButtons();
+        AiModelManager.ModelSpec spec = AiModelManager.activeSpec(this);
+        if (spec != AiModelManager.MODEL_API) {
+            AiLocalSettings.save(this, readLocalConfigFromUi());
+            if (!LocalLlmEngine.isLoadedFor(this, spec)) {
+                pendingAnalyzeContainerId = containerId;
+                pendingAnalyzeSymptom = symptom;
+                pendingAnalyzeSession = session;
+                listenStatus.setText(R.string.ai_analysis_loading_model);
+                localLoadError = null;
+                updateActionButtons();
+                maybePreloadLocalModel(false);
+                if (!localLoading) {
+                    pendingAnalyzeContainerId = -1;
+                    pendingAnalyzeSymptom = null;
+                    pendingAnalyzeSession = null;
+                    analyzing = false;
+                    listenStatus.setText(getString(R.string.ai_analysis_error,
+                        getString(R.string.ai_model_missing)));
+                    updateActionButtons();
+                }
+                return;
+            }
+        }
+        runAnalysisThread(containerId, symptom, session);
+    }
+
+    private void runAnalysisThread(int containerId, String symptom, AiLogMonitor.Session session) {
+        analyzing = true;
         listenStatus.setText(R.string.ai_analyzing);
+        updateActionButtons();
         new Thread(() -> {
             try {
                 AiDiagnosis diagnosis = AiDiagnosisService.analyze(getApplicationContext(), containerId, symptom, session);
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    finishAnalysisUi();
+                    analyzing = false;
+                    reproSession = null;
+                    reproContainerId = -1;
+                    symptomEdit.setText("");
+                    listenStatus.setText(R.string.ai_analysis_done);
+                    updateActionButtons();
                     refreshHistory();
                     refreshModelStatus();
                     AiResultDialog.show(this, diagnosis, this::refreshHistory);
@@ -916,23 +1013,14 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    finishAnalysisUi();
+                    analyzing = false;
                     listenStatus.setText(getString(R.string.ai_analysis_error, message));
+                    updateActionButtons();
+                    refreshModelStatus();
                     Toast.makeText(this, getString(R.string.ai_analysis_error, message), Toast.LENGTH_LONG).show();
                 });
             }
         }, "ai-diagnosis").start();
-    }
-
-    private void finishAnalysisUi() {
-        waitingForReturn = false;
-        leftPage = false;
-        listening = false;
-        analyzing = false;
-        startButton.setText(R.string.ai_start_diagnosis);
-        analyzeNowButton.setVisibility(View.GONE);
-        listenStatus.setText(R.string.ai_listen_idle);
-        refreshModelStatus();
     }
 
     private void openModelTest() {
@@ -956,7 +1044,7 @@ public final class AiDiagnosisActivity extends AppCompatActivity {
                 format.format(new Date(diagnosis.createdAt)), diagnosis.containerName);
             row.setText(title + "\n" + diagnosis.diagnosis + "\n"
                 + getString(diagnosis.applied ? R.string.ai_history_applied : R.string.ai_history_not_applied));
-            row.setEnabled(modelReady);
+            row.setEnabled(modelReady && !analyzing);
             row.setOnClickListener((v) -> AiResultDialog.show(this, diagnosis, this::refreshHistory));
             historyContainer.addView(row);
         }

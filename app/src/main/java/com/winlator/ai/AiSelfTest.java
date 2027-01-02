@@ -28,6 +28,7 @@ public final class AiSelfTest {
         testBackupAndHistory();
         testBubblePersistence();
         testLocalConfig();
+        testLogMonitor();
         System.out.println("RESULT passed=" + passed + " failed=" + failed);
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -70,6 +71,32 @@ public final class AiSelfTest {
         check("invalid context is clamped",
             new AiLocalConfig(AiLocalConfig.LOAD_AUTO, 0, 1, 99999, 3f).contextSize == 512
                 && new AiLocalConfig(AiLocalConfig.LOAD_AUTO, 0, 1, 99999, 3f).temperature == 1f);
+    }
+
+    private static void testLogMonitor() {
+        try {
+            AiLogMonitor.start(7);
+            Thread.sleep(2);
+            AiLogMonitor.onContainerLine("boom");
+            AiLogMonitor.Session session = AiLogMonitor.stop(7);
+            check("fresh container line is detected",
+                session != null && session.hasNewLogs && session.lines.size() == 1);
+            AiLogMonitor.consumeStopped(7);
+
+            AiLogMonitor.start(7);
+            AiLogMonitor.markReproFinished(7);
+            check("reproduction-finished marker is consumed once",
+                AiLogMonitor.consumeReproFinished(7));
+            check("reproduction-finished marker is not reused",
+                !AiLogMonitor.consumeReproFinished(7));
+            AiLogMonitor.Session empty = AiLogMonitor.stop(7);
+            check("no lines means no fresh logs",
+                empty != null && !empty.hasNewLogs);
+            AiLogMonitor.consumeStopped(7);
+        }
+        catch (Exception e) {
+            check("log monitor test: " + e.getMessage(), false);
+        }
     }
 
     private static void testSanitizer() {

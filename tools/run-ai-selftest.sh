@@ -10,6 +10,7 @@ mkdir -p "$out"
 javac -encoding UTF-8 -d "$out" \
   "$root/app/src/main/java/com/winlator/ai/AiJson.java" \
   "$root/app/src/main/java/com/winlator/ai/AiLocalConfig.java" \
+  "$root/app/src/main/java/com/winlator/ai/AiLogMonitor.java" \
   "$root/app/src/main/java/com/winlator/ai/AiChange.java" \
   "$root/app/src/main/java/com/winlator/ai/AiConfigSnapshot.java" \
   "$root/app/src/main/java/com/winlator/ai/AiDiagnosis.java" \

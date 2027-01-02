@@ -169,6 +169,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     public int frameRatingWindowId = -1;
     private Win32AppWorkarounds win32AppWorkarounds;
     private String screenEffectProfile;
+    private View aiReproDoneButton;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -410,6 +411,15 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("ai_repro_watch", false)) {
+            showAiReproDoneButtonIfNeeded();
+        }
+    }
+
+    @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         ForegroundService.setPipMode(isInPictureInPictureMode);
@@ -515,6 +525,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
                     else {
                         AiLogMonitor.stop(container.id);
                         Intent aiIntent = new Intent(this, AiDiagnosisActivity.class);
+                        aiIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         aiIntent.putExtra("container_id", container.id);
                         aiIntent.putExtra("auto_analyze", true);
                         startActivity(aiIntent);
@@ -551,6 +562,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         final int containerId = container.id;
         bubble.setOnClickListener((v) -> {
             Intent intent = new Intent(this, AiDiagnosisActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             intent.putExtra("container_id", containerId);
             startActivity(intent);
         });
@@ -946,7 +958,31 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
 
         if (MainActivity.DEBUG_MODE) rootView.addView(AppUtils.createDebugMsgTextView(this));
         showAiBubbleIfNeeded();
+        showAiReproDoneButtonIfNeeded();
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+    }
+
+    private void showAiReproDoneButtonIfNeeded() {
+        if (container == null || aiReproDoneButton != null) return;
+        if (!getIntent().getBooleanExtra("ai_repro_watch", false)) return;
+        FrameLayout host = findViewById(R.id.FLXServerDisplay);
+        if (host == null) return;
+        View button = LayoutInflater.from(this).inflate(R.layout.view_ai_repro_done, host, false);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP | Gravity.END);
+        int margin = (int)(getResources().getDisplayMetrics().density * 12 + 0.5f);
+        params.setMargins(margin, margin, margin, margin);
+        button.setLayoutParams(params);
+        button.setOnClickListener((v) -> {
+            if (container != null) {
+                AiLogMonitor.markReproFinished(container.id);
+                AiLogMonitor.stop(container.id);
+            }
+            finish();
+        });
+        host.addView(button);
+        aiReproDoneButton = button;
     }
 
     private void showInputControlsDialog() {

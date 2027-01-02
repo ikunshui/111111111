@@ -17,6 +17,8 @@ public final class AiLogMonitor {
     private static int activeContainerId = -1;
     private static long startedAt;
     private static Session lastStopped;
+    private static boolean reproFinished;
+    private static int reproFinishedContainerId = -1;
 
     private AiLogMonitor() {}
 
@@ -62,6 +64,8 @@ public final class AiLogMonitor {
             startedAt = System.currentTimeMillis();
             LINES.clear();
             lastStopped = null;
+            reproFinished = false;
+            reproFinishedContainerId = -1;
         }
     }
 
@@ -114,6 +118,23 @@ public final class AiLogMonitor {
             Session session = lastStopped;
             lastStopped = null;
             return session;
+        }
+    }
+
+    /** Called by the container page when the user taps "Reproduce done". */
+    public static void markReproFinished(int containerId) {
+        synchronized (LOCK) {
+            reproFinished = true;
+            reproFinishedContainerId = containerId;
+        }
+    }
+
+    public static boolean consumeReproFinished(int containerId) {
+        synchronized (LOCK) {
+            boolean finished = reproFinished && reproFinishedContainerId == containerId;
+            reproFinished = false;
+            reproFinishedContainerId = -1;
+            return finished;
         }
     }
 

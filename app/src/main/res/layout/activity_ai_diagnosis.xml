@@ -364,49 +364,56 @@
                         android:layout_height="wrap_content" />
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="@string/ai_symptom_label" />
-
-                    <EditText
-                        android:id="@+id/ETAiSymptom"
+                        android:id="@+id/TVAiListenStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:background="@drawable/m3_edit_text_background"
-                        android:gravity="top|left"
-                        android:hint="@string/ai_symptom_hint"
-                        android:inputType="textMultiLine"
-                        android:minLines="3"
-                        android:padding="8dp"
-                        android:textColor="?attr/colorPrimaryText"
-                        android:textColorHint="?attr/colorSecondaryText" />
-
-                    <TextView
-                        android:id="@+id/TVAiListenStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="@string/ai_listen_idle"
+                        android:text="@string/ai_repro_ready"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <Button
                         style="@style/ButtonPositive"
-                        android:id="@+id/BTAiStart"
+                        android:id="@+id/BTAiReproNow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="@string/ai_start_diagnosis" />
+                        android:text="@string/ai_repro_now" />
 
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTAiAnalyzeNow"
+                    <LinearLayout
+                        android:id="@+id/LLAiSymptomSection"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="@string/ai_stop_and_analyze"
-                        android:visibility="gone" />
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="@string/ai_repro_symptom_label" />
+
+                        <EditText
+                            android:id="@+id/ETAiSymptom"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/m3_edit_text_background"
+                            android:gravity="top|left"
+                            android:hint="@string/ai_repro_symptom_hint"
+                            android:inputType="textMultiLine"
+                            android:minLines="3"
+                            android:padding="8dp"
+                            android:textColor="?attr/colorPrimaryText"
+                            android:textColorHint="?attr/colorSecondaryText" />
+
+                        <Button
+                            style="@style/ButtonPositive"
+                            android:id="@+id/BTAiStartAnalysis"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/ai_start_analysis" />
+                    </LinearLayout>
 
                     <Button
                         style="@style/ButtonNeutral"
@@ -419,7 +426,7 @@
 
                 <TextView
                     style="@style/FieldSetLabel"
-                    android:text="@string/ai_diagnosis_title" />
+                    android:text="@string/ai_repro_section_label" />
             </FrameLayout>
 
             <FrameLayout
