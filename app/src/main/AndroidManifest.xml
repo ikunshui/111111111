@@ -56,7 +56,7 @@
             android:screenOrientation="sensorLandscape" />
 
         <activity android:name="com.winlator.ExternalControllerBindingsActivity"
-            android:theme="@style/AppThemeDark"
+            android:theme="@style/AppThemeM3Dark"
             android:exported="false"
             android:screenOrientation="sensor" />
 
