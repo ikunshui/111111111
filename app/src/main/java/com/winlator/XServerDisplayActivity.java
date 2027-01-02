@@ -172,6 +172,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     private String screenEffectProfile;
     private View aiReproDoneButton;
     private volatile boolean aiReproFinishing;
+    private volatile boolean aiReproWatch;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -184,6 +185,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("activity onCreate begin (before super)");
         installNativeCrashReporter();
         super.onCreate(savedInstanceState);
+        aiReproWatch = getIntent().getBooleanExtra("ai_repro_watch", false);
         com.winlator.deviceprofile.DeviceProfileFileLogger.step("after super.onCreate");
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
@@ -416,6 +418,7 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null) aiReproWatch = intent.getBooleanExtra("ai_repro_watch", false);
         if (intent != null && intent.getBooleanExtra("ai_repro_watch", false)) {
             showAiReproDoneButtonIfNeeded();
         }
@@ -586,9 +589,19 @@ public class XServerDisplayActivity extends AppCompatActivity implements Navigat
         DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
             "guest exited: status=" + status + " after=" + seconds + "s windowMapped=" + guestWindowMapped
                 + " exec=" + guestExecLog);
-        if (aiReproFinishing) {
+        if (aiReproFinishing || aiReproWatch) {
             DeviceProfileFileLogger.info(DeviceProfileFileLogger.LAUNCH,
-                "AI reproduction finished: guest exit is expected, not restarting app");
+                "AI reproduction watch active: guest exit will not restart app");
+            if (!aiReproFinishing) {
+                runOnUiThread(() -> {
+                    try {
+                        android.widget.Toast.makeText(this, getString(R.string.ai_repro_container_exited),
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                    catch (Throwable ignored) {
+                    }
+                });
+            }
             return;
         }
         boolean looksLikeInit = firstLaunchOfContainer && !guestWindowMapped

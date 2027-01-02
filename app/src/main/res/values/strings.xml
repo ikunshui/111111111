@@ -595,6 +595,7 @@
     <string name="ai_repro_logs_found">Captured %1$d new log line(s). Describe the issue you just saw.</string>
     <string name="ai_repro_no_logs">No new logs were captured. Reproduce the issue again.</string>
     <string name="ai_repro_cancelled">Reproduction was cancelled.</string>
+    <string name="ai_repro_container_exited">The container exited. Tap Reproduce done at the top right to return and analyze the captured logs.</string>
     <string name="ai_repro_symptom_label">Describe what happened</string>
     <string name="ai_repro_symptom_hint">Example: the game crashes right after I tap Start / loading gets stuck halfway</string>
     <string name="ai_start_analysis">Start analysis</string>

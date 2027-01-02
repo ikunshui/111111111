@@ -446,6 +446,7 @@
     <string name="ai_repro_logs_found">捕获到 %1$d 条新日志，请描述一下刚才遇到的问题。</string>
     <string name="ai_repro_no_logs">没有捕获到新的日志，请重新复现。</string>
     <string name="ai_repro_cancelled">已取消本次复现。</string>
+    <string name="ai_repro_container_exited">容器已经退出。点右上角「复现完了」返回并分析刚才捕获的日志。</string>
     <string name="ai_repro_symptom_label">描述刚才遇到的问题</string>
     <string name="ai_repro_symptom_hint">例如：进入游戏后点开始就闪退 / 加载到一半卡住</string>
     <string name="ai_start_analysis">开始分析</string>
